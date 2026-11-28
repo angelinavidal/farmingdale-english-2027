@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Farmingdale · English Assessment 2027</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- Login -->
+  <section id="view-login" class="center-card" hidden>
+    <div class="card narrow">
+      <h1 class="brand">Farmingdale</h1>
+      <p class="muted">English Assessment &amp; Tracking System 2027</p>
+      <form id="login-form">
+        <label>Email <input type="email" name="email" required autocomplete="username"></label>
+        <label>Contraseña <input type="password" name="password" required autocomplete="current-password"></label>
+        <button type="submit" class="primary wide">Ingresar</button>
+      </form>
+      <button id="forgot" class="link">Olvidé mi contraseña</button>
+      <p id="login-msg" class="msg"></p>
+    </div>
+  </section>
+
+  <!-- Definir contraseña (invitación o recuperación) -->
+  <section id="view-password" class="center-card" hidden>
+    <div class="card narrow">
+      <h1 class="brand">Farmingdale</h1>
+      <p>Elegí tu contraseña para ingresar al sistema.</p>
+      <form id="password-form">
+        <label>Nueva contraseña <input type="password" name="p1" minlength="8" required autocomplete="new-password"></label>
+        <label>Repetir contraseña <input type="password" name="p2" minlength="8" required autocomplete="new-password"></label>
+        <button type="submit" class="primary wide">Guardar contraseña</button>
+      </form>
+      <p id="password-msg" class="msg"></p>
+    </div>
+  </section>
+
+  <!-- Cuenta sin habilitar -->
+  <section id="view-pending" class="center-card" hidden>
+    <div class="card narrow">
+      <h1 class="brand">Farmingdale</h1>
+      <p>Tu cuenta todavía no está habilitada. Pedile a Dirección que te asigne un rol y tus cursos.</p>
+      <button class="logout">Salir</button>
+    </div>
+  </section>
+
+  <!-- App -->
+  <div id="view-app" hidden>
+    <header class="topbar">
+      <div class="brand-sm">Farmingdale <span>English 2027</span></div>
+      <label class="sel">Curso <select id="sel-course"></select></label>
+      <label class="sel">Trimestre
+        <select id="sel-term"><option value="1">1.º</option><option value="2">2.º</option><option value="3">3.º</option></select>
+      </label>
+      <div class="spacer"></div>
+      <nav class="topnav only-dir" hidden>
+        <button data-tab="alertas">Alertas <span id="alert-badge" class="badge" hidden></span></button>
+        <button data-tab="admin">Administración</button>
+      </nav>
+      <div class="who"><span id="who-name"></span> <span id="who-role" class="pill"></span></div>
+      <button class="logout ghost">Salir</button>
+    </header>
+    <nav class="tabs" id="tabs">
+      <button data-tab="general" class="active">Vista general</button>
+      <button data-tab="evaluaciones">Evaluaciones</button>
+      <button data-tab="trimestrales">Notas trimestrales</button>
+      <button data-tab="alumnos">Alumnos</button>
+    </nav>
+    <div id="readonly-banner" class="banner" hidden>Solo lectura: podés consultar este curso pero no modificarlo.</div>
+    <main id="main"></main>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

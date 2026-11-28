@@ -1,0 +1,80 @@
+# Farmingdale – English Assessment & Tracking System 2027
+
+Sistema de notas de Inglés para Junior 1 a Junior 6 (A y B): evaluaciones cotidianas, notas trimestrales por materia y nota oficial de Inglés para el boletín.
+
+- **App**: página web estática (`app/`), publicada en GitHub Pages.
+- **Base de datos y login**: Supabase (cuenta de Farmingdale). Los permisos se aplican en la base (Row Level Security), no solo en la pantalla.
+- **La matrícula no va al repositorio.** Los CSV y el SQL de alumnos están en `datos/` (excluida por `.gitignore`) y se cargan solo en Supabase.
+
+## Estructura
+
+| Carpeta | Contenido |
+|---|---|
+| `app/` | La app: `index.html`, `app.js`, `styles.css`, `config.js` (URL y clave pública de Supabase) |
+| `supabase/migrations/` | `001_esquema.sql` (tablas, auditoría, vistas, cursos y materias) · `002_permisos.sql` (RLS) · `003_alertas.sql` (alertas de notas ≤ 6) · `004_nota_trimestral_automatica.sql` (nota trimestral = promedio) · `005_practicas_por_items.sql` (Prácticas autónomas por ítems) |
+| `supabase/functions/admin-users/` | Función para que Dirección invite, desactive usuarios y envíe cambio de contraseña |
+| `datos/` | **Privado, no se sube a GitHub.** `csv/` = los 12 CSV originales sin tocar · `carga_alumnos_2027.sql` |
+| `scripts/generar_carga_alumnos.py` | Regenera `datos/carga_alumnos_2027.sql` desde los CSV |
+| `tests/` | Pruebas de permisos (`npm test`) y simulador local de la interfaz (`preview.html`) |
+
+## Qué hace
+
+- **Vista general**: alumnos del curso × 6 materias del trimestre elegido + **Nota oficial de Inglés** = (Oral Work + Use of English + Reading + Writing) ÷ 4. Solo se calcula con las 4 notas cargadas; si falta alguna muestra "3/4". Literature y Working Habits se ven pero no promedian. Exporta a CSV (Excel) e imprime.
+- **Evaluaciones**: cada evaluación tiene curso, materia, trimestre, fecha, **nombre libre**, nota (1–10, admite decimales) y observación por alumno. Filtros por materia y trimestre.
+- **Prácticas autónomas por ítems** (Use of English y Literature): la docente arma la planilla con la cantidad de ítems y los puntos que vale cada uno (el total es la suma, distinto en cada práctica). Carga los puntos de cada alumno por ítem y el sistema calcula la nota: puntos obtenidos ÷ total × 10, con 2 decimales y mínimo 1 (ej. 30/36 → 8,33). Solo se calcula cuando están todos los ítems.
+- **Notas trimestrales**: automáticas. Cada nota es el promedio de todas las evaluaciones del trimestre en esa materia (en Use of English y Literature, incluidas las Prácticas autónomas) y se recalcula sola al cargar, corregir o borrar una evaluación. Nadie la puede cargar a mano. La pestaña muestra, por materia, todas las notas de las evaluaciones del trimestre y el promedio.
+- **Alumnos**: listado "Apellido, Nombre". Dirección puede agregar o dar de baja (las notas se conservan).
+- **Alertas** (solo Dirección): toda nota trimestral de 6 o menos, con contador en la pestaña. Dirección la marca como vista; si la nota cambia y sigue en 6 o menos, vuelve a pendiente.
+- **Administración** (solo Dirección): invitar usuarios, asignar rol y cursos (edición o solo lectura), desactivar, y ver el registro de cambios (quién, cuándo, valor anterior → nuevo).
+
+### Roles
+
+| Rol | Ve | Puede modificar |
+|---|---|---|
+| Dirección | Todos los cursos | Todo, incluidos usuarios y asignaciones |
+| Docente | Solo los cursos asignados | Evaluaciones y notas de los cursos asignados con "Edición" |
+| Consulta | Solo los cursos asignados | Nada |
+
+Un usuario nuevo nace **sin rol y desactivado**: no ve nada hasta que Dirección lo habilita.
+
+## Puesta en marcha (una sola vez)
+
+### 1. Supabase (cuenta de Farmingdale)
+1. Crear un proyecto (región sugerida: South America – São Paulo).
+2. En **SQL Editor**, ejecutar en orden: `supabase/migrations/001_esquema.sql`, `002_permisos.sql`, `003_alertas.sql`, `004_nota_trimestral_automatica.sql`, `005_practicas_por_items.sql` y `datos/carga_alumnos_2027.sql` (331 alumnos).
+3. Publicar la función `admin-users` (Edge Functions → Deploy, pegando `supabase/functions/admin-users/index.ts`, o con la CLI: `supabase functions deploy admin-users`).
+4. **Authentication → Sign In / Providers**: desactivar "Allow new users to sign up" (solo se entra por invitación).
+5. **Authentication → URL Configuration**: poner como Site URL y Redirect URL la dirección de GitHub Pages (paso 2).
+6. **Authentication → Emails → SMTP**: configurar un SMTP propio (por ejemplo, la cuenta de mail del colegio). El SMTP de prueba de Supabase manda muy pocos mails por hora y no alcanza para invitar a todas las docentes.
+7. Primer usuario de Dirección: Authentication → Users → **Invite user** con su email, y luego en SQL Editor:
+   ```sql
+   update public.profiles set role = 'direccion', active = true, full_name = 'Nombre Apellido'
+   where email = 'direccion@ejemplo.com';
+   ```
+   Desde ahí, Dirección invita al resto desde la pestaña **Administración**.
+
+### 2. GitHub (cuenta de Farmingdale)
+1. Crear el repositorio y subir este proyecto (`datos/` queda afuera automáticamente).
+2. En `app/config.js`, poner la **Project URL** y la **publishable (anon) key** (Project Settings → API). Nunca la service_role.
+3. Settings → Pages → Source: **GitHub Actions**. Cada push a `main` publica `app/`.
+
+> El repositorio puede ser público porque solo tiene código: alumnos y notas viven en Supabase, detrás del login. Si se prefiere privado, GitHub Pages en repos privados requiere un plan pago (o GitHub Education para organizaciones educativas).
+
+## Pruebas
+
+```bash
+cd tests && npm install && npm test
+```
+Corre 66 controles de permisos sobre un Postgres local (docente no ve otros cursos, consulta no puede modificar, nadie falsifica autoría, promedio oficial correcto, el registro de cambios no se puede borrar, etc.).
+
+Simulador de la interfaz sin base real: servir la carpeta con `app/` y `tests/` y abrir `tests/preview.html?role=docente` (o `consulta`, `direccion`). Necesita `tests/mock-students.js`, que se genera desde los CSV y no se sube.
+
+## Decisiones pendientes (ya previstas en el código)
+
+| Tema | Cómo está hoy | Dónde se cambia |
+|---|---|---|
+| Redondeo de la nota oficial | 2 decimales, sin redondear al entero | vista `official_grades` en `001_esquema.sql` |
+| Enteros o decimales | Admite decimales (hasta 2), rango 1–10 | `check (score between 1 and 10)` |
+| Nota trimestral | **Decidido (28/11/2026): automática.** Promedio de todas las evaluaciones del trimestre en la materia (incluidas las Prácticas autónomas), con 2 decimales | `004_nota_trimestral_automatica.sql` |
+| Cierre de notas | No hay bloqueo; Dirección y la docente pueden modificar | agregar tabla de trimestres cerrados |
+| Exportaciones | CSV para Excel + impresión de la Vista general | `exportGeneralCsv` en `app.js` |

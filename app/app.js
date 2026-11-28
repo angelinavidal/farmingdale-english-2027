@@ -1,0 +1,876 @@
+/* Farmingdale – English Assessment & Tracking System 2027
+ * App estática + Supabase. Los permisos reales los aplica la base (RLS);
+ * acá solo se deshabilitan controles para que la pantalla sea coherente. */
+"use strict";
+
+const CFG = window.FARMINGDALE_CONFIG;
+// Se captura antes de que supabase-js limpie la URL (invitación / recuperación).
+const ARRIVAL = new URLSearchParams(location.hash.slice(1)).get("type");
+const sb = supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY);
+
+const ROLE_LABEL = { direccion: "Dirección", docente: "Docente", consulta: "Consulta" };
+const S = {
+  user: null, profile: null, access: [], courses: [], subjects: [],
+  course: null, term: 1, tab: "general", students: [],
+};
+
+// ---------- utilidades ----------
+const $ = (sel, el = document) => el.querySelector(sel);
+const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmt = (n) => (n === null || n === undefined || n === "" ? "" : Number(n).toLocaleString("es-AR", { maximumFractionDigits: 2 }));
+// Notas de 6 o menos se muestran en rojo.
+const isLow = (n) => n !== null && n !== undefined && n !== "" && !Number.isNaN(Number(n)) && Number(n) <= 6;
+const grade = (n) => (isLow(n) ? `<span class="low">${fmt(n)}</span>` : fmt(n));
+const today = () => new Date().toISOString().slice(0, 10);
+const fmtDate = (d) => (d ? d.split("-").reverse().join("/") : "");
+const fmtTs = (t) => new Date(t).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" });
+const main = () => $("#main");
+
+function toast(msg, error = false) {
+  const t = $("#toast");
+  t.textContent = msg; t.className = "toast" + (error ? " error" : ""); t.hidden = false;
+  clearTimeout(toast._t); toast._t = setTimeout(() => (t.hidden = true), error ? 6000 : 2500);
+}
+function check({ data, error }) {
+  if (error) throw new Error(traducir(error.message));
+  return data;
+}
+function traducir(m) {
+  if (/row-level security|permission denied/i.test(m)) return "No tenés permiso para hacer este cambio.";
+  if (/score_check|check constraint/i.test(m)) return "Las notas deben estar entre 1 y 10.";
+  if (/Invalid login/i.test(m)) return "Email o contraseña incorrectos.";
+  return m;
+}
+async function run(fn) {
+  try { return await fn(); } catch (e) { console.error(e); toast(e.message, true); }
+}
+// Trae todas las filas (Supabase devuelve como máximo 1000 por pedido).
+async function fetchAll(build) {
+  const out = []; const page = 1000;
+  for (let from = 0; ; from += page) {
+    const rows = check(await build().range(from, from + page - 1));
+    out.push(...rows);
+    if (rows.length < page) return out;
+  }
+}
+// Acepta "7,5" o "7.5". Devuelve null si está vacío, NaN si es inválido.
+function parseScore(v) {
+  v = String(v ?? "").trim().replace(",", ".");
+  if (!v) return null;
+  const n = Number(v);
+  return n >= 1 && n <= 10 ? Math.round(n * 100) / 100 : NaN;
+}
+function bindScoreInputs(root) {
+  $$("input.score", root).forEach((i) =>
+    i.addEventListener("input", () => {
+      const v = parseScore(i.value);
+      i.classList.toggle("bad", Number.isNaN(v));
+      i.classList.toggle("low", isLow(v));
+    }));
+}
+
+// Llama a la Edge Function de administración y muestra su mensaje de error real.
+async function adminCall(body) {
+  const { data, error } = await sb.functions.invoke("admin-users", { body });
+  if (error) {
+    const detail = await error.context?.json?.().catch(() => null);
+    throw new Error(detail?.error || error.message);
+  }
+  if (data?.error) throw new Error(data.error);
+  return data;
+}
+
+// Materias con "Práctica autónoma" (1 o más por trimestre, numeradas).
+const PRACTICE_SUBJECTS = ["use_of_english", "literature"];
+function practiceNumber(name) {
+  const m = String(name ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").match(/^practica autonoma\s*(\d+)?\s*$/i);
+  return m ? Number(m[1] ?? 1) : null;
+}
+
+const isDir = () => S.profile?.role === "direccion";
+function canEdit(courseId = S.course) {
+  if (isDir()) return true;
+  return S.profile?.role === "docente" && S.access.some((a) => a.course_id === courseId && a.can_edit);
+}
+const courseName = (id) => S.courses.find((c) => c.id === id)?.name ?? id;
+const subjectName = (id) => S.subjects.find((s) => s.id === id)?.name ?? id;
+const avgSubjects = () => S.subjects.filter((s) => s.in_official_avg);
+
+function show(view) {
+  for (const v of ["login", "password", "pending", "app"]) $("#view-" + v).hidden = v !== view;
+}
+
+// ---------- autenticación ----------
+$("#login-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  $("#login-msg").textContent = "";
+  const { error } = await sb.auth.signInWithPassword({ email: f.get("email").trim(), password: f.get("password") });
+  if (error) $("#login-msg").textContent = traducir(error.message);
+});
+$("#forgot").addEventListener("click", async () => {
+  const email = $("#login-form [name=email]").value.trim();
+  if (!email) return ($("#login-msg").textContent = "Escribí tu email arriba y volvé a tocar “Olvidé mi contraseña”.");
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+  const m = $("#login-msg");
+  m.className = "msg" + (error ? "" : " ok");
+  m.textContent = error ? traducir(error.message) : "Si el email está registrado, te llegará un enlace para elegir una nueva contraseña.";
+});
+$("#password-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  if (f.get("p1") !== f.get("p2")) return ($("#password-msg").textContent = "Las contraseñas no coinciden.");
+  const { error } = await sb.auth.updateUser({ password: f.get("p1") });
+  if (error) return ($("#password-msg").textContent = traducir(error.message));
+  S.mustSetPassword = false;
+  toast("Contraseña guardada");
+  start();
+});
+$$(".logout").forEach((b) => b.addEventListener("click", async () => { await sb.auth.signOut(); location.reload(); }));
+
+sb.auth.onAuthStateChange((event) => {
+  if (event === "PASSWORD_RECOVERY") { S.mustSetPassword = true; show("password"); }
+});
+
+async function start() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) return show("login");
+  S.user = session.user;
+  if (S.mustSetPassword || ARRIVAL === "invite" || ARRIVAL === "recovery") {
+    S.mustSetPassword = true;
+    history.replaceState(null, "", location.pathname);
+    return show("password");
+  }
+  await run(async () => {
+    S.profile = check(await sb.from("profiles").select("*").eq("id", S.user.id).maybeSingle());
+    if (!S.profile || !S.profile.active || !S.profile.role) return show("pending");
+    S.access = check(await sb.from("course_access").select("course_id, can_edit").eq("user_id", S.user.id));
+    S.courses = check(await sb.from("courses").select("*").order("level").order("division"));
+    S.subjects = check(await sb.from("subjects").select("*").order("sort"));
+    $("#who-name").textContent = S.profile.full_name || S.profile.email;
+    $("#who-role").textContent = ROLE_LABEL[S.profile.role];
+    $$(".only-dir").forEach((el) => (el.hidden = !isDir()));
+    const sel = $("#sel-course");
+    sel.innerHTML = S.courses.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("");
+    const saved = localGet("course");
+    S.course = S.courses.some((c) => c.id === saved) ? saved : S.courses[0]?.id ?? null;
+    S.term = Number(localGet("term")) || 1;
+    sel.value = S.course ?? ""; $("#sel-term").value = S.term;
+    show("app");
+    if (!S.course && !isDir()) { main().innerHTML = `<div class="empty">Todavía no tenés cursos asignados.</div>`; return; }
+    await loadCourse();
+    refreshAlertBadge();
+  });
+}
+function localGet(k) { try { return localStorage.getItem("fd_" + k); } catch { return null; } }
+function localSet(k, v) { try { localStorage.setItem("fd_" + k, v); } catch { /* sin almacenamiento */ } }
+
+$("#sel-course").addEventListener("change", async (e) => { S.course = e.target.value; S.ficha = null; localSet("course", S.course); await loadCourse(); });
+$("#sel-term").addEventListener("change", (e) => { S.term = Number(e.target.value); localSet("term", S.term); render(); });
+// Pestañas del curso (abajo) y Alertas / Administración (barra superior).
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-tab]"); if (!b) return;
+  S.tab = b.dataset.tab; S.ficha = null;
+  $$("button[data-tab]").forEach((x) => x.classList.toggle("active", x === b));
+  render();
+});
+
+async function loadCourse() {
+  if (!S.course) return render();
+  await run(async () => {
+    S.students = await fetchAll(() => sb.from("students").select("*").eq("course_id", S.course).order("last_name").order("first_name"));
+  });
+  render();
+}
+const activeStudents = () => S.students.filter((s) => s.active);
+
+function render() {
+  $("#readonly-banner").hidden = !S.course || canEdit() || S.tab === "admin" || S.tab === "alertas";
+  const views = { general: renderGeneral, evaluaciones: renderEvaluaciones, trimestrales: renderTrimestrales, alumnos: renderAlumnos, alertas: renderAlertas, admin: renderAdmin };
+  run(() => views[S.tab]());
+}
+
+// ---------- Vista general ----------
+async function renderGeneral() {
+  const [grades, official] = await Promise.all([
+    fetchAll(() => sb.from("term_grades").select("student_id, subject_id, score").eq("term", S.term).in("student_id", S.students.map((s) => s.id))),
+    fetchAll(() => sb.from("official_grades").select("student_id, official_avg, notas_cargadas").eq("course_id", S.course).eq("term", S.term)),
+  ]);
+  const g = {}; grades.forEach((r) => ((g[r.student_id] ??= {})[r.subject_id] = r.score));
+  const o = Object.fromEntries(official.map((r) => [r.student_id, r]));
+  const st = activeStudents();
+  const completos = st.filter((s) => o[s.id]?.official_avg != null).length;
+  S.lastGeneral = { st, g, o };
+
+  main().innerHTML = `
+    <h2 class="print-title">${esc(courseName(S.course))} · ${S.term}.º trimestre</h2>
+    <div class="toolbar no-print">
+      <div><h2>${esc(courseName(S.course))} · ${S.term}.º trimestre</h2>
+      <div class="hint">Promedio oficial = (Oral Work + Use of English + Reading + Writing) ÷ 4. Literature y Working Habits no entran. Se muestra con 2 decimales hasta definir el redondeo.</div></div>
+      <div class="spacer"></div>
+      <button id="exp-csv">Exportar a Excel (CSV)</button>
+      <button onclick="window.print()">Imprimir</button>
+    </div>
+    <div class="stats"><span>Alumnos: <b>${st.length}</b></span><span>Con promedio oficial completo: <b>${completos}</b></span></div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>#</th><th>Alumno</th>
+        ${S.subjects.map((s) => `<th class="num ${s.in_official_avg ? "inavg" : ""}">${esc(s.name)}${s.in_official_avg ? " *" : ""}</th>`).join("")}
+        <th class="num official">Nota oficial Inglés</th></tr></thead>
+      <tbody>${st.map((s, i) => `<tr>
+        <td class="idx">${i + 1}</td><td class="name">${esc(s.full_name)}</td>
+        ${S.subjects.map((sub) => `<td class="num">${grade(g[s.id]?.[sub.id])}</td>`).join("")}
+        <td class="num official">${o[s.id]?.official_avg != null ? grade(o[s.id].official_avg) : `<span class="hint">${o[s.id]?.notas_cargadas ?? 0}/4</span>`}</td>
+      </tr>`).join("")}</tbody>
+    </table></div>
+    <p class="hint">* Materias que forman el promedio oficial del boletín.</p>`;
+  $("#exp-csv").onclick = exportGeneralCsv;
+}
+function exportGeneralCsv() {
+  const { st, g, o } = S.lastGeneral;
+  const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const num = (v) => (v == null ? "" : String(v).replace(".", ","));
+  const head = ["Alumno", ...S.subjects.map((s) => s.name), "Nota oficial Inglés"];
+  const rows = st.map((s) => [q(s.full_name), ...S.subjects.map((sub) => num(g[s.id]?.[sub.id])), num(o[s.id]?.official_avg)]);
+  const csv = "﻿" + [head.map(q).join(";"), ...rows.map((r) => r.join(";"))].join("\r\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  a.download = `${courseName(S.course).replace(/\s/g, "_")}_T${S.term}_2027.csv`;
+  a.click(); URL.revokeObjectURL(a.href);
+}
+
+// ---------- Evaluaciones cotidianas ----------
+async function renderEvaluaciones(filterSubject = S.evalSubject ?? "") {
+  S.evalSubject = filterSubject;
+  let q = () => {
+    let b = sb.from("assessments").select("*").eq("course_id", S.course).eq("term", S.term).order("date", { ascending: false }).order("created_at", { ascending: false });
+    return filterSubject ? b.eq("subject_id", filterSubject) : b;
+  };
+  const list = await fetchAll(q);
+  const ids = list.map((a) => a.id);
+  const scores = ids.length ? await fetchAll(() => sb.from("assessment_scores").select("assessment_id, score").in("assessment_id", ids)) : [];
+  const agg = {};
+  scores.forEach((r) => { if (r.score == null) return; const x = (agg[r.assessment_id] ??= { n: 0, sum: 0 }); x.n++; x.sum += Number(r.score); });
+  const total = activeStudents().length;
+
+  main().innerHTML = `
+    <div class="toolbar">
+      <label>Materia <select id="f-subject"><option value="">Todas</option>
+        ${S.subjects.map((s) => `<option value="${s.id}" ${s.id === filterSubject ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label>
+      <div class="spacer"></div>
+      ${canEdit() ? `<button class="primary" id="new-eval">+ Nueva evaluación</button>` : ""}
+    </div>
+    ${list.length ? `<div class="table-wrap"><table>
+      <thead><tr><th>Fecha</th><th>Materia</th><th>Evaluación</th><th class="num">Notas cargadas</th><th class="num">Promedio</th></tr></thead>
+      <tbody>${list.map((a) => `<tr class="clickable" data-id="${a.id}">
+        <td>${fmtDate(a.date)}</td><td>${esc(subjectName(a.subject_id))}</td><td>${esc(a.name)}</td>
+        <td class="num">${agg[a.id]?.n ?? 0}/${total}</td>
+        <td class="num">${agg[a.id] ? grade(agg[a.id].sum / agg[a.id].n) : ""}</td></tr>`).join("")}</tbody>
+    </table></div>` : `<div class="empty">No hay evaluaciones cargadas para ${S.term}.º trimestre${filterSubject ? " en " + esc(subjectName(filterSubject)) : ""}.</div>`}`;
+  $("#f-subject").onchange = (e) => run(() => renderEvaluaciones(e.target.value));
+  $("#new-eval")?.addEventListener("click", () => run(() => editEvaluacion(null)));
+  $$("tr[data-id]").forEach((tr) => tr.addEventListener("click", () => run(() => editEvaluacion(list.find((a) => a.id === tr.dataset.id)))));
+}
+
+// Parsea puntos de un ítem: vacío → null, inválido o fuera de rango → NaN.
+function parsePoints(v, max) {
+  v = String(v ?? "").trim().replace(",", ".");
+  if (!v) return null;
+  const n = Number(v);
+  return n >= 0 && n <= max ? Math.round(n * 100) / 100 : NaN;
+}
+// Misma fórmula que la base: puntos ÷ total × 10, 2 decimales, mínimo 1. Null si falta algún ítem.
+function practicePreview(points, items) {
+  if (!items.length || points.some((p) => p === null || Number.isNaN(p))) return null;
+  const total = items.reduce((t, it) => t + it.max, 0);
+  return Math.max(1, Math.round((points.reduce((t, p) => t + p, 0) / total) * 1000) / 100);
+}
+
+async function editEvaluacion(a) {
+  const editable = canEdit();
+  const dis = editable ? "" : "disabled";
+  const [existing, dbItems] = a
+    ? await Promise.all([
+        fetchAll(() => sb.from("assessment_scores").select("*").eq("assessment_id", a.id)),
+        fetchAll(() => sb.from("assessment_items").select("*").eq("assessment_id", a.id).order("position")),
+      ])
+    : [[], []];
+  const dbPoints = dbItems.length
+    ? await fetchAll(() => sb.from("item_scores").select("item_id, student_id, points").in("item_id", dbItems.map((i) => i.id)))
+    : [];
+  const byStudent = Object.fromEntries(existing.map((r) => [r.student_id, r]));
+  const st = S.students.filter((s) => s.active || byStudent[s.id]);
+
+  // Modelo editable de la planilla por ítems.
+  let items = dbItems.map((i) => ({ id: i.id, name: i.name ?? "", max: Number(i.max_points), origMax: Number(i.max_points), origName: i.name ?? "" }));
+  const posOf = Object.fromEntries(dbItems.map((i, k) => [i.id, k]));
+  const pts = {};   // pts[student][k] = texto
+  dbPoints.forEach((p) => ((pts[p.student_id] ??= [])[posOf[p.item_id]] = fmt(p.points)));
+  let itemMode = dbItems.length > 0;
+
+  main().innerHTML = `
+    <div class="toolbar"><button id="back">← Volver</button><div class="spacer"></div>
+      ${a && editable ? `<button class="danger" id="del">Eliminar evaluación</button>` : ""}</div>
+    <div class="panel">
+      <h2>${a ? "Evaluación" : "Nueva evaluación"} · ${esc(courseName(S.course))}</h2>
+      <div class="row">
+        <label>Nombre de la evaluación <input id="e-name" ${dis} maxlength="120" placeholder="Ej.: Dictado unidad 2, Oral lesson, Concepto…" value="${esc(a?.name)}"></label>
+        <label>Materia <select id="e-subject" ${dis}>${S.subjects.map((s) => `<option value="${s.id}" ${s.id === (a?.subject_id ?? S.evalSubject) ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label>
+        <label>Trimestre <select id="e-term" ${dis}>${[1, 2, 3].map((t) => `<option value="${t}" ${t === (a?.term ?? S.term) ? "selected" : ""}>${t}.º</option>`).join("")}</select></label>
+        <label>Fecha <input type="date" id="e-date" ${dis} value="${a?.date ?? today()}"></label>
+      </div>
+      <div id="e-quick"></div>
+      ${a ? `<div class="hint">Creada ${fmtTs(a.created_at)} · última modificación ${fmtTs(a.updated_at)}</div>` : ""}
+    </div>
+    <div id="e-items-panel"></div>
+    <div id="e-grid"></div>
+    ${editable ? `<div class="toolbar" style="margin-top:1rem"><div class="spacer"></div><button class="primary" id="save">Guardar evaluación</button></div>` : ""}`;
+
+  // --- Panel de ítems (cantidad, nombre y puntaje de cada uno) ---
+  const totalMax = () => items.reduce((t, it) => t + (it.max > 0 ? it.max : 0), 0);
+  function renderItemsPanel() {
+    const box = $("#e-items-panel");
+    if (!itemMode) return (box.innerHTML = "");
+    box.innerHTML = `<div class="panel">
+      <h3>Planilla de la práctica</h3>
+      <div class="row" style="align-items:end">
+        <label style="max-width:180px">Cantidad de ítems <input type="number" id="i-count" min="1" max="30" ${dis} value="${items.length}"></label>
+        <div class="hint" style="margin-bottom:.8rem">Total: <b>/${fmt(totalMax())}</b> puntos. Nota = puntos obtenidos ÷ ${fmt(totalMax()) || "total"} × 10.</div>
+      </div>
+      <div class="items-def">${items.map((it, k) => `<div class="item-def" data-k="${k}">
+        <span class="item-num">${k + 1}</span>
+        <input class="i-name" ${dis} maxlength="80" placeholder="Nombre (ej.: Vocabulary)" value="${esc(it.name)}">
+        <span class="hint">/</span><input class="i-max" ${dis} inputmode="decimal" placeholder="pts" value="${it.max > 0 ? esc(fmt(it.max)) : ""}">
+      </div>`).join("")}</div>
+    </div>`;
+    $("#i-count")?.addEventListener("change", (e) => {
+      const n = Math.max(1, Math.min(30, Math.floor(Number(e.target.value) || 1)));
+      if (n < items.length) {
+        const lost = st.some((s) => (pts[s.id] ?? []).slice(n).some((v) => v !== undefined && v !== ""));
+        if (lost && !confirm(`Se van a quitar los ítems ${n + 1} a ${items.length} con los puntajes ya cargados. ¿Seguir?`)) { e.target.value = items.length; return; }
+        items = items.slice(0, n);
+        st.forEach((s) => pts[s.id] && (pts[s.id] = pts[s.id].slice(0, n)));
+      }
+      while (items.length < n) items.push({ name: "", max: 0 });
+      renderItemsPanel(); renderGrid();
+    });
+    $$(".item-def", box).forEach((row) => {
+      const k = Number(row.dataset.k);
+      $(".i-name", row).addEventListener("input", (e) => { items[k].name = e.target.value; renderGridHead(); });
+      $(".i-max", row).addEventListener("input", (e) => {
+        const v = Number(e.target.value.replace(",", "."));
+        items[k].max = v > 0 ? v : 0;
+        e.target.classList.toggle("bad", e.target.value.trim() !== "" && !(v > 0));
+        $(".hint b", box).textContent = "/" + fmt(totalMax());
+        renderGridHead(); refreshAllFinals();
+      });
+    });
+  }
+
+  // --- Grilla de alumnos ---
+  function renderGridHead() {
+    const head = $("#e-grid thead"); if (!head || !itemMode) return;
+    head.innerHTML = gridHead();
+  }
+  const gridHead = () => itemMode
+    ? `<tr><th>#</th><th>Alumno</th>${items.map((it, k) => `<th class="num item-col" title="${esc(it.name)}">${k + 1}<div class="item-max">/${it.max > 0 ? fmt(it.max) : "?"}</div>${it.name ? `<div class="item-name">${esc(it.name)}</div>` : ""}</th>`).join("")}
+       <th class="num official">Final<div class="item-max">/${fmt(totalMax())}</div></th><th class="num official">Nota</th><th>Observación</th></tr>`
+    : `<tr><th>#</th><th>Alumno</th><th class="num">Nota (1–10)</th><th>Observación</th></tr>`;
+  function finalFor(sid) {
+    const raw = items.map((it, k) => parsePoints(pts[sid]?.[k], it.max > 0 ? it.max : Infinity));
+    const sum = raw.reduce((t, p) => t + (p > 0 ? p : 0), 0);
+    return { sum, any: raw.some((p) => p !== null), nota: items.every((it) => it.max > 0) ? practicePreview(raw, items) : null };
+  }
+  function refreshFinal(tr) {
+    const f = finalFor(tr.dataset.sid);
+    $(".f-sum", tr).textContent = f.any ? fmt(f.sum) : "";
+    $(".f-nota", tr).innerHTML = f.nota != null ? grade(f.nota) : (f.any ? '<span class="hint">incompleta</span>' : "");
+  }
+  const refreshAllFinals = () => $$("#e-grid tr[data-sid]").forEach(refreshFinal);
+  function renderGrid() {
+    $("#e-grid").innerHTML = `<div class="table-wrap"><table class="${itemMode ? "grades-matrix" : ""}">
+      <thead>${gridHead()}</thead>
+      <tbody>${st.map((s, i) => `<tr data-sid="${s.id}">
+        <td class="idx">${i + 1}</td><td class="name">${esc(s.full_name)}${s.active ? "" : ' <span class="chip">inactivo</span>'}</td>
+        ${itemMode
+          ? items.map((it, k) => `<td class="num"><input class="pts" data-k="${k}" inputmode="decimal" ${dis} value="${esc(pts[s.id]?.[k] ?? "")}"></td>`).join("") +
+            `<td class="num official f-sum"></td><td class="num official f-nota"></td>`
+          : `<td class="num"><input class="score ${isLow(byStudent[s.id]?.score) ? "low" : ""}" inputmode="decimal" ${dis} value="${esc(fmt(byStudent[s.id]?.score))}"></td>`}
+        <td><input class="obs" ${dis} maxlength="500" value="${esc(byStudent[s.id]?.observation)}"></td></tr>`).join("")}</tbody>
+    </table></div>
+    ${itemMode ? `<p class="hint">Cargá los puntos de cada ítem. La nota la calcula el sistema cuando están todos los ítems (mínimo 1). Si un alumno no hizo un ítem, poné 0.</p>` : ""}`;
+    if (itemMode) {
+      $$("#e-grid input.pts").forEach((inp) => inp.addEventListener("input", () => {
+        const tr = inp.closest("tr"), k = Number(inp.dataset.k);
+        (pts[tr.dataset.sid] ??= [])[k] = inp.value;
+        const max = items[k].max > 0 ? items[k].max : Infinity;
+        inp.classList.toggle("bad", Number.isNaN(parsePoints(inp.value, max)));
+        refreshFinal(tr);
+      }));
+      refreshAllFinals();
+    } else bindScoreInputs($("#e-grid"));
+  }
+
+  // --- Modo por ítems: en Use of English / Literature, para Prácticas autónomas ---
+  const setItemMode = (on) => {
+    if (on === itemMode) return;
+    itemMode = on;
+    if (on && !items.length) items = [{ name: "", max: 0 }];
+    renderItemsPanel(); renderGrid(); updateQuick();
+  };
+  const updateQuick = async () => {
+    const box = $("#e-quick"); if (!box) return;
+    const subject = $("#e-subject").value, term = Number($("#e-term").value);
+    if (!editable || !PRACTICE_SUBJECTS.includes(subject)) { box.innerHTML = ""; return; }
+    const same = await fetchAll(() => sb.from("assessments").select("id, name").eq("course_id", S.course).eq("subject_id", subject).eq("term", term));
+    const nums = same.filter((x) => x.id !== a?.id).map((x) => practiceNumber(x.name)).filter((n) => n !== null);
+    const next = nums.length ? Math.max(...nums) + 1 : 1;
+    box.innerHTML = `<div class="quick">
+      ${a ? "" : `<button type="button" id="e-practice">+ Práctica autónoma ${next}</button>`}
+      <label class="check"><input type="checkbox" id="e-itemmode" ${itemMode ? "checked" : ""}> Planilla por ítems (puntaje por ejercicio)</label>
+      <span class="hint">${nums.length ? `${a ? "Hay otras" : "Ya hay"} ${nums.length} práctica${nums.length > 1 ? "s" : ""} en este trimestre.` : ""}</span></div>`;
+    $("#e-practice")?.addEventListener("click", () => { $("#e-name").value = `Práctica autónoma ${next}`; setItemMode(true); $("#i-count")?.focus(); });
+    $("#e-itemmode").onchange = (e) => {
+      if (!e.target.checked && items.length && st.some((s) => (pts[s.id] ?? []).some((v) => v))) {
+        if (!confirm("Se van a quitar los ítems y sus puntajes. ¿Seguir?")) { e.target.checked = true; return; }
+      }
+      setItemMode(e.target.checked);
+    };
+  };
+  $("#e-subject").addEventListener("change", () => {
+    if (itemMode && !PRACTICE_SUBJECTS.includes($("#e-subject").value) && !dbItems.length) setItemMode(false);
+    run(updateQuick);
+  });
+  $("#e-term").addEventListener("change", () => run(updateQuick));
+  renderItemsPanel(); renderGrid(); run(updateQuick);
+
+  $("#back").onclick = () => run(() => renderEvaluaciones());
+  $("#del")?.addEventListener("click", () => run(async () => {
+    if (!confirm(`¿Eliminar la evaluación “${a.name}” y todas sus notas? No se puede deshacer.`)) return;
+    check(await sb.from("assessments").delete().eq("id", a.id));
+    toast("Evaluación eliminada · notas trimestrales recalculadas"); refreshAlertBadge(); renderEvaluaciones();
+  }));
+
+  $("#save")?.addEventListener("click", () => run(async () => {
+    const name = $("#e-name").value.trim();
+    if (!name) return toast("Escribí el nombre de la evaluación.", true);
+    const date = $("#e-date").value;
+    if (!date) return toast("Elegí la fecha.", true);
+    const obs = Object.fromEntries($$("#e-grid tr[data-sid]").map((tr) => [tr.dataset.sid, $(".obs", tr).value.trim() || null]));
+
+    let simple = [], points = [];
+    if (itemMode) {
+      if (!items.length || items.some((it) => !(it.max > 0))) return toast("Completá los puntos de cada ítem (deben ser mayores que 0).", true);
+      for (const s of st) items.forEach((it, k) => {
+        const p = parsePoints(pts[s.id]?.[k], it.max);
+        if (Number.isNaN(p)) points.bad = true; else points.push({ sid: s.id, k, p });
+      });
+      if (points.bad) return toast("Hay puntajes inválidos (en rojo): deben estar entre 0 y el máximo del ítem.", true);
+    } else {
+      simple = $$("#e-grid tr[data-sid]").map((tr) => ({ student_id: tr.dataset.sid, score: parseScore($(".score", tr).value), observation: obs[tr.dataset.sid] }));
+      if (simple.some((r) => Number.isNaN(r.score))) return toast("Hay notas inválidas (marcadas en rojo). Deben ser números entre 1 y 10.", true);
+    }
+
+    const btn = $("#save"); btn.disabled = true;
+    try {
+      const fields = { course_id: S.course, subject_id: $("#e-subject").value, term: Number($("#e-term").value), date, name };
+      const saved = a
+        ? check(await sb.from("assessments").update(fields).eq("id", a.id).select().single())
+        : check(await sb.from("assessments").insert(fields).select().single());
+
+      if (itemMode) {
+        // 1) Ítems nuevos y los que suben de máximo o cambian de nombre (antes de los puntajes).
+        const ids = [];
+        for (const [k, it] of items.entries()) {
+          if (!it.id) {
+            ids[k] = check(await sb.from("assessment_items").insert({ assessment_id: saved.id, position: k + 1, name: it.name.trim() || null, max_points: it.max }).select().single()).id;
+          } else {
+            ids[k] = it.id;
+            if (it.max > it.origMax || it.name !== it.origName)
+              check(await sb.from("assessment_items").update({ name: it.name.trim() || null, ...(it.max > it.origMax ? { max_points: it.max } : {}) }).eq("id", it.id));
+          }
+        }
+        // 2) Puntajes.
+        const prev = new Set(dbPoints.map((p) => p.item_id + "|" + p.student_id));
+        const up = points.filter((x) => x.p !== null).map((x) => ({ item_id: ids[x.k], student_id: x.sid, points: x.p }));
+        const del = points.filter((x) => x.p === null && prev.has(ids[x.k] + "|" + x.sid));
+        if (up.length) check(await sb.from("item_scores").upsert(up));
+        for (const k of new Set(del.map((x) => x.k)))
+          check(await sb.from("item_scores").delete().eq("item_id", ids[k]).in("student_id", del.filter((x) => x.k === k).map((x) => x.sid)));
+        // 3) Ítems que bajan de máximo, y los que se quitaron.
+        for (const it of items) if (it.id && it.max < it.origMax) check(await sb.from("assessment_items").update({ max_points: it.max }).eq("id", it.id));
+        const removed = dbItems.filter((d) => !items.some((it) => it.id === d.id)).map((d) => d.id);
+        if (removed.length) check(await sb.from("assessment_items").delete().in("id", removed));
+        // 4) Observaciones (la nota la pone la base).
+        const obsRows = st.filter((s) => (obs[s.id] ?? null) !== (byStudent[s.id]?.observation ?? null))
+          .map((s) => ({ assessment_id: saved.id, student_id: s.id, observation: obs[s.id] }));
+        if (obsRows.length) check(await sb.from("assessment_scores").upsert(obsRows));
+      } else {
+        if (dbItems.length) check(await sb.from("assessment_items").delete().eq("assessment_id", saved.id));
+        const keep = simple.filter((r) => r.score !== null || r.observation);
+        const drop = simple.filter((r) => r.score === null && !r.observation && byStudent[r.student_id]).map((r) => r.student_id);
+        if (keep.length) check(await sb.from("assessment_scores").upsert(keep.map((r) => ({ ...r, assessment_id: saved.id }))));
+        if (drop.length) check(await sb.from("assessment_scores").delete().eq("assessment_id", saved.id).in("student_id", drop));
+      }
+      toast("Evaluación guardada · notas trimestrales recalculadas");
+      refreshAlertBadge();
+      S.term = saved.term; $("#sel-term").value = S.term;
+      await renderEvaluaciones();
+    } finally { btn.disabled = false; }
+  }));
+}
+
+// ---------- Notas trimestrales (automáticas) ----------
+// Por materia: todas las notas de las evaluaciones del trimestre y el promedio (= nota trimestral),
+// que calcula la base. Para cambiar una nota se corrige la evaluación (tocando su columna).
+async function renderTrimestrales(subject = S.tgSubject ?? S.subjects[0]?.id) {
+  S.tgSubject = subject;
+  const ids = S.students.map((s) => s.id);
+  const [assessments, grades] = await Promise.all([
+    fetchAll(() => sb.from("assessments").select("*").eq("course_id", S.course).eq("subject_id", subject).eq("term", S.term).order("date").order("created_at")),
+    fetchAll(() => sb.from("term_grades").select("student_id, score").eq("term", S.term).eq("subject_id", subject).in("student_id", ids)),
+  ]);
+  const scores = assessments.length
+    ? await fetchAll(() => sb.from("assessment_scores").select("assessment_id, student_id, score").in("assessment_id", assessments.map((a) => a.id)))
+    : [];
+  const sc = {}; scores.forEach((r) => ((sc[r.student_id] ??= {})[r.assessment_id] = r.score));
+  const g = Object.fromEntries(grades.map((r) => [r.student_id, r.score]));
+  const st = S.students.filter((s) => s.active || g[s.id] != null);
+  const sub = S.subjects.find((s) => s.id === subject);
+
+  main().innerHTML = `
+    <div class="toolbar">
+      <label>Materia <select id="t-subject">${S.subjects.map((s) => `<option value="${s.id}" ${s.id === subject ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label>
+      <div class="hint" style="align-self:center">${sub?.in_official_avg ? "Forma parte del promedio oficial de Inglés." : "No forma parte del promedio oficial (queda registrada igual)."}</div>
+      <div class="spacer"></div>
+    </div>
+    <div class="banner-info">El <b>promedio</b> es la nota trimestral: se calcula solo con todas las notas de ${esc(sub?.name)} del ${S.term}.º trimestre. Para corregir una nota, tocá el nombre de la evaluación.</div>
+    ${assessments.length ? `<div class="table-wrap"><table class="grades-matrix">
+      <thead><tr><th>#</th><th>Alumno</th>
+        ${assessments.map((a) => `<th class="num eval-col"><button class="link" data-eval="${a.id}" title="Abrir para corregir">${esc(a.name)}</button><div class="eval-date">${fmtDate(a.date).slice(0, 5)}</div></th>`).join("")}
+        <th class="num official">Promedio</th></tr></thead>
+      <tbody>${st.map((s, i) => `<tr>
+        <td class="idx">${i + 1}</td><td class="name">${esc(s.full_name)}</td>
+        ${assessments.map((a) => `<td class="num">${sc[s.id]?.[a.id] != null ? grade(sc[s.id][a.id]) : '<span class="hint">—</span>'}</td>`).join("")}
+        <td class="num official">${g[s.id] != null ? grade(g[s.id]) : '<span class="hint">—</span>'}</td></tr>`).join("")}</tbody>
+    </table></div>` : `<div class="empty">Todavía no hay evaluaciones de ${esc(sub?.name)} en el ${S.term}.º trimestre.</div>`}`;
+  $("#t-subject").onchange = (e) => run(() => renderTrimestrales(e.target.value));
+  $$("[data-eval]").forEach((b) => b.addEventListener("click", () => run(() => {
+    S.tab = "evaluaciones"; S.evalSubject = subject;
+    $$("button[data-tab]").forEach((x) => x.classList.toggle("active", x.dataset.tab === "evaluaciones"));
+    return editEvaluacion(assessments.find((a) => a.id === b.dataset.eval));
+  })));
+}
+
+// ---------- Alumnos ----------
+async function renderAlumnos() {
+  if (S.ficha && S.students.some((s) => s.id === S.ficha)) return renderFicha(S.ficha);
+  const st = S.students;
+  main().innerHTML = `
+    <div class="toolbar"><div><h2>${esc(courseName(S.course))} · ${activeStudents().length} alumnos</h2>
+      <div class="hint">Tocá un alumno para ver su ficha con todas sus notas.</div></div><div class="spacer"></div>
+      ${isDir() ? `<button id="add-st">+ Agregar alumno</button>` : ""}</div>
+    <div id="add-panel" class="panel" hidden>
+      <div class="row"><label>Apellido <input id="n-last"></label><label>Nombre <input id="n-first"></label></div>
+      <button class="primary" id="n-save">Agregar a ${esc(courseName(S.course))}</button>
+    </div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>#</th><th>Apellido, Nombre</th>${isDir() ? "<th></th>" : ""}</tr></thead>
+      <tbody>${st.map((s, i) => `<tr class="clickable ${s.active ? "" : "inactive"}" data-ficha="${s.id}"><td class="idx">${i + 1}</td><td>${esc(s.full_name)}</td>
+        ${isDir() ? `<td class="num"><button class="link" data-toggle="${s.id}">${s.active ? "Dar de baja" : "Reactivar"}</button></td>` : ""}</tr>`).join("")}</tbody>
+    </table></div>`;
+  $("#add-st")?.addEventListener("click", () => ($("#add-panel").hidden = false));
+  $("#n-save")?.addEventListener("click", () => run(async () => {
+    const last_name = $("#n-last").value.trim(), first_name = $("#n-first").value.trim();
+    if (!last_name || !first_name) return toast("Completá apellido y nombre.", true);
+    check(await sb.from("students").insert({ course_id: S.course, last_name, first_name }));
+    toast("Alumno agregado"); await loadCourse();
+  }));
+  $$("[data-toggle]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); run(async () => {
+    const s = st.find((x) => x.id === b.dataset.toggle);
+    if (s.active && !confirm(`¿Dar de baja a ${s.full_name}? Sus notas se conservan.`)) return;
+    check(await sb.from("students").update({ active: !s.active }).eq("id", s.id));
+    await loadCourse();
+  }); }));
+  $$("tr[data-ficha]").forEach((tr) => tr.addEventListener("click", () => { S.ficha = tr.dataset.ficha; render(); }));
+}
+
+// Ficha del alumno: notas trimestrales y nota oficial de los 3 trimestres,
+// y el detalle de evaluaciones del trimestre elegido arriba.
+async function renderFicha(id) {
+  const s = S.students.find((x) => x.id === id);
+  const [grades, official, assessments, scores] = await Promise.all([
+    fetchAll(() => sb.from("term_grades").select("subject_id, term, score, observation").eq("student_id", id)),
+    fetchAll(() => sb.from("official_grades").select("term, official_avg, notas_cargadas").eq("student_id", id)),
+    fetchAll(() => sb.from("assessments").select("id, subject_id, term, date, name").eq("course_id", s.course_id).order("date")),
+    fetchAll(() => sb.from("assessment_scores").select("assessment_id, score, observation").eq("student_id", id)),
+  ]);
+  const g = {}; grades.forEach((r) => ((g[r.subject_id] ??= {})[r.term] = r));
+  const o = Object.fromEntries(official.map((r) => [r.term, r]));
+  const sc = Object.fromEntries(scores.map((r) => [r.assessment_id, r]));
+  const idx = S.students.filter((x) => x.active || x.id === id);
+  const pos = idx.findIndex((x) => x.id === id);
+  const prev = idx[pos - 1], next = idx[pos + 1];
+
+  const cell = (r) => r ? `${grade(r.score)}${r.observation ? `<div class="cell-obs">${esc(r.observation)}</div>` : ""}` : "";
+  const detail = S.subjects.map((sub) => {
+    const list = assessments.filter((a) => a.subject_id === sub.id && a.term === S.term);
+    return `<div class="ficha-subject">
+      <h3>${esc(sub.name)}${sub.in_official_avg ? ' <span class="chip">promedio oficial</span>' : ""}</h3>
+      ${list.length ? `<table>
+        <thead><tr><th>Fecha</th><th>Evaluación</th><th class="num">Nota</th><th>Observación</th></tr></thead>
+        <tbody>${list.map((a) => `<tr><td class="name">${fmtDate(a.date)}</td><td>${esc(a.name)}</td>
+          <td class="num">${sc[a.id]?.score != null ? grade(sc[a.id].score) : '<span class="hint">—</span>'}</td>
+          <td>${esc(sc[a.id]?.observation)}</td></tr>`).join("")}</tbody>
+        <tfoot><tr><td></td><td><b>Nota trimestral</b> <span class="hint">(promedio automático)</span></td><td class="num"><b>${grade(g[sub.id]?.[S.term]?.score)}</b></td><td>${esc(g[sub.id]?.[S.term]?.observation)}</td></tr></tfoot>
+      </table>` : `<p class="hint">Sin evaluaciones en el ${S.term}.º trimestre.${g[sub.id]?.[S.term] ? ` Nota trimestral: <b>${grade(g[sub.id][S.term].score)}</b>` : ""}</p>`}
+    </div>`;
+  }).join("");
+
+  main().innerHTML = `
+    <div class="toolbar no-print">
+      <button id="f-back">← Listado</button>
+      <button id="f-prev" ${prev ? "" : "disabled"}>‹ Anterior</button>
+      <button id="f-next" ${next ? "" : "disabled"}>Siguiente ›</button>
+      <div class="spacer"></div>
+      <button onclick="window.print()">Imprimir ficha</button>
+    </div>
+    <div class="panel">
+      <h2 style="font-size:1.4rem">${esc(s.full_name)}</h2>
+      <div class="hint">${esc(courseName(s.course_id))} · 2027${s.active ? "" : " · dado de baja"}</div>
+    </div>
+    <h2>Notas trimestrales</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Materia</th>${[1, 2, 3].map((t) => `<th class="num ${t === S.term ? "current" : ""}">${t}.º trimestre</th>`).join("")}</tr></thead>
+      <tbody>${S.subjects.map((sub) => `<tr><td class="${sub.in_official_avg ? "inavg" : ""}">${esc(sub.name)}${sub.in_official_avg ? " *" : ""}</td>
+        ${[1, 2, 3].map((t) => `<td class="num ${t === S.term ? "current" : ""}">${cell(g[sub.id]?.[t])}</td>`).join("")}</tr>`).join("")}
+        <tr><td class="official">Nota oficial de Inglés</td>${[1, 2, 3].map((t) => `<td class="num official">${o[t]?.official_avg != null ? grade(o[t].official_avg) : `<span class="hint">${o[t]?.notas_cargadas ?? 0}/4</span>`}</td>`).join("")}</tr>
+      </tbody>
+    </table></div>
+    <p class="hint">* Forman la nota oficial: (Oral Work + Use of English + Reading + Writing) ÷ 4.</p>
+    <h2 style="margin-top:1.5rem">Evaluaciones del ${S.term}.º trimestre</h2>
+    <p class="hint no-print">Para ver otro trimestre, cambialo arriba.</p>
+    <div class="ficha-grid">${detail}</div>`;
+  $("#f-back").onclick = () => { S.ficha = null; render(); };
+  $("#f-prev").onclick = () => { S.ficha = prev.id; render(); };
+  $("#f-next").onclick = () => { S.ficha = next.id; render(); };
+  window.scrollTo(0, 0);
+}
+
+// ---------- Alertas: notas trimestrales de 6 o menos, agrupadas por alumno (solo Dirección) ----------
+async function refreshAlertBadge() {
+  if (!isDir()) return;
+  const rows = await fetchAll(() => sb.from("low_grade_alerts").select("student_id").eq("pending", true)).catch(() => []);
+  const n = new Set(rows.map((r) => r.student_id)).size;   // alumnos con algo pendiente
+  const b = $("#alert-badge");
+  b.textContent = n; b.hidden = n === 0;
+}
+
+async function renderAlertas() {
+  if (!isDir()) return (main().innerHTML = `<div class="empty">Solo Dirección.</div>`);
+  S.alertCourse ??= "";
+  S.alertShowSeen ??= false;
+  const all = await fetchAll(() => sb.from("low_grade_alerts").select("*"));
+  const pendStudents = [1, 2, 3].map((t) => new Set(all.filter((a) => a.term === t && a.pending).map((a) => a.student_id)).size);
+  const subjIdx = (id) => S.subjects.findIndex((x) => x.id === id);
+
+  // Una fila por alumno con todas sus materias en 6 o menos del trimestre elegido.
+  const byStudent = new Map();
+  for (const a of all) {
+    if (a.term !== S.term || (S.alertCourse && a.course_id !== S.alertCourse)) continue;
+    if (!byStudent.has(a.student_id)) byStudent.set(a.student_id, { student_id: a.student_id, full_name: a.full_name, course_id: a.course_id, items: [] });
+    byStudent.get(a.student_id).items.push(a);
+  }
+  const groups = [...byStudent.values()]
+    .map((g) => ({ ...g, items: g.items.sort((x, y) => subjIdx(x.subject_id) - subjIdx(y.subject_id)), pending: g.items.filter((a) => a.pending) }))
+    .filter((g) => S.alertShowSeen || g.pending.length)
+    .sort((x, y) => y.items.length - x.items.length || x.course_id.localeCompare(y.course_id) || x.full_name.localeCompare(y.full_name, "es"));
+  const allPending = groups.flatMap((g) => g.pending);
+
+  const chip = (a) => `<span class="chip alert ${a.pending ? "" : "seen"}" title="${esc(
+    [`Cargada por ${a.updated_by_email ?? "—"} el ${fmtTs(a.updated_at)}`, a.observation && `Observación: ${a.observation}`,
+     !a.pending && `Vista${a.reviewed_by_email ? " por " + a.reviewed_by_email : ""} el ${fmtTs(a.reviewed_at)}`].filter(Boolean).join("\n"))}">
+    ${esc(subjectName(a.subject_id))} <b>${fmt(a.score)}</b>${a.observation ? " 💬" : ""}</span>`;
+
+  main().innerHTML = `
+    <div class="toolbar">
+      <div><h2>Alumnos con notas trimestrales de 6 o menos · ${S.term}.º trimestre</h2>
+        <div class="hint">Primero los alumnos con más materias en 6 o menos. Pasá el mouse sobre una materia para ver quién cargó la nota y la observación (💬).</div></div>
+    </div>
+    <div class="stats">${[1, 2, 3].map((t) => `<span>${t}.º trimestre: <b>${pendStudents[t - 1]}</b> alumnos con alertas pendientes</span>`).join("")}</div>
+    <div class="toolbar">
+      <label>Curso <select id="al-course"><option value="">Todos los cursos</option>
+        ${S.courses.map((c) => `<option value="${c.id}" ${c.id === S.alertCourse ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>
+      <label class="check"><input type="checkbox" id="al-seen" ${S.alertShowSeen ? "checked" : ""}> Mostrar también las ya vistas</label>
+      <div class="spacer"></div>
+      ${allPending.length ? `<button id="al-all">Marcar todo como visto (${groups.filter((g) => g.pending.length).length} alumnos)</button>` : ""}
+    </div>
+    ${groups.length ? `<div class="table-wrap"><table>
+      <thead><tr><th>Curso</th><th>Alumno</th><th class="num">Materias</th><th>Materias en 6 o menos</th><th></th></tr></thead>
+      <tbody>${groups.map((g) => `<tr class="${g.pending.length ? "" : "seen"}">
+        <td>${esc(g.course_id)}</td>
+        <td class="name"><button class="link" data-open="${g.student_id}" data-course="${g.course_id}">${esc(g.full_name)}</button></td>
+        <td class="num"><b class="${g.items.length >= 3 ? "low" : ""}">${g.items.length}</b> / ${S.subjects.length}</td>
+        <td>${g.items.map(chip).join("")}</td>
+        <td class="num">${g.pending.length ? `<button data-seen="${g.student_id}">Marcar como visto</button>` : '<span class="hint">Visto</span>'}
+          ${g.items.length > g.pending.length ? `<br><button class="link" data-unseen="${g.student_id}">Marcar como no visto</button>` : ""}</td>
+      </tr>`).join("")}</tbody>
+    </table></div>` : `<div class="empty">${S.alertShowSeen ? "Ningún alumno tiene notas de 6 o menos" : "No hay alertas pendientes"} en el ${S.term}.º trimestre${S.alertCourse ? " de " + esc(courseName(S.alertCourse)) : ""}.</div>`}`;
+
+  const markSeen = async (rows, label) => {
+    check(await sb.from("alert_reviews").upsert(rows.map((a) => ({ student_id: a.student_id, subject_id: a.subject_id, term: a.term, reviewed_score: a.score }))));
+    toast(label);
+    refreshAlertBadge(); renderAlertas();
+  };
+  $("#al-course").onchange = (e) => { S.alertCourse = e.target.value; render(); };
+  $("#al-seen").onchange = (e) => { S.alertShowSeen = e.target.checked; render(); };
+  $("#al-all")?.addEventListener("click", () => run(async () => {
+    const n = groups.filter((g) => g.pending.length).length;
+    if (!confirm(`¿Marcar como vistas las alertas de ${n} alumnos?`)) return;
+    await markSeen(allPending, `Alertas de ${n} alumnos marcadas como vistas`);
+  }));
+  $$("[data-seen]").forEach((b) => b.addEventListener("click", () => run(() => {
+    const g = groups.find((x) => x.student_id === b.dataset.seen);
+    return markSeen(g.pending, `${g.full_name}: marcado como visto`);
+  })));
+  $$("[data-unseen]").forEach((b) => b.addEventListener("click", () => run(async () => {
+    const g = groups.find((x) => x.student_id === b.dataset.unseen);
+    const seen = g.items.filter((a) => !a.pending).map((a) => a.subject_id);
+    check(await sb.from("alert_reviews").delete().eq("student_id", g.student_id).eq("term", S.term).in("subject_id", seen));
+    toast(`${g.full_name}: vuelve a pendiente`);
+    refreshAlertBadge(); renderAlertas();
+  })));
+  $$("[data-open]").forEach((b) => b.addEventListener("click", () => run(async () => {
+    S.course = b.dataset.course; $("#sel-course").value = S.course; localSet("course", S.course);
+    S.tab = "alumnos"; S.ficha = b.dataset.open;
+    $$("button[data-tab]").forEach((x) => x.classList.toggle("active", x.dataset.tab === "alumnos"));
+    await loadCourse();
+  })));
+}
+
+// ---------- Administración (solo Dirección) ----------
+async function renderAdmin() {
+  if (!isDir()) return (main().innerHTML = `<div class="empty">Solo Dirección.</div>`);
+  const [users, access] = await Promise.all([
+    fetchAll(() => sb.from("profiles").select("*").order("role").order("email")),
+    fetchAll(() => sb.from("course_access").select("*")),
+  ]);
+  const accBy = {}; access.forEach((a) => (accBy[a.user_id] ??= []).push(a));
+
+  main().innerHTML = `
+    <div class="panel">
+      <h2>Invitar usuario</h2>
+      <p class="hint">Le llega un mail para elegir su contraseña. Después asignale los cursos abajo.</p>
+      <div class="row">
+        <label>Email <input id="i-email" type="email"></label>
+        <label>Nombre <input id="i-name"></label>
+        <label>Rol <select id="i-role"><option value="docente">Docente</option><option value="consulta">Consulta (solo lectura)</option><option value="direccion">Dirección</option></select></label>
+      </div>
+      <button class="primary" id="i-send">Enviar invitación</button>
+    </div>
+    <h2>Usuarios</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Usuario</th><th>Rol</th><th>Cursos</th><th></th></tr></thead>
+      <tbody>${users.map((u) => `<tr class="${u.active ? "" : "inactive"}">
+        <td>${esc(u.full_name || "—")}<br><span class="hint">${esc(u.email)}</span></td>
+        <td>${u.role ? ROLE_LABEL[u.role] : '<span class="hint">sin rol</span>'}${u.active ? "" : " · inactivo"}</td>
+        <td>${u.role === "direccion" ? '<span class="chip edit">Todos (edición)</span>' :
+          (accBy[u.id] ?? []).sort((a, b) => a.course_id.localeCompare(b.course_id)).map((a) => `<span class="chip ${a.can_edit ? "edit" : ""}">${esc(a.course_id)}${a.can_edit ? " ✎" : ""}</span>`).join("") || '<span class="hint">ninguno</span>'}</td>
+        <td class="num"><button data-edit="${u.id}">Editar</button></td></tr>`).join("")}</tbody>
+    </table></div>
+    <p class="hint">✎ = puede cargar y modificar notas. Sin ✎ = solo lectura.</p>
+    <div id="user-editor"></div>
+    <h2 style="margin-top:1.5rem">Registro de cambios</h2>
+    <div class="toolbar"><button id="load-log">Ver últimos 200 cambios</button></div>
+    <div id="log"></div>`;
+
+  $("#i-send").onclick = () => run(async () => {
+    const email = $("#i-email").value.trim();
+    if (!email) return toast("Escribí el email.", true);
+    await adminCall({ action: "invite", email, full_name: $("#i-name").value.trim(), role: $("#i-role").value, redirect_to: location.origin + location.pathname });
+    toast("Invitación enviada a " + email); renderAdmin();
+  });
+  $$("[data-edit]").forEach((b) => b.addEventListener("click", () => editUser(users.find((u) => u.id === b.dataset.edit), accBy[b.dataset.edit] ?? [])));
+  $("#load-log").onclick = () => run(loadLog);
+}
+
+function editUser(u, acc) {
+  const cur = Object.fromEntries(acc.map((a) => [a.course_id, a.can_edit ? "edit" : "read"]));
+  const self = u.id === S.user.id;
+  const box = $("#user-editor");
+  box.innerHTML = `<div class="panel" style="margin-top:1rem">
+    <h2>${esc(u.full_name || u.email)}</h2>
+    <div class="row">
+      <label>Nombre <input id="u-name" value="${esc(u.full_name)}"></label>
+      <label>Rol <select id="u-role" ${self ? "disabled" : ""}>
+        ${["docente", "consulta", "direccion"].map((r) => `<option value="${r}" ${u.role === r ? "selected" : ""}>${ROLE_LABEL[r]}</option>`).join("")}</select></label>
+    </div>
+    <div id="u-courses">
+      <div class="hint">Cursos (Dirección ve y edita todos; no hace falta asignarle).</div>
+      <div class="toolbar" style="margin:.4rem 0"><button data-all="none">Ninguno</button><button data-all="read">Todos solo lectura</button><button data-all="edit">Todos con edición</button></div>
+      <div class="grid-access">${S.courses.map((c) => `<div>${esc(c.name)}
+        <select data-course="${c.id}"><option value="">Sin acceso</option><option value="read" ${cur[c.id] === "read" ? "selected" : ""}>Solo lectura</option><option value="edit" ${cur[c.id] === "edit" ? "selected" : ""}>Edición</option></select></div>`).join("")}</div>
+    </div>
+    <div class="toolbar">
+      <button class="primary" id="u-save">Guardar cambios</button>
+      ${self ? "" : `<button id="u-active" class="${u.active ? "danger" : ""}">${u.active ? "Desactivar usuario" : "Reactivar usuario"}</button>`}
+      ${u.active ? `<button id="u-reset">Enviar mail para nueva contraseña</button>` : ""}
+      <div class="spacer"></div><button id="u-close">Cerrar</button>
+    </div>
+    <p class="hint">Cambiar asignaciones o desactivar un usuario no borra ninguna nota.</p>
+  </div>`;
+  box.scrollIntoView({ behavior: "smooth" });
+  const syncRole = () => ($("#u-courses").hidden = $("#u-role").value === "direccion");
+  $("#u-role").onchange = () => {
+    // Un usuario de consulta nunca edita: se fuerzan sus cursos a solo lectura.
+    if ($("#u-role").value === "consulta") $$("[data-course]", box).forEach((s) => s.value === "edit" && (s.value = "read"));
+    syncRole();
+  };
+  syncRole();
+  $$("[data-all]", box).forEach((b) => b.addEventListener("click", () => {
+    const v = b.dataset.all === "none" ? "" : ($("#u-role").value === "consulta" && b.dataset.all === "edit" ? "read" : b.dataset.all);
+    $$("[data-course]", box).forEach((s) => (s.value = v));
+  }));
+  $("#u-close").onclick = () => (box.innerHTML = "");
+  $("#u-save").onclick = () => run(async () => {
+    const role = $("#u-role").value;
+    check(await sb.from("profiles").update({ full_name: $("#u-name").value.trim() || null, ...(self ? {} : { role }) }).eq("id", u.id));
+    const want = role === "direccion" ? [] : $$("[data-course]", box).filter((s) => s.value).map((s) => ({ user_id: u.id, course_id: s.dataset.course, can_edit: role === "docente" && s.value === "edit" }));
+    const wantIds = want.map((w) => w.course_id);
+    const remove = acc.map((a) => a.course_id).filter((c) => !wantIds.includes(c));
+    if (remove.length) check(await sb.from("course_access").delete().eq("user_id", u.id).in("course_id", remove));
+    if (want.length) check(await sb.from("course_access").upsert(want));
+    toast("Usuario actualizado"); renderAdmin();
+  });
+  $("#u-active")?.addEventListener("click", () => run(async () => {
+    if (u.active && !confirm(`¿Desactivar a ${u.email}? No podrá ingresar. Sus notas cargadas se conservan.`)) return;
+    await adminCall({ action: "set_active", user_id: u.id, active: !u.active });
+    toast(u.active ? "Usuario desactivado" : "Usuario reactivado"); renderAdmin();
+  }));
+  $("#u-reset")?.addEventListener("click", () => run(async () => {
+    await adminCall({ action: "reset_password", email: u.email, redirect_to: location.origin + location.pathname });
+    toast("Mail enviado a " + u.email);
+  }));
+}
+
+async function loadLog() {
+  const log = check(await sb.from("audit_log").select("*").order("at", { ascending: false }).limit(200));
+  const TABLE = { assessments: "Evaluación", assessment_scores: "Nota de evaluación", term_grades: "Nota trimestral", profiles: "Usuario", course_access: "Asignación", students: "Alumno" };
+  const ACTION = { INSERT: "creó", UPDATE: "modificó", DELETE: "eliminó", INVITE: "invitó" };
+  const detail = (r) => {
+    const d = r.new_data ?? r.old_data ?? {};
+    if (r.table_name === "term_grades") return `${subjectName(d.subject_id)} T${d.term}: ${fmt(r.old_data?.score) || "—"} → ${fmt(r.new_data?.score) || "—"}`;
+    if (r.table_name === "assessment_scores") return `${fmt(r.old_data?.score) || "—"} → ${fmt(r.new_data?.score) || "—"}`;
+    if (r.table_name === "assessments") return `${d.course_id} · ${subjectName(d.subject_id)} · ${d.name}`;
+    if (r.table_name === "course_access") return `${d.course_id}${d.can_edit ? " (edición)" : " (lectura)"}`;
+    if (r.table_name === "students") return d.last_name ? `${d.last_name}, ${d.first_name}` : "";
+    return d.email ?? "";
+  };
+  $("#log").innerHTML = log.length ? `<div class="table-wrap"><table>
+    <thead><tr><th>Cuándo</th><th>Quién</th><th>Qué</th><th>Detalle</th></tr></thead>
+    <tbody>${log.map((r) => `<tr><td class="name">${fmtTs(r.at)}</td><td>${esc(r.user_email ?? "sistema")}</td>
+      <td>${ACTION[r.action] ?? r.action} ${TABLE[r.table_name] ?? r.table_name}</td><td>${esc(detail(r))}</td></tr>`).join("")}</tbody>
+  </table></div>` : `<div class="empty">Sin cambios registrados.</div>`;
+}
+
+start();

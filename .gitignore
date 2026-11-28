@@ -1,0 +1,10 @@
+# Datos de alumnos: NUNCA al repositorio (viven solo en Supabase y en esta carpeta local)
+datos/
+*.zip
+*.csv
+tests/mock-students.js
+
+# Local
+tests/node_modules/
+.claude/
+.DS_Store
