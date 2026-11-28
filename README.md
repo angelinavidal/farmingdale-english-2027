@@ -6,6 +6,18 @@ Sistema de notas de Inglés para Junior 1 a Junior 6 (A y B): evaluaciones cotid
 - **Base de datos y login**: Supabase (cuenta de Farmingdale). Los permisos se aplican en la base (Row Level Security), no solo en la pantalla.
 - **La matrícula no va al repositorio.** Los CSV y el SQL de alumnos están en `datos/` (excluida por `.gitignore`) y se cargan solo en Supabase.
 
+## Dónde está instalado (desde el 28/11/2026)
+
+| Qué | Dónde |
+|---|---|
+| Página | https://angelinavidal.github.io/farmingdale-english-2027/ |
+| Código | https://github.com/angelinavidal/farmingdale-english-2027 (público, solo código) |
+| Base de datos | Supabase, organización **Farmingdale**, proyecto `farmingdale-english-2027` (São Paulo, plan gratuito) |
+| Matrícula | 331 alumnos cargados en Supabase. Sin notas al inicio. |
+| Dirección | 2 usuarios con rol Dirección |
+
+Pendiente: configurar el SMTP del colegio (Authentication → Emails) antes de invitar a todas las docentes, y asignarles sus cursos desde Administración.
+
 ## Estructura
 
 | Carpeta | Contenido |
