@@ -338,3 +338,33 @@ select.mark.mk-N { background: #fbe4e6; color: #a01c2c; border-color: #efb9c0; }
   .rc-table tr.rc-subject td { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .rc-table th.current { background: none; }
 }
+
+/* Report Cards — consolidado del curso */
+.rc-cons th, .rc-cons td { padding: .35rem .3rem; font-size: .85rem; }
+.rc-cons td.name { padding-right: .8rem; }
+.rc-cons td.name button.link { padding: 0; color: var(--text); text-decoration: none; }
+.rc-cons td.name button.link:hover { color: var(--navy-2); text-decoration: underline; }
+.rc-cons thead tr.grp th { height: 2.1rem; }
+.rc-cons thead tr.sub th { top: 2.1rem; }                 /* segunda fila fija debajo de la primera */
+.rc-cons th.grp-h { color: var(--navy); font-family: var(--serif); font-size: .9rem; border-left: 2px solid var(--line); }
+.rc-cons .nota { border-left: 2px solid var(--line); background: var(--hl); font-weight: 700; }
+.rc-cons th.nota { color: var(--navy); }
+.rc-cons .mk { min-width: 1.35rem; padding: .05rem .25rem; font-size: .75rem; }
+.rc-cons .miss { color: #c3c9c1; font-weight: 700; }
+.rc-cons tfoot td { background: #fbfaf7; border-top: 2px solid var(--line); }
+.rc-cons tfoot tr.dist td { font-size: .7rem; border-top: 0; }
+.miss-n { display: inline-block; min-width: 1.3rem; border-radius: 6px; background: #fbe4e6; color: #a01c2c; font-weight: 700; font-size: .75rem; }
+.ok-n { color: var(--ok); font-weight: 700; }
+
+/* Imprimir todos los Report Cards: un alumno por hoja */
+#print-all { display: none; }
+@media print {
+  body.printing-all > *:not(#print-all) { display: none !important; }
+  body.printing-all #print-all { display: block; }
+  .print-page { break-after: page; page-break-after: always; }
+  .print-page:last-child { break-after: auto; page-break-after: auto; }
+  .print-page .report-card { border: 0; padding: 0; }
+  .rc-cons { font-size: 8px; }
+  .rc-cons .mk { background: none !important; padding: 0; }
+}
+@page { margin: 12mm; }

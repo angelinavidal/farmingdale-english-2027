@@ -713,8 +713,11 @@ async function renderReportCards() {
   const modes = `<div class="seg">
       <button data-rc="carga" class="${S.rcMode === "carga" ? "on" : ""}">Cargar por materia</button>
       <button data-rc="boletin" class="${S.rcMode === "boletin" ? "on" : ""}">Report Card por alumno</button>
+      <button data-rc="consolidado" class="${S.rcMode === "consolidado" ? "on" : ""}">Consolidado del curso</button>
     </div>`;
-  if (S.rcMode === "carga") await renderRcCarga(modes); else await renderRcBoletin(modes);
+  if (S.rcMode === "carga") await renderRcCarga(modes);
+  else if (S.rcMode === "consolidado") await renderRcConsolidado(modes);
+  else await renderRcBoletin(modes);
   $$("[data-rc]").forEach((b) => b.addEventListener("click", () => { S.rcMode = b.dataset.rc; run(renderReportCards); }));
 }
 
@@ -786,30 +789,10 @@ async function renderRcCarga(modes) {
   }));
 }
 
-// Boletín de un alumno, como el PDF: materias con su nota y descriptores con la valoración de cada trimestre.
-async function renderRcBoletin(modes) {
-  const st = activeStudents();
-  if (!st.length) return (main().innerHTML = `<div class="toolbar">${modes}</div><div class="empty">No hay alumnos en este curso.</div>`);
-  if (!st.some((s) => s.id === S.rcStudent)) S.rcStudent = st[0].id;
-  const s = st.find((x) => x.id === S.rcStudent);
-  const pos = st.indexOf(s), prev = st[pos - 1], next = st[pos + 1];
-  const [marks, grades] = await Promise.all([
-    fetchAll(() => sb.from("report_marks").select("descriptor_id, term, mark").eq("student_id", s.id)),
-    fetchAll(() => sb.from("term_grades").select("subject_id, term, score").eq("student_id", s.id)),
-  ]);
-  const m = {}; marks.forEach((r) => ((m[r.descriptor_id] ??= {})[r.term] = r.mark));
-  const g = {}; grades.forEach((r) => ((g[r.subject_id] ??= {})[r.term] = r.score));
-
-  main().innerHTML = `
-    <div class="toolbar no-print">
-      ${modes}
-      <label>Alumno <select id="rc-student">${st.map((x) => `<option value="${x.id}" ${x.id === s.id ? "selected" : ""}>${esc(x.full_name)}</option>`).join("")}</select></label>
-      <button id="rc-prev" ${prev ? "" : "disabled"}>‹ Anterior</button>
-      <button id="rc-next" ${next ? "" : "disabled"}>Siguiente ›</button>
-      <div class="spacer"></div>
-      <button onclick="window.print()">Imprimir Report Card</button>
-    </div>
-    <article class="report-card">
+// HTML de un Report Card (se usa en la vista por alumno y al imprimir todo el curso).
+// m[descriptor][term] = 'C'|'U'|'S'|'N' ; g[subject][term] = nota trimestral
+function reportCardHTML(s, m, g) {
+  return `<article class="report-card">
       <header class="rc-head">
         <img src="img/logo-completo.png" alt="Farmingdale College">
         <div class="rc-who"><div class="rc-title">English Report Card · 2027</div>
@@ -825,9 +808,140 @@ async function renderRcBoletin(modes) {
       </table>
       <p class="rc-scale">Consistently / Usually / Sometimes / Not yet</p>
     </article>`;
+}
+
+// Trae valoraciones y notas de todos los trimestres para una lista de alumnos.
+async function loadCourseReportData(students) {
+  const ids = students.map((s) => s.id);
+  const [marks, grades] = ids.length ? await Promise.all([
+    fetchAll(() => sb.from("report_marks").select("student_id, descriptor_id, term, mark").in("student_id", ids)),
+    fetchAll(() => sb.from("term_grades").select("student_id, subject_id, term, score").in("student_id", ids)),
+  ]) : [[], []];
+  const M = {}, G = {};
+  marks.forEach((r) => (((M[r.student_id] ??= {})[r.descriptor_id] ??= {})[r.term] = r.mark));
+  grades.forEach((r) => (((G[r.student_id] ??= {})[r.subject_id] ??= {})[r.term] = r.score));
+  return { M, G };
+}
+
+// Imprime los Report Cards de todo el curso, uno por hoja.
+async function printAllReportCards() {
+  await loadDescriptors();
+  const st = activeStudents();
+  const { M, G } = await loadCourseReportData(st);
+  let box = $("#print-all");
+  if (!box) { box = document.createElement("div"); box.id = "print-all"; document.body.appendChild(box); }
+  box.innerHTML = st.map((s) => `<div class="print-page">${reportCardHTML(s, M[s.id] ?? {}, G[s.id] ?? {})}</div>`).join("");
+  document.body.classList.add("printing-all");
+  const done = () => { document.body.classList.remove("printing-all"); box.innerHTML = ""; window.removeEventListener("afterprint", done); };
+  window.addEventListener("afterprint", done);
+  // esperar a que carguen los logos antes de abrir el diálogo de impresión
+  await Promise.all([...box.querySelectorAll("img")].map((i) => i.complete ? null : new Promise((r) => { i.onload = i.onerror = r; })));
+  window.print();
+}
+
+// Boletín de un alumno, como el PDF.
+async function renderRcBoletin(modes) {
+  const st = activeStudents();
+  if (!st.length) return (main().innerHTML = `<div class="toolbar">${modes}</div><div class="empty">No hay alumnos en este curso.</div>`);
+  if (!st.some((s) => s.id === S.rcStudent)) S.rcStudent = st[0].id;
+  const s = st.find((x) => x.id === S.rcStudent);
+  const pos = st.indexOf(s), prev = st[pos - 1], next = st[pos + 1];
+  const { M, G } = await loadCourseReportData([s]);
+
+  main().innerHTML = `
+    <div class="toolbar no-print">
+      ${modes}
+      <label>Alumno <select id="rc-student">${st.map((x) => `<option value="${x.id}" ${x.id === s.id ? "selected" : ""}>${esc(x.full_name)}</option>`).join("")}</select></label>
+      <button id="rc-prev" ${prev ? "" : "disabled"}>‹ Anterior</button>
+      <button id="rc-next" ${next ? "" : "disabled"}>Siguiente ›</button>
+      <div class="spacer"></div>
+      <button onclick="window.print()">Imprimir este</button>
+      <button id="rc-print-all">Imprimir todo el curso</button>
+    </div>
+    ${reportCardHTML(s, M[s.id] ?? {}, G[s.id] ?? {})}`;
   $("#rc-student").onchange = (e) => { S.rcStudent = e.target.value; run(renderReportCards); };
   $("#rc-prev").onclick = () => { S.rcStudent = prev.id; run(renderReportCards); };
   $("#rc-next").onclick = () => { S.rcStudent = next.id; run(renderReportCards); };
+  $("#rc-print-all").onclick = () => run(printAllReportCards);
+}
+
+// Consolidado del curso en el trimestre: todos los alumnos × todos los descriptores, con la nota de cada materia.
+async function renderRcConsolidado(modes) {
+  const st = activeStudents();
+  const { M, G } = await loadCourseReportData(st);
+  const T = S.term;
+  const subs = S.subjects.map((sub) => ({ sub, desc: S.descriptors.filter((d) => d.subject_id === sub.id) }));
+  const totalDesc = S.descriptors.length;
+  const done = (sid) => S.descriptors.filter((d) => M[sid]?.[d.id]?.[T]).length;
+  const complete = st.filter((s) => done(s.id) === totalDesc).length;
+  const missingCol = (d) => st.filter((s) => !M[s.id]?.[d.id]?.[T]).length;
+  const avg = (subId) => {
+    const v = st.map((s) => G[s.id]?.[subId]?.[T]).filter((x) => x != null).map(Number);
+    return v.length ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 100) / 100 : null;
+  };
+  const dist = (d) => Object.keys(MARKS).map((k) => st.filter((s) => M[s.id]?.[d.id]?.[T] === k).length);
+  S.rcConsData = { st, M, G, subs, T };
+
+  main().innerHTML = `
+    <div class="toolbar">
+      ${modes}
+      <div class="spacer"></div>
+      <button id="rc-csv">Exportar a Excel (CSV)</button>
+      <button id="rc-print-all">Imprimir todos los Report Cards</button>
+    </div>
+    <h2 class="print-title">${esc(courseName(S.course))} · Report Cards · ${TERM_EN[T]}</h2>
+    <div class="stats">
+      <span>${esc(courseName(S.course))} · <b>${TERM_EN[T]}</b></span>
+      <span>Report Cards completos: <b>${complete}</b> de ${st.length}</span>
+      <span>Valoraciones cargadas: <b>${st.reduce((t, s) => t + done(s.id), 0)}</b> de ${st.length * totalDesc}</span>
+    </div>
+    <div class="rc-legend">${Object.entries(MARKS).map(([k, v]) => `<span class="mk mk-${k}">${k}</span> ${v}`).join(" · ")} · Pasá el mouse sobre un número para ver el descriptor.</div>
+    <div class="table-wrap"><table class="rc-cons">
+      <thead>
+        <tr class="grp"><th rowspan="2">#</th><th rowspan="2">Alumno</th>
+          ${subs.map(({ sub, desc }) => `<th class="num grp-h" colspan="${desc.length + 1}">${esc(sub.name)}</th>`).join("")}
+          <th rowspan="2" class="num">Completo</th></tr>
+        <tr class="sub">${subs.map(({ desc }) => `<th class="num nota">Nota</th>${desc.map((d, i) => `<th class="num" title="${esc(plain(d.text))}">${i + 1}</th>`).join("")}`).join("")}</tr>
+      </thead>
+      <tbody>${st.map((s, i) => `<tr>
+        <td class="idx">${i + 1}</td><td class="name"><button class="link" data-rcs="${s.id}">${esc(s.full_name)}</button></td>
+        ${subs.map(({ sub, desc }) => `<td class="num nota">${G[s.id]?.[sub.id]?.[T] != null ? grade(G[s.id][sub.id][T]) : '<span class="hint">—</span>'}</td>
+          ${desc.map((d) => { const k = M[s.id]?.[d.id]?.[T]; return `<td class="num">${k ? `<span class="mk mk-${k}" title="${MARKS[k]}">${k}</span>` : '<span class="miss">·</span>'}</td>`; }).join("")}`).join("")}
+        <td class="num">${done(s.id) === totalDesc ? '<span class="mk mk-C">✓</span>' : `<span class="hint">${done(s.id)}/${totalDesc}</span>`}</td>
+      </tr>`).join("")}</tbody>
+      <tfoot>
+        <tr><td></td><td><b>Promedio / faltantes</b></td>
+          ${subs.map(({ sub, desc }) => `<td class="num nota"><b>${avg(sub.id) != null ? grade(avg(sub.id)) : "—"}</b></td>
+            ${desc.map((d) => { const n = missingCol(d); return `<td class="num">${n ? `<span class="miss-n" title="${n} sin cargar">${n}</span>` : '<span class="ok-n">✓</span>'}</td>`; }).join("")}`).join("")}
+          <td></td></tr>
+        <tr class="dist"><td></td><td class="hint">C · U · S · N</td>
+          ${subs.map(({ desc }) => `<td></td>${desc.map((d) => `<td class="num hint" title="Consistently · Usually · Sometimes · Not yet">${dist(d).join("·")}</td>`).join("")}`).join("")}
+          <td></td></tr>
+      </tfoot>
+    </table></div>
+    <p class="hint">“·” = sin cargar. En la fila de faltantes, el número indica cuántos alumnos no tienen esa valoración.</p>`;
+
+  $("#rc-print-all").onclick = () => run(printAllReportCards);
+  $("#rc-csv").onclick = exportRcCsv;
+  $$("[data-rcs]").forEach((b) => b.addEventListener("click", () => { S.rcStudent = b.dataset.rcs; S.rcMode = "boletin"; run(renderReportCards); }));
+}
+
+function exportRcCsv() {
+  const { st, M, G, subs, T } = S.rcConsData;
+  const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const num = (v) => (v == null ? "" : String(v).replace(".", ","));
+  const head = ["Alumno"], rows = [];
+  subs.forEach(({ sub, desc }) => { head.push(`${sub.name} - Nota`); desc.forEach((d, i) => head.push(`${sub.name} ${i + 1}: ${plain(d.text)}`)); });
+  st.forEach((s) => {
+    const r = [q(s.full_name)];
+    subs.forEach(({ sub, desc }) => { r.push(num(G[s.id]?.[sub.id]?.[T])); desc.forEach((d) => r.push(q(MARKS[M[s.id]?.[d.id]?.[T]] ?? ""))); });
+    rows.push(r.join(";"));
+  });
+  const csv = "﻿" + [head.map(q).join(";"), ...rows].join("\r\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  a.download = `ReportCards_${courseName(S.course).replace(/\s/g, "_")}_T${T}_2027.csv`;
+  a.click(); URL.revokeObjectURL(a.href);
 }
 
 // ---------- Alumnos ----------
