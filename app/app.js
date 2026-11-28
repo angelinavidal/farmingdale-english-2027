@@ -180,7 +180,7 @@ $("#sel-term").addEventListener("change", (e) => { S.term = Number(e.target.valu
 // Pestañas del curso (abajo) y Alertas / Administración (barra superior).
 document.addEventListener("click", (e) => {
   const b = e.target.closest("button[data-tab]"); if (!b) return;
-  S.tab = b.dataset.tab; S.ficha = null;
+  S.tab = b.dataset.tab; S.ficha = null; S.fichaFrom = null;
   $$("button[data-tab]").forEach((x) => x.classList.toggle("active", x === b));
   render();
 });
@@ -226,14 +226,27 @@ async function renderGeneral() {
       <thead><tr><th>#</th><th>Alumno</th>
         ${S.subjects.map((s) => `<th class="num ${s.in_official_avg ? "inavg" : ""}">${esc(s.name)}${s.in_official_avg ? " *" : ""}</th>`).join("")}
         <th class="num official">Nota oficial Inglés</th></tr></thead>
-      <tbody>${st.map((s, i) => `<tr>
-        <td class="idx">${i + 1}</td><td class="name">${esc(s.full_name)}</td>
+      <tbody>${st.map((s, i) => `<tr class="clickable" data-ficha="${s.id}" title="Ver la ficha de ${esc(s.full_name)}">
+        <td class="idx">${i + 1}</td><td class="name"><span class="name-link">${esc(s.full_name)}</span></td>
         ${S.subjects.map((sub) => `<td class="num">${grade(g[s.id]?.[sub.id])}</td>`).join("")}
         <td class="num official">${o[s.id]?.official_avg != null ? grade(o[s.id].official_avg) : `<span class="hint">${o[s.id]?.notas_cargadas ?? 0}/4</span>`}</td>
       </tr>`).join("")}</tbody>
     </table></div>
     <p class="hint">* Materias que forman el promedio oficial del boletín.</p>`;
   $("#exp-csv").onclick = exportGeneralCsv;
+  $$("tr[data-ficha]").forEach((tr) => tr.addEventListener("click", () => run(() => openFicha(tr.dataset.ficha, S.course, "general"))));
+}
+
+// Abre la ficha de un alumno desde cualquier pestaña; "Volver" regresa a la pestaña de origen.
+async function openFicha(studentId, courseId, from) {
+  S.fichaFrom = from;
+  if (courseId !== S.course) {
+    S.course = courseId; $("#sel-course").value = courseId; localSet("course", courseId);
+    S.students = await fetchAll(() => sb.from("students").select("*").eq("course_id", S.course).order("last_name").order("first_name"));
+  }
+  S.tab = "alumnos"; S.ficha = studentId;
+  $$("button[data-tab]").forEach((x) => x.classList.toggle("active", x.dataset.tab === "alumnos"));
+  render();
 }
 function exportGeneralCsv() {
   const { st, g, o } = S.lastGeneral;
@@ -638,7 +651,7 @@ async function renderFicha(id) {
 
   main().innerHTML = `
     <div class="toolbar no-print">
-      <button id="f-back">← Listado</button>
+      <button id="f-back">← ${({ general: "Vista general", alertas: "Alertas" })[S.fichaFrom] ?? "Listado"}</button>
       <button id="f-prev" ${prev ? "" : "disabled"}>‹ Anterior</button>
       <button id="f-next" ${next ? "" : "disabled"}>Siguiente ›</button>
       <div class="spacer"></div>
@@ -660,7 +673,15 @@ async function renderFicha(id) {
     <h2 style="margin-top:1.5rem">Evaluaciones del ${S.term}.º trimestre</h2>
     <p class="hint no-print">Para ver otro trimestre, cambialo arriba.</p>
     <div class="ficha-grid">${detail}</div>`;
-  $("#f-back").onclick = () => { S.ficha = null; render(); };
+  $("#f-back").onclick = () => {
+    S.ficha = null;
+    if (S.fichaFrom && S.fichaFrom !== "alumnos") {
+      S.tab = S.fichaFrom;
+      $$("button[data-tab]").forEach((x) => x.classList.toggle("active", x.dataset.tab === S.tab));
+    }
+    S.fichaFrom = null;
+    render();
+  };
   $("#f-prev").onclick = () => { S.ficha = prev.id; render(); };
   $("#f-next").onclick = () => { S.ficha = next.id; render(); };
   window.scrollTo(0, 0);
@@ -749,12 +770,7 @@ async function renderAlertas() {
     toast(`${g.full_name}: vuelve a pendiente`);
     refreshAlertBadge(); renderAlertas();
   })));
-  $$("[data-open]").forEach((b) => b.addEventListener("click", () => run(async () => {
-    S.course = b.dataset.course; $("#sel-course").value = S.course; localSet("course", S.course);
-    S.tab = "alumnos"; S.ficha = b.dataset.open;
-    $$("button[data-tab]").forEach((x) => x.classList.toggle("active", x.dataset.tab === "alumnos"));
-    await loadCourse();
-  })));
+  $$("[data-open]").forEach((b) => b.addEventListener("click", () => run(() => openFicha(b.dataset.open, b.dataset.course, "alertas"))));
 }
 
 // ---------- Administración (solo Dirección) ----------
