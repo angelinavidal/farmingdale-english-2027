@@ -24,5 +24,7 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: app
+      # GitHub a veces tarda en registrar el paquete recién subido: se espera antes de publicar.
+      - run: sleep 20
       - id: deployment
         uses: actions/deploy-pages@v4
