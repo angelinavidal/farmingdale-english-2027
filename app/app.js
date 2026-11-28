@@ -167,7 +167,9 @@ async function start() {
     S.term = Number(localGet("term")) || 1;
     sel.value = S.course ?? ""; $("#sel-term").value = S.term;
     show("app");
-    if (!S.course && !isDir()) { main().innerHTML = `<div class="empty">Todavía no tenés cursos asignados.</div>`; return; }
+    S.tab = "inicio";
+    $$("button[data-tab]").forEach((x) => x.classList.toggle("active", x.dataset.tab === "inicio"));
+    if (!S.course && !isDir()) return renderInicio();
     await loadCourse();
     refreshAlertBadge();
   });
@@ -195,9 +197,114 @@ async function loadCourse() {
 const activeStudents = () => S.students.filter((s) => s.active);
 
 function render() {
-  $("#readonly-banner").hidden = !S.course || canEdit() || S.tab === "admin" || S.tab === "alertas";
-  const views = { general: renderGeneral, evaluaciones: renderEvaluaciones, trimestrales: renderTrimestrales, alumnos: renderAlumnos, alertas: renderAlertas, admin: renderAdmin };
+  $("#readonly-banner").hidden = !S.course || canEdit() || S.tab === "admin" || S.tab === "alertas" || S.tab === "inicio";
+  const views = { inicio: renderInicio, general: renderGeneral, evaluaciones: renderEvaluaciones, trimestrales: renderTrimestrales, alumnos: renderAlumnos, alertas: renderAlertas, admin: renderAdmin };
   run(() => views[S.tab]());
+}
+
+// ---------- Inicio: los cursos asignados de un vistazo ----------
+const TERM_NAME = { 1: "Primer trimestre", 2: "Segundo trimestre", 3: "Tercer trimestre" };
+function greeting() {
+  const h = new Date().getHours();
+  return h < 12 ? "Buenos días" : h < 20 ? "Buenas tardes" : "Buenas noches";
+}
+function firstName() {
+  const n = (S.profile?.full_name || "").trim();
+  return n ? n.split(/\s+/)[0] : (S.profile?.email || "").split("@")[0];
+}
+// Cambia de curso y abre una pestaña (opcionalmente, una evaluación nueva).
+async function openCourse(courseId, tab, newEval = false) {
+  S.course = courseId; $("#sel-course").value = courseId; localSet("course", courseId);
+  S.tab = tab; S.ficha = null; S.fichaFrom = null;
+  $$("button[data-tab]").forEach((x) => x.classList.toggle("active", x.dataset.tab === tab));
+  S.students = await fetchAll(() => sb.from("students").select("*").eq("course_id", S.course).order("last_name").order("first_name"));
+  if (newEval) { $("#readonly-banner").hidden = true; return editEvaluacion(null); }
+  render();
+}
+
+async function renderInicio() {
+  const myCourses = S.courses;                       // la base ya filtra: solo los asignados (Dirección: todos)
+  const ids = myCourses.map((c) => c.id);
+  if (!ids.length) {
+    main().innerHTML = `<section class="home"><div class="home-hero"><p class="home-eyebrow">Farmingdale · English Department</p>
+      <h1 class="home-title">${greeting()}, ${esc(firstName())}</h1></div>
+      <div class="empty">Todavía no tenés cursos asignados. Pedile a Dirección que te los asigne.</div></section>`;
+    return;
+  }
+  const [students, assessments, official] = await Promise.all([
+    fetchAll(() => sb.from("students").select("id, course_id, full_name, active").in("course_id", ids).eq("active", true)),
+    fetchAll(() => sb.from("assessments").select("id, course_id, subject_id, name, date").in("course_id", ids).eq("term", S.term).order("date", { ascending: false })),
+    fetchAll(() => sb.from("official_grades").select("student_id, course_id, official_avg").in("course_id", ids).eq("term", S.term)),
+  ]);
+  // Los permisos de la base ya limitan a los cursos visibles; se filtra por curso acá.
+  const lows = await fetchAll(() => sb.from("term_grades").select("student_id, subject_id, score").eq("term", S.term).lte("score", 6));
+
+  const byCourse = Object.fromEntries(ids.map((id) => [id, { students: [], evals: [], official: [], lows: new Map() }]));
+  students.forEach((s) => byCourse[s.course_id].students.push(s));
+  assessments.forEach((a) => byCourse[a.course_id].evals.push(a));
+  official.forEach((o) => o.official_avg != null && byCourse[o.course_id].official.push(Number(o.official_avg)));
+  const stCourse = Object.fromEntries(students.map((s) => [s.id, s]));
+  lows.forEach((g) => {
+    const s = stCourse[g.student_id]; if (!s) return;
+    const m = byCourse[s.course_id].lows;
+    if (!m.has(s.id)) m.set(s.id, { s, subjects: [] });
+    m.get(s.id).subjects.push(g.subject_id);
+  });
+
+  const totalStudents = students.length;
+  const totalEvals = assessments.length;
+  const totalLow = ids.reduce((t, id) => t + byCourse[id].lows.size, 0);
+  const today = new Date().toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+
+  const card = (c) => {
+    const d = byCourse[c.id];
+    const avg = d.official.length ? d.official.reduce((a, b) => a + b, 0) / d.official.length : null;
+    const last = d.evals[0];
+    const edit = canEdit(c.id);
+    const low = [...d.lows.values()].sort((a, b) => b.subjects.length - a.subjects.length);
+    return `<article class="course-card">
+      <header class="course-card-head">
+        <div><div class="course-level">Junior ${c.level}</div><h2 class="course-name">${esc(c.name)}</h2></div>
+        <span class="role-chip ${edit ? "edit" : ""}">${edit ? "Edición" : "Solo lectura"}</span>
+      </header>
+      <dl class="course-stats">
+        <div><dt>Alumnos</dt><dd>${d.students.length}</dd></div>
+        <div><dt>Evaluaciones</dt><dd>${d.evals.length}</dd></div>
+        <div><dt>Promedio oficial</dt><dd>${avg != null ? grade(Math.round(avg * 100) / 100) : "—"}</dd></div>
+      </dl>
+      <div class="course-attention">
+        <div class="attention-title">${low.length ? `<span class="dot"></span>${low.length} alumno${low.length > 1 ? "s" : ""} con materias en 6 o menos` : `<span class="dot ok"></span>Ningún alumno con materias en 6 o menos`}</div>
+        ${low.length ? `<ul>${low.slice(0, 3).map((x) => `<li><button class="link" data-st="${x.s.id}" data-course="${c.id}">${esc(x.s.full_name)}</button>
+          <span class="hint">${x.subjects.length} materia${x.subjects.length > 1 ? "s" : ""}</span></li>`).join("")}
+          ${low.length > 3 ? `<li class="hint">y ${low.length - 3} más</li>` : ""}</ul>` : ""}
+      </div>
+      <p class="course-last">${last ? `Última evaluación: <b>${esc(last.name)}</b> · ${esc(subjectName(last.subject_id))} · ${fmtDate(last.date)}` : "Todavía no hay evaluaciones en este trimestre."}</p>
+      <footer class="course-actions">
+        <button class="primary" data-open-course="${c.id}">Abrir curso</button>
+        ${edit ? `<button data-new-eval="${c.id}">+ Cargar evaluación</button>` : ""}
+      </footer>
+    </article>`;
+  };
+
+  main().innerHTML = `<section class="home">
+    <div class="home-hero">
+      <p class="home-eyebrow">Farmingdale · English Department · 2027</p>
+      <h1 class="home-title">${greeting()}, ${esc(firstName())}</h1>
+      <p class="home-sub">${today.charAt(0).toUpperCase() + today.slice(1)} · ${TERM_NAME[S.term]}</p>
+    </div>
+    <div class="home-summary">
+      <div><span class="num">${ids.length}</span><span class="lbl">${isDir() ? "cursos" : ids.length === 1 ? "curso asignado" : "cursos asignados"}</span></div>
+      <div><span class="num">${totalStudents}</span><span class="lbl">alumnos</span></div>
+      <div><span class="num">${totalEvals}</span><span class="lbl">evaluaciones en el trimestre</span></div>
+      <div class="${totalLow ? "warn" : ""}"><span class="num">${totalLow}</span><span class="lbl">alumnos a acompañar</span></div>
+    </div>
+    <h3 class="home-section">${isDir() ? "Cursos" : "Mis cursos"}</h3>
+    <div class="course-grid">${myCourses.map(card).join("")}</div>
+  </section>`;
+
+  $$("[data-open-course]").forEach((b) => b.addEventListener("click", () => run(() => openCourse(b.dataset.openCourse, "general"))));
+  $$("[data-new-eval]").forEach((b) => b.addEventListener("click", () => run(() => openCourse(b.dataset.newEval, "evaluaciones", true))));
+  $$("[data-st]").forEach((b) => b.addEventListener("click", () => run(() => openFicha(b.dataset.st, b.dataset.course, "inicio"))));
 }
 
 // ---------- Vista general ----------
@@ -651,7 +758,7 @@ async function renderFicha(id) {
 
   main().innerHTML = `
     <div class="toolbar no-print">
-      <button id="f-back">← ${({ general: "Vista general", alertas: "Alertas" })[S.fichaFrom] ?? "Listado"}</button>
+      <button id="f-back">← ${({ general: "Vista general", alertas: "Alertas", inicio: "Inicio" })[S.fichaFrom] ?? "Listado"}</button>
       <button id="f-prev" ${prev ? "" : "disabled"}>‹ Anterior</button>
       <button id="f-next" ${next ? "" : "disabled"}>Siguiente ›</button>
       <div class="spacer"></div>

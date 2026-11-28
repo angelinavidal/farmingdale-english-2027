@@ -144,6 +144,7 @@
     select() { if (this.op === "select") this.op = "select"; this.ret = true; return this; }
     eq(c, v) { this.f.push((r) => r[c] == v); return this; }
     in(c, v) { this.f.push((r) => v.includes(r[c])); return this; }
+    lte(c, v) { this.f.push((r) => r[c] != null && Number(r[c]) <= v); return this; }
     order(c, o = {}) { this.ord.push([c, o.ascending !== false]); return this; }
     range(a, b) { this.rg = [a, b]; return this; }
     limit(n) { this.rg = [0, n - 1]; return this; }
