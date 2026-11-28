@@ -13,7 +13,7 @@ create function auth.uid() returns uuid language sql stable as $$ select nullif(
 grant usage on schema auth to authenticated, anon; grant execute on function auth.uid() to authenticated, anon;
 grant usage on schema public to authenticated, anon;
 `);
-for (const f of ["supabase/migrations/001_esquema.sql", "supabase/migrations/002_permisos.sql", "supabase/migrations/003_alertas.sql", "supabase/migrations/004_nota_trimestral_automatica.sql", "supabase/migrations/005_practicas_por_items.sql", "datos/carga_alumnos_2027.sql"])
+for (const f of ["supabase/migrations/001_esquema.sql", "supabase/migrations/002_permisos.sql", "supabase/migrations/003_alertas.sql", "supabase/migrations/004_nota_trimestral_automatica.sql", "supabase/migrations/005_practicas_por_items.sql", "supabase/migrations/006_endurecer_permisos.sql", "datos/carga_alumnos_2027.sql"])
   await db.exec(readFileSync(`${P}/${f}`, "utf8"));
 
 const U = { dir: "00000000-0000-0000-0000-000000000001", doc: "00000000-0000-0000-0000-000000000002",
@@ -148,6 +148,10 @@ ok(await ps() === null && await tg("literature", 3) === null, "si se borra un pu
 await as(U.doc, `delete from assessments where id=$1`, [pa]);
 ok((await db.query(`select count(*)::int n from item_scores`)).rows[0].n === 0, "al borrar la práctica se borran sus ítems y puntajes");
 
+
+// Funciones internas cerradas (006)
+ok((await as(U.doc, `select public.term_avg($1,'reading',1)`, [st])).error, "las funciones internas de cálculo no se pueden llamar desde la app");
+ok((await as(null, `select public.is_direccion()`)).error, "sin login no se puede llamar ninguna función");
 
 // Perfiles
 ok((await as(U.doc, `update profiles set role='direccion' where id='${U.doc}'`)).error || (await db.query(`select role from profiles where id='${U.doc}'`)).rows[0].role === "docente", "docente NO puede subirse de rol");

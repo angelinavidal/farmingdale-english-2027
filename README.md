@@ -41,7 +41,7 @@ Un usuario nuevo nace **sin rol y desactivado**: no ve nada hasta que Dirección
 
 ### 1. Supabase (cuenta de Farmingdale)
 1. Crear un proyecto (región sugerida: South America – São Paulo).
-2. En **SQL Editor**, ejecutar en orden: `supabase/migrations/001_esquema.sql`, `002_permisos.sql`, `003_alertas.sql`, `004_nota_trimestral_automatica.sql`, `005_practicas_por_items.sql` y `datos/carga_alumnos_2027.sql` (331 alumnos).
+2. En **SQL Editor**, ejecutar en orden: `supabase/migrations/001_esquema.sql`, `002_permisos.sql`, `003_alertas.sql`, `004_nota_trimestral_automatica.sql`, `005_practicas_por_items.sql`, `006_endurecer_permisos.sql`, `007_search_path.sql` y `datos/carga_alumnos_2027.sql` (331 alumnos).
 3. Publicar la función `admin-users` (Edge Functions → Deploy, pegando `supabase/functions/admin-users/index.ts`, o con la CLI: `supabase functions deploy admin-users`).
 4. **Authentication → Sign In / Providers**: desactivar "Allow new users to sign up" (solo se entra por invitación).
 5. **Authentication → URL Configuration**: poner como Site URL y Redirect URL la dirección de GitHub Pages (paso 2).
@@ -65,7 +65,7 @@ Un usuario nuevo nace **sin rol y desactivado**: no ve nada hasta que Dirección
 ```bash
 cd tests && npm install && npm test
 ```
-Corre 66 controles de permisos sobre un Postgres local (docente no ve otros cursos, consulta no puede modificar, nadie falsifica autoría, promedio oficial correcto, el registro de cambios no se puede borrar, etc.).
+Corre 68 controles de permisos sobre un Postgres local (docente no ve otros cursos, consulta no puede modificar, nadie falsifica autoría, promedio oficial correcto, el registro de cambios no se puede borrar, etc.).
 
 Simulador de la interfaz sin base real: servir la carpeta con `app/` y `tests/` y abrir `tests/preview.html?role=docente` (o `consulta`, `direccion`). Necesita `tests/mock-students.js`, que se genera desde los CSV y no se sube.
 
