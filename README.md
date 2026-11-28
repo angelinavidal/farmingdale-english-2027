@@ -16,7 +16,9 @@ Sistema de notas de Inglés para Junior 1 a Junior 6 (A y B): evaluaciones cotid
 | Matrícula | 331 alumnos cargados en Supabase. Sin notas al inicio. |
 | Dirección | 2 usuarios con rol Dirección |
 
-Pendiente: configurar el SMTP del colegio (Authentication → Emails) antes de invitar a todas las docentes, y asignarles sus cursos desde Administración.
+Mails (invitaciones y cambio de contraseña): SMTP de Donweb, servidor `c151.ferozo.com:465`, remitente en `turderapropiedades.com.ar`; límite 30 mails por hora (Authentication → Rate Limits).
+
+Pendiente: invitar al resto de las docentes y asignarles sus cursos desde Administración.
 
 ## Estructura
 
