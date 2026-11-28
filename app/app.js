@@ -198,7 +198,7 @@ const activeStudents = () => S.students.filter((s) => s.active);
 
 function render() {
   $("#readonly-banner").hidden = !S.course || canEdit() || S.tab === "admin" || S.tab === "alertas" || S.tab === "inicio";
-  const views = { inicio: renderInicio, general: renderGeneral, evaluaciones: renderEvaluaciones, trimestrales: renderTrimestrales, alumnos: renderAlumnos, alertas: renderAlertas, admin: renderAdmin };
+  const views = { inicio: renderInicio, general: renderGeneral, evaluaciones: renderEvaluaciones, trimestrales: renderTrimestrales, alumnos: renderAlumnos, reportcards: renderReportCards, alertas: renderAlertas, admin: renderAdmin };
   run(() => views[S.tab]());
 }
 
@@ -691,6 +691,143 @@ async function renderTrimestrales(subject = S.tgSubject ?? S.subjects[0]?.id) {
     $$("button[data-tab]").forEach((x) => x.classList.toggle("active", x.dataset.tab === "evaluaciones"));
     return editEvaluacion(assessments.find((a) => a.id === b.dataset.eval));
   })));
+}
+
+// ---------- Report Cards ----------
+// Por descriptor y trimestre: C = Consistently, U = Usually, S = Sometimes, N = Not yet.
+const MARKS = { C: "Consistently", U: "Usually", S: "Sometimes", N: "Not yet" };
+const TERM_EN = { 1: "1st Term", 2: "2nd Term", 3: "3rd Term" };
+const mdBold = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+const plain = (t) => String(t ?? "").replace(/\*\*/g, "");
+async function loadDescriptors() {
+  if (!S.descriptors) {
+    const rows = await fetchAll(() => sb.from("report_descriptors").select("*").eq("active", true).order("position"));
+    S.descriptors = rows.sort((a, b) => S.subjects.findIndex((s) => s.id === a.subject_id) - S.subjects.findIndex((s) => s.id === b.subject_id) || a.position - b.position);
+  }
+  return S.descriptors;
+}
+
+async function renderReportCards() {
+  S.rcMode ??= "carga";
+  await loadDescriptors();
+  const modes = `<div class="seg">
+      <button data-rc="carga" class="${S.rcMode === "carga" ? "on" : ""}">Cargar por materia</button>
+      <button data-rc="boletin" class="${S.rcMode === "boletin" ? "on" : ""}">Report Card por alumno</button>
+    </div>`;
+  if (S.rcMode === "carga") await renderRcCarga(modes); else await renderRcBoletin(modes);
+  $$("[data-rc]").forEach((b) => b.addEventListener("click", () => { S.rcMode = b.dataset.rc; run(renderReportCards); }));
+}
+
+// Planilla: un curso, una materia, un trimestre → alumnos × descriptores.
+async function renderRcCarga(modes) {
+  S.rcSubject ??= S.subjects[0]?.id;
+  const subject = S.rcSubject;
+  const desc = S.descriptors.filter((d) => d.subject_id === subject);
+  const editable = canEdit(); const dis = editable ? "" : "disabled";
+  const st = activeStudents();
+  const ids = st.map((s) => s.id);
+  const [marks, grades] = await Promise.all([
+    desc.length && ids.length ? fetchAll(() => sb.from("report_marks").select("student_id, descriptor_id, mark").eq("term", S.term).in("descriptor_id", desc.map((d) => d.id)).in("student_id", ids)) : [],
+    ids.length ? fetchAll(() => sb.from("term_grades").select("student_id, score").eq("term", S.term).eq("subject_id", subject).in("student_id", ids)) : [],
+  ]);
+  const m = {}; marks.forEach((r) => ((m[r.student_id] ??= {})[r.descriptor_id] = r.mark));
+  const g = Object.fromEntries(grades.map((r) => [r.student_id, r.score]));
+  const opts = (sel) => `<option value=""></option>${Object.keys(MARKS).map((k) => `<option value="${k}" ${sel === k ? "selected" : ""}>${k}</option>`).join("")}`;
+  const subjectN = subjectName(subject);
+  const filled = st.reduce((t, s) => t + desc.filter((d) => m[s.id]?.[d.id]).length, 0);
+
+  main().innerHTML = `
+    <div class="toolbar">
+      ${modes}
+      <label>Materia <select id="rc-subject">${S.subjects.map((s) => `<option value="${s.id}" ${s.id === subject ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label>
+      <div class="spacer"></div>
+      <div class="hint">${filled} de ${st.length * desc.length} valoraciones cargadas · ${TERM_EN[S.term]}</div>
+    </div>
+    <div class="rc-legend">${Object.entries(MARKS).map(([k, v]) => `<span class="mk mk-${k}">${k}</span> ${v}`).join(" · ")}</div>
+    <ol class="rc-desc-list">${desc.map((d) => `<li>${mdBold(d.text)}</li>`).join("")}</ol>
+    <div class="table-wrap"><table class="rc-grid">
+      <thead><tr><th>#</th><th>Alumno</th><th class="num official">${esc(subjectN)}<div class="item-max">nota</div></th>
+        ${desc.map((d, i) => `<th class="num rc-col" title="${esc(plain(d.text))}">${i + 1}<div class="item-name">${esc(plain(d.text)).slice(0, 34)}${plain(d.text).length > 34 ? "…" : ""}</div></th>`).join("")}</tr>
+        ${editable ? `<tr class="rc-fill"><th></th><th class="hint">Completar vacíos con</th><th></th>
+          ${desc.map((d) => `<th class="num"><select data-fill="${d.id}">${opts("")}</select></th>`).join("")}</tr>` : ""}
+      </thead>
+      <tbody>${st.map((s, i) => `<tr data-sid="${s.id}">
+        <td class="idx">${i + 1}</td><td class="name">${esc(s.full_name)}</td>
+        <td class="num official">${g[s.id] != null ? grade(g[s.id]) : '<span class="hint">—</span>'}</td>
+        ${desc.map((d) => `<td class="num"><select class="mark mk-${m[s.id]?.[d.id] ?? ""}" data-d="${d.id}" ${dis}>${opts(m[s.id]?.[d.id])}</select></td>`).join("")}
+      </tr>`).join("")}</tbody>
+    </table></div>
+    ${editable ? `<div class="toolbar" style="margin-top:1rem"><div class="spacer"></div><button class="primary" id="rc-save">Guardar ${esc(subjectN)} · ${TERM_EN[S.term]}</button></div>` : ""}`;
+
+  $("#rc-subject").onchange = (e) => { S.rcSubject = e.target.value; run(renderReportCards); };
+  $$("select.mark").forEach((sel) => sel.addEventListener("change", () => (sel.className = `mark mk-${sel.value}`)));
+  $$("[data-fill]").forEach((f) => f.addEventListener("change", () => {
+    if (!f.value) return;
+    $$(`select.mark[data-d="${f.dataset.fill}"]`).forEach((sel) => { if (!sel.value) { sel.value = f.value; sel.className = `mark mk-${f.value}`; } });
+    f.value = "";
+  }));
+  $("#rc-save")?.addEventListener("click", () => run(async () => {
+    const up = [], del = [];
+    $$("tr[data-sid]").forEach((tr) => $$("select.mark", tr).forEach((sel) => {
+      const sid = tr.dataset.sid, did = sel.dataset.d, old = m[sid]?.[did] ?? "";
+      if (sel.value === old) return;
+      if (sel.value) up.push({ student_id: sid, descriptor_id: did, term: S.term, mark: sel.value });
+      else del.push([sid, did]);
+    }));
+    if (!up.length && !del.length) return toast("No hay cambios para guardar.");
+    const btn = $("#rc-save"); btn.disabled = true;
+    try {
+      if (up.length) check(await sb.from("report_marks").upsert(up));
+      for (const did of new Set(del.map((x) => x[1])))
+        check(await sb.from("report_marks").delete().eq("term", S.term).eq("descriptor_id", did).in("student_id", del.filter((x) => x[1] === did).map((x) => x[0])));
+      toast(`${up.length + del.length} valoraciones guardadas`);
+      await renderReportCards();
+    } finally { btn.disabled = false; }
+  }));
+}
+
+// Boletín de un alumno, como el PDF: materias con su nota y descriptores con la valoración de cada trimestre.
+async function renderRcBoletin(modes) {
+  const st = activeStudents();
+  if (!st.length) return (main().innerHTML = `<div class="toolbar">${modes}</div><div class="empty">No hay alumnos en este curso.</div>`);
+  if (!st.some((s) => s.id === S.rcStudent)) S.rcStudent = st[0].id;
+  const s = st.find((x) => x.id === S.rcStudent);
+  const pos = st.indexOf(s), prev = st[pos - 1], next = st[pos + 1];
+  const [marks, grades] = await Promise.all([
+    fetchAll(() => sb.from("report_marks").select("descriptor_id, term, mark").eq("student_id", s.id)),
+    fetchAll(() => sb.from("term_grades").select("subject_id, term, score").eq("student_id", s.id)),
+  ]);
+  const m = {}; marks.forEach((r) => ((m[r.descriptor_id] ??= {})[r.term] = r.mark));
+  const g = {}; grades.forEach((r) => ((g[r.subject_id] ??= {})[r.term] = r.score));
+
+  main().innerHTML = `
+    <div class="toolbar no-print">
+      ${modes}
+      <label>Alumno <select id="rc-student">${st.map((x) => `<option value="${x.id}" ${x.id === s.id ? "selected" : ""}>${esc(x.full_name)}</option>`).join("")}</select></label>
+      <button id="rc-prev" ${prev ? "" : "disabled"}>‹ Anterior</button>
+      <button id="rc-next" ${next ? "" : "disabled"}>Siguiente ›</button>
+      <div class="spacer"></div>
+      <button onclick="window.print()">Imprimir Report Card</button>
+    </div>
+    <article class="report-card">
+      <header class="rc-head">
+        <img src="img/logo-completo.png" alt="Farmingdale College">
+        <div class="rc-who"><div class="rc-title">English Report Card · 2027</div>
+          <div class="rc-student">${esc(s.full_name)}</div><div class="hint">${esc(courseName(s.course_id))}</div></div>
+      </header>
+      <table class="rc-table">
+        <thead><tr><th></th>${[1, 2, 3].map((t) => `<th class="num ${t === S.term ? "current" : ""}">${TERM_EN[t].replace(" ", "<br>")}</th>`).join("")}</tr></thead>
+        <tbody>${S.subjects.map((sub) => `
+          <tr class="rc-subject"><td>${esc(sub.name.toUpperCase())}</td>${[1, 2, 3].map((t) => `<td class="num">${g[sub.id]?.[t] != null ? grade(g[sub.id][t]) : ""}</td>`).join("")}</tr>
+          ${S.descriptors.filter((d) => d.subject_id === sub.id).map((d) => `<tr><td>${mdBold(d.text)}</td>
+            ${[1, 2, 3].map((t) => `<td class="num rc-mark">${m[d.id]?.[t] ? `<span class="mk mk-${m[d.id][t]}">${MARKS[m[d.id][t]]}</span>` : ""}</td>`).join("")}</tr>`).join("")}`).join("")}
+        </tbody>
+      </table>
+      <p class="rc-scale">Consistently / Usually / Sometimes / Not yet</p>
+    </article>`;
+  $("#rc-student").onchange = (e) => { S.rcStudent = e.target.value; run(renderReportCards); };
+  $("#rc-prev").onclick = () => { S.rcStudent = prev.id; run(renderReportCards); };
+  $("#rc-next").onclick = () => { S.rcStudent = next.id; run(renderReportCards); };
 }
 
 // ---------- Alumnos ----------

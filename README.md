@@ -37,6 +37,7 @@ Pendiente: invitar al resto de las docentes y asignarles sus cursos desde Admini
 - **Evaluaciones**: cada evaluación tiene curso, materia, trimestre, fecha, **nombre libre**, nota (1–10, admite decimales) y observación por alumno. Filtros por materia y trimestre.
 - **Prácticas autónomas por ítems** (Use of English y Literature): la docente arma la planilla con la cantidad de ítems y los puntos que vale cada uno (el total es la suma, distinto en cada práctica). Carga los puntos de cada alumno por ítem y el sistema calcula la nota: puntos obtenidos ÷ total × 10, con 2 decimales y mínimo 1 (ej. 30/36 → 8,33). Solo se calcula cuando están todos los ítems.
 - **Notas trimestrales**: automáticas. Cada nota es el promedio de todas las evaluaciones del trimestre en esa materia (en Use of English y Literature, incluidas las Prácticas autónomas) y se recalcula sola al cargar, corregir o borrar una evaluación. Nadie la puede cargar a mano. La pestaña muestra, por materia, todas las notas de las evaluaciones del trimestre y el promedio.
+- **Report Cards**: por materia y trimestre, la docente marca cada descriptor del boletín con C / U / S / N (Consistently, Usually, Sometimes, Not yet), con "completar vacíos" para ir rápido. La fila de cada materia muestra su nota trimestral automática. Vista por alumno igual al formato del colegio, lista para imprimir.
 - **Alumnos**: listado "Apellido, Nombre". Dirección puede agregar o dar de baja (las notas se conservan).
 - **Alertas** (solo Dirección): toda nota trimestral de 6 o menos, con contador en la pestaña. Dirección la marca como vista; si la nota cambia y sigue en 6 o menos, vuelve a pendiente.
 - **Administración** (solo Dirección): invitar usuarios, asignar rol y cursos (edición o solo lectura), desactivar, y ver el registro de cambios (quién, cuándo, valor anterior → nuevo).
@@ -55,7 +56,7 @@ Un usuario nuevo nace **sin rol y desactivado**: no ve nada hasta que Dirección
 
 ### 1. Supabase (cuenta de Farmingdale)
 1. Crear un proyecto (región sugerida: South America – São Paulo).
-2. En **SQL Editor**, ejecutar en orden: `supabase/migrations/001_esquema.sql`, `002_permisos.sql`, `003_alertas.sql`, `004_nota_trimestral_automatica.sql`, `005_practicas_por_items.sql`, `006_endurecer_permisos.sql`, `007_search_path.sql` y `datos/carga_alumnos_2027.sql` (331 alumnos).
+2. En **SQL Editor**, ejecutar en orden: `supabase/migrations/001_esquema.sql`, `002_permisos.sql`, `003_alertas.sql`, `004_nota_trimestral_automatica.sql`, `005_practicas_por_items.sql`, `006_endurecer_permisos.sql`, `007_search_path.sql`, `008_report_cards.sql` y `datos/carga_alumnos_2027.sql` (331 alumnos).
 3. Publicar la función `admin-users` (Edge Functions → Deploy, pegando `supabase/functions/admin-users/index.ts`, o con la CLI: `supabase functions deploy admin-users`).
 4. **Authentication → Sign In / Providers**: desactivar "Allow new users to sign up" (solo se entra por invitación).
 5. **Authentication → URL Configuration**: poner como Site URL y Redirect URL la dirección de GitHub Pages (paso 2).
@@ -79,7 +80,7 @@ Un usuario nuevo nace **sin rol y desactivado**: no ve nada hasta que Dirección
 ```bash
 cd tests && npm install && npm test
 ```
-Corre 68 controles de permisos sobre un Postgres local (docente no ve otros cursos, consulta no puede modificar, nadie falsifica autoría, promedio oficial correcto, el registro de cambios no se puede borrar, etc.).
+Corre 77 controles de permisos sobre un Postgres local (docente no ve otros cursos, consulta no puede modificar, nadie falsifica autoría, promedio oficial correcto, el registro de cambios no se puede borrar, etc.).
 
 Simulador de la interfaz sin base real: servir la carpeta con `app/` y `tests/` y abrir `tests/preview.html?role=docente` (o `consulta`, `direccion`). Necesita `tests/mock-students.js`, que se genera desde los CSV y no se sube.
 

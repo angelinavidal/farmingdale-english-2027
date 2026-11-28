@@ -284,3 +284,57 @@ th.official { background: var(--hl); }
   .table-wrap { overflow: auto; max-height: 78vh; }
 }
 @media print { th { position: static; box-shadow: none; } .table-wrap { max-height: none; overflow: visible; } }
+
+/* ============================================================
+   Report Cards
+   ============================================================ */
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; align-self: end; }
+.seg button { border: 0; border-radius: 0; background: #fff; padding: .45rem .9rem; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button.on { background: var(--navy); color: #fff; }
+
+/* Valoraciones C / U / S / N */
+.mk { display: inline-block; min-width: 1.6rem; padding: .05rem .4rem; border-radius: 6px; font-weight: 700; font-size: .8rem; text-align: center; }
+.mk-C { background: #e3f1e8; color: #1f6b44; }
+.mk-U { background: #e6f0f7; color: #245a80; }
+.mk-S { background: #fbf0dc; color: #8a5a00; }
+.mk-N { background: #fbe4e6; color: #a01c2c; }
+.rc-legend { margin: 0 0 .5rem; font-size: .88rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: .25rem .4rem; align-items: center; }
+.rc-desc-list { margin: 0 0 .9rem; padding-left: 1.4rem; font-size: .88rem; color: var(--text); columns: 2; column-gap: 2rem; }
+.rc-desc-list li { margin-bottom: .2rem; break-inside: avoid; }
+.rc-grid th.rc-col { min-width: 5.5rem; max-width: 9rem; white-space: normal; vertical-align: bottom; color: var(--navy); }
+.rc-grid .rc-fill th { position: static; background: #fbfaf7; font-weight: 400; }
+.rc-grid select { padding: .2rem .3rem; min-width: 3.4rem; font-weight: 700; text-align: center; }
+select.mark.mk-C { background: #e3f1e8; color: #1f6b44; border-color: #b9dcc6; }
+select.mark.mk-U { background: #e6f0f7; color: #245a80; border-color: #bcd3e6; }
+select.mark.mk-S { background: #fbf0dc; color: #8a5a00; border-color: #ecd3a3; }
+select.mark.mk-N { background: #fbe4e6; color: #a01c2c; border-color: #efb9c0; }
+
+/* Boletín por alumno (similar al PDF) */
+.report-card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 1.4rem 1.6rem 1.2rem; max-width: 900px; margin: 0 auto; }
+.rc-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; border-bottom: 2px solid var(--gold); padding-bottom: .8rem; margin-bottom: 1rem; flex-wrap: wrap; }
+.rc-head img { width: 320px; max-width: 100%; height: auto; }
+.rc-who { text-align: right; }
+.rc-title { font-family: var(--serif); font-size: .85rem; letter-spacing: .12em; text-transform: uppercase; color: var(--school); font-weight: 700; }
+.rc-student { font-family: var(--serif); font-size: 1.5rem; font-weight: 600; color: var(--navy); }
+.rc-table { border: 1.5px solid #222; border-collapse: collapse; width: 100%; }
+.rc-table th, .rc-table td { border: 1px solid #333; padding: .5rem .6rem; font-size: .92rem; line-height: 1.45; }
+.rc-table thead th { background: #fff; color: #111; font-size: .9rem; text-align: center; position: static; box-shadow: none; }
+.rc-table td.num, .rc-table th.num { width: 6.5rem; text-align: center; }
+.rc-table tr.rc-subject td { background: #efefef; font-weight: 700; border-top: 2px solid #111; border-bottom: 2px solid #111; }
+.rc-table .rc-mark .mk { font-size: .78rem; font-weight: 600; }
+.rc-table th.current { background: var(--hl); }
+.rc-scale { margin: .8rem 0 0; font-weight: 700; font-size: .9rem; }
+
+@media (max-width: 760px) {
+  .rc-desc-list { columns: 1; }
+  .rc-who { text-align: left; }
+  .report-card { padding: 1rem; }
+}
+@media print {
+  .report-card { border: 0; padding: 0; max-width: none; }
+  .rc-table tr { break-inside: avoid; }
+  .mk { background: none !important; color: #000 !important; padding: 0; font-weight: 600; }
+  .rc-table tr.rc-subject td { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .rc-table th.current { background: none; }
+}
