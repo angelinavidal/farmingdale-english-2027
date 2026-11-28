@@ -200,11 +200,18 @@
       return { data: out, error: null };
     }
   }
-  const session = { user: { id: uid, email: me().email } };
+  // ?login=1 arranca sin sesión (como la página real); la contraseña de prueba es "prueba".
+  const fullSession = { user: { id: uid, email: me().email } };
+  let session = new URLSearchParams(location.search).get("login") === "1" ? null : fullSession;
   window.supabase = {
     createClient: () => ({
       from: (t) => new Q(t),
-      auth: { getSession: async () => ({ data: { session } }), onAuthStateChange() {}, signOut: async () => {}, signInWithPassword: async () => ({}), resetPasswordForEmail: async () => ({}), updateUser: async () => ({}) },
+      auth: {
+        getSession: async () => ({ data: { session } }), onAuthStateChange() {},
+        signOut: async () => { session = null; },
+        signInWithPassword: async ({ password }) => password === "prueba" ? ((session = fullSession), { data: { session }, error: null }) : { data: {}, error: { message: "Invalid login credentials" } },
+        resetPasswordForEmail: async () => ({}), updateUser: async () => ({}),
+      },
       functions: { invoke: async (n, { body }) => {
         if (body.action === "invite") { T.profiles.push({ id: uuid(), email: body.email, full_name: body.full_name, role: body.role, active: true }); }
         if (body.action === "set_active") T.profiles.find((p) => p.id === body.user_id).active = body.active;

@@ -40,6 +40,10 @@ function traducir(m) {
   if (/row-level security|permission denied/i.test(m)) return "No tenés permiso para hacer este cambio.";
   if (/score_check|check constraint/i.test(m)) return "Las notas deben estar entre 1 y 10.";
   if (/Invalid login/i.test(m)) return "Email o contraseña incorrectos.";
+  if (/should be different/i.test(m)) return "La nueva contraseña tiene que ser distinta de la anterior.";
+  if (/at least \d+ characters|weak|too short/i.test(m)) return "La contraseña es muy corta o débil: usá al menos 8 caracteres.";
+  if (/rate limit|too many|security purposes/i.test(m)) return "Hubo demasiados intentos o mails seguidos. Esperá unos minutos y probá de nuevo.";
+  if (/Email not confirmed/i.test(m)) return "Todavía no confirmaste tu email: abrí el enlace de la invitación.";
   return m;
 }
 async function run(fn) {
@@ -106,8 +110,13 @@ $("#login-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const f = new FormData(e.target);
   $("#login-msg").textContent = "";
-  const { error } = await sb.auth.signInWithPassword({ email: f.get("email").trim(), password: f.get("password") });
-  if (error) $("#login-msg").textContent = traducir(error.message);
+  const btn = e.target.querySelector("button[type=submit]"); btn.disabled = true;
+  try {
+    const { error } = await sb.auth.signInWithPassword({ email: f.get("email").trim(), password: f.get("password") });
+    if (error) return ($("#login-msg").textContent = traducir(error.message));
+    e.target.reset();
+    await start();   // con la sesión ya abierta, cargar el sistema
+  } finally { btn.disabled = false; }
 });
 $("#forgot").addEventListener("click", async () => {
   const email = $("#login-form [name=email]").value.trim();
