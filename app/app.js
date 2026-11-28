@@ -226,7 +226,7 @@ async function renderInicio() {
   const myCourses = S.courses;                       // la base ya filtra: solo los asignados (Dirección: todos)
   const ids = myCourses.map((c) => c.id);
   if (!ids.length) {
-    main().innerHTML = `<section class="home"><div class="home-hero"><p class="home-eyebrow">Farmingdale · English Department</p>
+    main().innerHTML = `<section class="home"><div class="home-hero"><img class="hero-crest" src="img/escudo.png" alt=""><p class="home-eyebrow">Farmingdale College · English Department</p>
       <h1 class="home-title">${greeting()}, ${esc(firstName())}</h1></div>
       <div class="empty">Todavía no tenés cursos asignados. Pedile a Dirección que te los asigne.</div></section>`;
     return;
@@ -288,9 +288,11 @@ async function renderInicio() {
 
   main().innerHTML = `<section class="home">
     <div class="home-hero">
-      <p class="home-eyebrow">Farmingdale · English Department · 2027</p>
+      <img class="hero-crest" src="img/escudo.png" alt="">
+      <p class="home-eyebrow">Farmingdale College · English Department · 2027</p>
       <h1 class="home-title">${greeting()}, ${esc(firstName())}</h1>
       <p class="home-sub">${today.charAt(0).toUpperCase() + today.slice(1)} · ${TERM_NAME[S.term]}</p>
+      <p class="home-motto">Seek to Achieve</p>
     </div>
     <div class="home-summary">
       <div><span class="num">${ids.length}</span><span class="lbl">${isDir() ? "cursos" : ids.length === 1 ? "curso asignado" : "cursos asignados"}</span></div>

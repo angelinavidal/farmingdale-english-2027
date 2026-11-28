@@ -4,7 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
-  <title>Farmingdale · English Assessment 2027</title>
+  <title>Farmingdale College · English Assessment 2027</title>
+  <link rel="icon" type="image/png" href="img/favicon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&display=swap">
@@ -13,9 +14,9 @@
 <body>
   <!-- Login -->
   <section id="view-login" class="center-card" hidden>
-    <div class="card narrow">
-      <h1 class="brand">Farmingdale</h1>
-      <p class="muted">English Assessment &amp; Tracking System 2027</p>
+    <div class="card narrow login-card">
+      <img class="login-logo" src="img/logo-completo.png" alt="Farmingdale College — aprender a aprender… donde se aprende jugando">
+      <p class="login-sub">English Assessment &amp; Tracking System 2027</p>
       <form id="login-form">
         <label>Email <input type="email" name="email" required autocomplete="username"></label>
         <label>Contraseña <input type="password" name="password" required autocomplete="current-password"></label>
@@ -28,8 +29,8 @@
 
   <!-- Definir contraseña (invitación o recuperación) -->
   <section id="view-password" class="center-card" hidden>
-    <div class="card narrow">
-      <h1 class="brand">Farmingdale</h1>
+    <div class="card narrow login-card">
+      <img class="login-logo" src="img/logo-completo.png" alt="Farmingdale College">
       <p>Elegí tu contraseña para ingresar al sistema.</p>
       <form id="password-form">
         <label>Nueva contraseña <input type="password" name="p1" minlength="8" required autocomplete="new-password"></label>
@@ -42,8 +43,8 @@
 
   <!-- Cuenta sin habilitar -->
   <section id="view-pending" class="center-card" hidden>
-    <div class="card narrow">
-      <h1 class="brand">Farmingdale</h1>
+    <div class="card narrow login-card">
+      <img class="login-logo" src="img/logo-completo.png" alt="Farmingdale College">
       <p>Tu cuenta todavía no está habilitada. Pedile a Dirección que te asigne un rol y tus cursos.</p>
       <button class="logout">Salir</button>
     </div>
@@ -52,7 +53,7 @@
   <!-- App -->
   <div id="view-app" hidden>
     <header class="topbar">
-      <div class="brand-sm">Farmingdale <span>English 2027</span></div>
+      <div class="brand-sm"><span class="crest-badge"><img src="img/escudo.png" alt=""></span><span class="brand-name">Farmingdale College</span> <span class="brand-sub">English 2027</span></div>
       <label class="sel">Curso <select id="sel-course"></select></label>
       <label class="sel">Trimestre
         <select id="sel-term"><option value="1">1.º</option><option value="2">2.º</option><option value="3">3.º</option></select>
