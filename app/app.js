@@ -806,7 +806,7 @@ function reportCardHTML(s, m, g, c = {}, editable = false) {
             ${[1, 2, 3].map((t) => `<td class="num rc-mark">${m[d.id]?.[t] ? `<span class="mk mk-${m[d.id][t]}">${MARKS[m[d.id][t]]}</span>` : ""}</td>`).join("")}</tr>`).join("")}`).join("")}
         </tbody>
       </table>
-      <p class="rc-scale">Consistently / Usually / Sometimes / Not yet</p>
+      <p class="rc-scale"><span class="mk mk-C">C</span> Consistently · <span class="mk mk-U">U</span> Usually · <span class="mk mk-S">S</span> Sometimes · <span class="mk mk-N">N</span> Not yet</p>
       <section class="rc-comments">
         <h3>Comments</h3>
         ${[1, 2, 3].map((t) => `<div class="rc-cm">
