@@ -10,6 +10,6 @@
     doc.querySelectorAll("script").forEach(s => s.remove());
     document.body.innerHTML = doc.body.innerHTML;
     for (const src of ["/tests/mock-students.js", "/tests/mock-supabase.js", "/app/config.js", "/app/app.js"])
-      await new Promise((ok, err) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = err; document.body.appendChild(s); });
+      await new Promise((ok, err) => { const s = document.createElement("script"); s.src = src + "?v=" + Date.now(); s.onload = ok; s.onerror = err; document.body.appendChild(s); });
   });
 </script></html>

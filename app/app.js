@@ -7,6 +7,8 @@ const CFG = window.FARMINGDALE_CONFIG;
 // Se captura antes de que supabase-js limpie la URL (invitación / recuperación).
 const ARRIVAL = new URLSearchParams(location.hash.slice(1)).get("type");
 const sb = supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY);
+window.FD_SB = sb;
+window.FD_COMPRESS_URL = CFG.COMPRESS_URL || "";   // la planificación (misma sesión) sube sus adjuntos con este cliente
 
 const ROLE_LABEL = { direccion: "Dirección", docente: "Docente", consulta: "Consulta" };
 const S = {
@@ -102,7 +104,7 @@ const subjectName = (id) => S.subjects.find((s) => s.id === id)?.name ?? id;
 const avgSubjects = () => S.subjects.filter((s) => s.in_official_avg);
 
 function show(view) {
-  for (const v of ["login", "password", "pending", "app"]) $("#view-" + v).hidden = v !== view;
+  for (const v of ["login", "password", "pending", "hub", "plan", "app"]) $("#view-" + v).hidden = v !== view;
 }
 
 // ---------- autenticación ----------
@@ -157,8 +159,7 @@ async function start() {
     S.access = check(await sb.from("course_access").select("course_id, can_edit").eq("user_id", S.user.id));
     S.courses = check(await sb.from("courses").select("*").order("level").order("division"));
     S.subjects = check(await sb.from("subjects").select("*").order("sort"));
-    $("#who-name").textContent = S.profile.full_name || S.profile.email;
-    $("#who-role").textContent = ROLE_LABEL[S.profile.role];
+    paintWho();
     $$(".only-dir").forEach((el) => (el.hidden = !isDir()));
     const sel = $("#sel-course");
     sel.innerHTML = S.courses.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("");
@@ -166,14 +167,62 @@ async function start() {
     S.course = S.courses.some((c) => c.id === saved) ? saved : S.courses[0]?.id ?? null;
     S.term = Number(localGet("term")) || 1;
     sel.value = S.course ?? ""; $("#sel-term").value = S.term;
-    show("app");
-    S.tab = "inicio";
-    $$("button[data-tab]").forEach((x) => x.classList.toggle("active", x.dataset.tab === "inicio"));
+    enterHub();
+  });
+}
+
+// ---------- Hub: después del login, elegir Evaluaciones o Planificación ----------
+function paintWho() {
+  const name = S.profile?.full_name || S.profile?.email || "";
+  const role = ROLE_LABEL[S.profile?.role] ?? "";
+  for (const p of ["", "hub-", "plan-"]) {
+    $("#" + p + "who-name").textContent = name;
+    $("#" + p + "who-role").textContent = role;
+  }
+}
+function enterHub() {
+  show("hub");
+  paintWho();
+  $("#hub-greeting").textContent = `${greeting()}, ${firstName()}`;
+}
+// Entra al módulo de Evaluaciones (pantalla de siempre).
+async function enterEvaluaciones() {
+  show("app");
+  paintWho();
+  S.tab = "inicio";
+  $$("button[data-tab]").forEach((x) => x.classList.toggle("active", x.dataset.tab === "inicio"));
+  await run(async () => {
     if (!S.course && !isDir()) return renderInicio();
     await loadCourse();
     refreshAlertBadge();
   });
 }
+// Planificación: la aplicación del zip, sin cambios, guardada en el bucket privado de Supabase.
+// Solo la leen docentes y Dirección activos (política de storage); no queda publicada en la web.
+async function enterPlan() {
+  show("plan");
+  paintWho();
+  const f = $("#plan-frame");
+  const msg = (t) => `<p style="font:15px system-ui;padding:24px">${t}</p>`;
+  f.srcdoc = msg("Cargando planificación…");
+  let html;
+  try {
+    const { data, error } = await sb.storage.from("planificacion-adjuntos").download("app-privada/planificacion/index.html");
+    if (error || !data) throw error ?? new Error("sin archivo");
+    html = await data.text();
+  } catch (e) { f.srcdoc = msg("No se pudo abrir la planificación. " + esc(e?.message ?? "")); return; }
+  const role = JSON.stringify(S.profile?.role ?? "");
+  // El rol se pasa antes que cualquier script de la aplicación.
+  f.srcdoc = html.replace(/<html([^>]*)>/i, (m, attrs) => `<html${attrs}><script>window.FD_ROLE=${role};</script>`);
+}
+// Botones de navegación: "Entrar" en las tarjetas del hub y "← Inicio" en cada módulo.
+document.addEventListener("click", (e) => {
+  const g = e.target.closest("[data-enter],[data-go]"); if (!g) return;
+  const target = g.dataset.enter || g.dataset.go;
+  if (target === "evaluaciones") enterEvaluaciones();
+  else if (target === "planificacion") enterPlan();
+  else if (target === "hub") enterHub();
+});
 function localGet(k) { try { return localStorage.getItem("fd_" + k); } catch { return null; } }
 function localSet(k, v) { try { localStorage.setItem("fd_" + k, v); } catch { /* sin almacenamiento */ } }
 

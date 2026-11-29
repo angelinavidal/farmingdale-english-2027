@@ -50,9 +50,48 @@
     </div>
   </section>
 
-  <!-- App -->
+  <!-- Hub: después del login, elegir el módulo -->
+  <div id="view-hub" hidden>
+    <header class="topbar">
+      <div class="brand-sm"><span class="crest-badge"><img src="img/escudo.png" alt=""></span><span class="brand-name">Farmingdale College</span> <span class="brand-sub">English 2027</span></div>
+      <div class="spacer"></div>
+      <div class="who"><span id="hub-who-name"></span> <span id="hub-who-role" class="pill"></span></div>
+      <button class="logout ghost">Salir</button>
+    </header>
+    <main class="hub-main">
+      <p class="home-eyebrow">Farmingdale College · English Department</p>
+      <h1 id="hub-greeting" class="home-title"></h1>
+            <div class="hub-cards">
+        <button class="hub-card" data-enter="evaluaciones">
+          <span class="hub-card-title">Evaluaciones</span>
+          <span class="hub-card-text">Evaluaciones, notas trimestrales, Report Cards y alumnos.</span>
+          <span class="hub-card-go">Entrar →</span>
+        </button>
+        <button class="hub-card" data-enter="planificacion">
+          <span class="hub-card-title">Planificación</span>
+          <span class="hub-card-text">Planificación semanal del English Department (Farmingdale Planning 2027).</span>
+          <span class="hub-card-go">Entrar →</span>
+        </button>
+      </div>
+    </main>
+  </div>
+
+  <!-- Planificación: la aplicación del zip "Farmingdale Planning 2027", guardada en el bucket privado -->
+  <div id="view-plan" hidden>
+    <header class="topbar">
+      <button class="ghost" data-go="hub">← Inicio</button>
+      <div class="brand-sm"><span class="crest-badge"><img src="img/escudo.png" alt=""></span><span class="brand-name">Planificación</span> <span class="brand-sub">English 2027</span></div>
+      <div class="spacer"></div>
+      <div class="who"><span id="plan-who-name"></span> <span id="plan-who-role" class="pill"></span></div>
+      <button class="logout ghost">Salir</button>
+    </header>
+    <iframe id="plan-frame" title="Planificación 2027" style="display:block;width:100%;height:calc(100vh - 58px);border:0"></iframe>
+  </div>
+
+  <!-- App: Evaluaciones -->
   <div id="view-app" hidden>
     <header class="topbar">
+      <button class="ghost" data-go="hub">← Inicio</button>
       <div class="brand-sm"><span class="crest-badge"><img src="img/escudo.png" alt=""></span><span class="brand-name">Farmingdale College</span> <span class="brand-sub">English 2027</span></div>
       <label class="sel">Curso <select id="sel-course"></select></label>
       <label class="sel">Trimestre

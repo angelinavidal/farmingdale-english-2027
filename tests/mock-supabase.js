@@ -72,7 +72,8 @@
   const courseOf = (table, r) => table === "courses" ? r.id : r.course_id ?? (table === "term_grades" ? T.students.find((s) => s.id === r.student_id)?.course_id
     : ["assessment_scores", "assessment_items"].includes(table) ? T.assessments.find((a) => a.id === r.assessment_id)?.course_id
     : table === "item_scores" ? itemCourse(r.item_id)
-    : ["report_marks", "report_comments"].includes(table) ? T.students.find((s) => s.id === r.student_id)?.course_id : null);
+    : ["report_marks", "report_comments"].includes(table) ? T.students.find((s) => s.id === r.student_id)?.course_id
+      : r.week_id ? T.plan_weeks?.find((w) => w.id === r.week_id)?.course_id ?? null : null);
   // ítem → curso, con caché (evita recorrer todas las evaluaciones por cada puntaje).
   const itemCourseCache = new Map();
   function itemCourse(itemId) {

@@ -4,4 +4,6 @@
 window.FARMINGDALE_CONFIG = {
   SUPABASE_URL: "https://pfqzhdmicujfelahnust.supabase.co",
   SUPABASE_KEY: "sb_publishable_oJYkTtJ_no4dmrYx6aiqAA_voY8BTGF",
+  // Servidor de compresión de PDFs (servidor-compresion/). Vacío = solo compresión sin pérdida en el navegador.
+  COMPRESS_URL: "",
 };
