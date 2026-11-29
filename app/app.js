@@ -1208,6 +1208,12 @@ async function renderAdmin() {
   $("#load-log").onclick = () => run(loadLog);
 }
 
+// Color de cada casilla de acceso: verde claro = Edición, amarillo claro = Solo lectura.
+function paintAcc(sel) {
+  sel.classList.remove("acc-edit", "acc-read", "acc-none");
+  sel.classList.add(sel.value === "edit" ? "acc-edit" : sel.value === "read" ? "acc-read" : "acc-none");
+}
+
 function editUser(u, acc) {
   const cur = Object.fromEntries(acc.map((a) => [a.course_id, a.can_edit ? "edit" : "read"]));
   const self = u.id === S.user.id;
@@ -1223,7 +1229,7 @@ function editUser(u, acc) {
       <div class="hint">Cursos (Dirección ve y edita todos; no hace falta asignarle).</div>
       <div class="toolbar" style="margin:.4rem 0"><button data-all="none">Ninguno</button><button data-all="read">Todos solo lectura</button><button data-all="edit">Todos con edición</button></div>
       <div class="grid-access">${S.courses.map((c) => `<div>${esc(c.name)}
-        <select data-course="${c.id}"><option value="">Sin acceso</option><option value="read" ${cur[c.id] === "read" ? "selected" : ""}>Solo lectura</option><option value="edit" ${cur[c.id] === "edit" ? "selected" : ""}>Edición</option></select></div>`).join("")}</div>
+        <select data-course="${c.id}" class="acc-sel acc-${cur[c.id] === "edit" ? "edit" : cur[c.id] === "read" ? "read" : "none"}"><option value="">Sin acceso</option><option value="read" ${cur[c.id] === "read" ? "selected" : ""}>Solo lectura</option><option value="edit" ${cur[c.id] === "edit" ? "selected" : ""}>Edición</option></select></div>`).join("")}</div>
     </div>
     <div class="toolbar">
       <button class="primary" id="u-save">Guardar cambios</button>
@@ -1238,12 +1244,15 @@ function editUser(u, acc) {
   $("#u-role").onchange = () => {
     // Un usuario de consulta nunca edita: se fuerzan sus cursos a solo lectura.
     if ($("#u-role").value === "consulta") $$("[data-course]", box).forEach((s) => s.value === "edit" && (s.value = "read"));
+    $$("[data-course]", box).forEach(paintAcc);
     syncRole();
   };
+  // Cada casilla se pinta al abrir y cambia de color al elegir otro permiso.
+  $$("[data-course]", box).forEach((s) => s.addEventListener("change", () => paintAcc(s)));
   syncRole();
   $$("[data-all]", box).forEach((b) => b.addEventListener("click", () => {
     const v = b.dataset.all === "none" ? "" : ($("#u-role").value === "consulta" && b.dataset.all === "edit" ? "read" : b.dataset.all);
-    $$("[data-course]", box).forEach((s) => (s.value = v));
+    $$("[data-course]", box).forEach((s) => { s.value = v; paintAcc(s); });
   }));
   $("#u-close").onclick = () => (box.innerHTML = "");
   $("#u-save").onclick = () => run(async () => {

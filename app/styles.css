@@ -380,3 +380,8 @@ select.mark.mk-N { background: #fbe4e6; color: #a01c2c; border-color: #efb9c0; }
 .rc-cm-actions { display: flex; justify-content: flex-end; margin-top: .5rem; }
 @media (max-width: 760px) { .rc-cm { grid-template-columns: 1fr; gap: .2rem; } .rc-cm-label { padding-top: 0; } }
 @media print { .rc-comments { break-inside: avoid; } .rc-cm-text { border-left: 0; padding-left: 0; } }
+
+/* Acceso por curso en Administración: color según permiso */
+select.acc-sel.acc-edit { background: #e4f4e9; border-color: #b8dcc5; color: #1f5f3c; font-weight: 600; }
+select.acc-sel.acc-read { background: #fdf5d6; border-color: #ead693; color: #7a5a00; font-weight: 600; }
+select.acc-sel.acc-none { background: #fff; }
