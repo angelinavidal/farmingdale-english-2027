@@ -13,7 +13,7 @@ create function auth.uid() returns uuid language sql stable as $$ select nullif(
 grant usage on schema auth to authenticated, anon; grant execute on function auth.uid() to authenticated, anon;
 grant usage on schema public to authenticated, anon;
 `);
-for (const f of ["supabase/migrations/001_esquema.sql", "supabase/migrations/002_permisos.sql", "supabase/migrations/003_alertas.sql", "supabase/migrations/004_nota_trimestral_automatica.sql", "supabase/migrations/005_practicas_por_items.sql", "supabase/migrations/006_endurecer_permisos.sql", "supabase/migrations/007_search_path.sql", "supabase/migrations/008_report_cards.sql", "datos/carga_alumnos_2027.sql"])
+for (const f of ["supabase/migrations/001_esquema.sql", "supabase/migrations/002_permisos.sql", "supabase/migrations/003_alertas.sql", "supabase/migrations/004_nota_trimestral_automatica.sql", "supabase/migrations/005_practicas_por_items.sql", "supabase/migrations/006_endurecer_permisos.sql", "supabase/migrations/007_search_path.sql", "supabase/migrations/008_report_cards.sql", "supabase/migrations/009_report_comments.sql", "datos/carga_alumnos_2027.sql"])
   await db.exec(readFileSync(`${P}/${f}`, "utf8"));
 
 const U = { dir: "00000000-0000-0000-0000-000000000001", doc: "00000000-0000-0000-0000-000000000002",
@@ -163,6 +163,15 @@ ok((await as(U.con, `select count(*)::int n from report_marks`)).rows[0].n === 0
 ok((await as(U.dir, `select count(*)::int n from report_marks`)).rows[0].n === 2, "Dirección ve las valoraciones");
 ok((await as(U.doc, `update report_descriptors set text='x' where id='ow1' returning 1`)).rows?.length === 0, "la docente no puede cambiar los descriptores");
 ok((await as(U.dir, `select count(*)::int n from audit_log where table_name='report_marks'`)).rows[0].n === 2, "las valoraciones quedan en el registro de cambios");
+
+// Comments del Report Card (009)
+ok((await as(U.doc, `insert into report_comments (student_id, term, comment) values ($1,1,'Buen trabajo en clase')`, [st])).error === undefined, "la docente escribe el comentario de su alumno");
+ok((await as(U.doc, `insert into report_comments (student_id, term, comment) values ($1,1,'x')`, [s2])).error, "no puede comentar alumnos de otro curso");
+ok((await as(U.con, `select count(*)::int n from report_comments`)).rows[0].n === 0, "consulta no ve comentarios de un curso que no tiene");
+ok((await as(U.con, `update report_comments set comment='x' returning 1`)).rows?.length === 0, "consulta no modifica comentarios");
+ok((await as(U.dir, `select comment from report_comments where student_id=$1 and term=1`, [st])).rows[0].comment === 'Buen trabajo en clase', "Dirección ve el comentario");
+ok((await as(U.dir, `select count(*)::int n from audit_log where table_name='report_comments'`)).rows[0].n >= 1, "el comentario queda en el registro de cambios");
+ok((await as(U.doc, `insert into report_comments (student_id, term, comment) values ($1,2,$2)`, [st, 'x'.repeat(2001)])).error, "el comentario admite hasta 2000 caracteres");
 
 // Perfiles
 ok((await as(U.doc, `update profiles set role='direccion' where id='${U.doc}'`)).error || (await db.query(`select role from profiles where id='${U.doc}'`)).rows[0].role === "docente", "docente NO puede subirse de rol");

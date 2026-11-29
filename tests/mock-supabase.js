@@ -18,7 +18,7 @@
       { id: "u-consulta", email: "consulta@farmingdale.test", full_name: "Consulta Prueba", role: "consulta", active: true },
     ],
     course_access: [{ user_id: "u-docente", course_id: "J1A", can_edit: true }, { user_id: "u-docente", course_id: "J1B", can_edit: true }, { user_id: "u-consulta", course_id: "J1A", can_edit: false }],
-    assessments: [], assessment_scores: [], term_grades: [], audit_log: [], alert_reviews: [], assessment_items: [], item_scores: [], report_marks: [],
+    assessments: [], assessment_scores: [], term_grades: [], audit_log: [], alert_reviews: [], assessment_items: [], item_scores: [], report_marks: [], report_comments: [],
     report_descriptors: [
       ["ow1","oral_work",1,"Speaks clearly and organizes ideas effectively, demonstrating communication skills that are **in accordance with grade-level expectations.**"],
       ["ow2","oral_work",2,"Uses a good range of words correctly, including appropriate grammar and pronunciation."],
@@ -64,14 +64,14 @@
     for (const st of T.students) for (const d of T.report_descriptors) for (const term of [1, 2])
       T.report_marks.push({ student_id: st.id, descriptor_id: d.id, term, mark: pick(), ...meta });
   }
-  const PK = { assessment_scores: ["assessment_id", "student_id"], term_grades: ["student_id", "subject_id", "term"], course_access: ["user_id", "course_id"], alert_reviews: ["student_id", "subject_id", "term"], item_scores: ["item_id", "student_id"], report_marks: ["student_id", "descriptor_id", "term"] };
+  const PK = { assessment_scores: ["assessment_id", "student_id"], term_grades: ["student_id", "subject_id", "term"], course_access: ["user_id", "course_id"], alert_reviews: ["student_id", "subject_id", "term"], item_scores: ["item_id", "student_id"], report_marks: ["student_id", "descriptor_id", "term"], report_comments: ["student_id", "term"] };
   const me = () => T.profiles.find((p) => p.id === uid);
   const canView = (c) => me().role === "direccion" || T.course_access.some((a) => a.user_id === uid && a.course_id === c);
   const canEdit = (c) => me().role === "direccion" || (me().role === "docente" && T.course_access.some((a) => a.user_id === uid && a.course_id === c && a.can_edit));
   const courseOf = (table, r) => table === "courses" ? r.id : r.course_id ?? (table === "term_grades" ? T.students.find((s) => s.id === r.student_id)?.course_id
     : ["assessment_scores", "assessment_items"].includes(table) ? T.assessments.find((a) => a.id === r.assessment_id)?.course_id
     : table === "item_scores" ? itemCourse(r.item_id)
-    : table === "report_marks" ? T.students.find((s) => s.id === r.student_id)?.course_id : null);
+    : ["report_marks", "report_comments"].includes(table) ? T.students.find((s) => s.id === r.student_id)?.course_id : null);
   // ítem → curso, con caché (evita recorrer todas las evaluaciones por cada puntaje).
   const itemCourseCache = new Map();
   function itemCourse(itemId) {

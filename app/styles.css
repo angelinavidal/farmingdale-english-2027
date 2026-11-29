@@ -368,3 +368,15 @@ select.mark.mk-N { background: #fbe4e6; color: #a01c2c; border-color: #efb9c0; }
   .rc-cons .mk { background: none !important; padding: 0; }
 }
 @page { margin: 12mm; }
+
+/* Comments del Report Card */
+.rc-comments { margin-top: 1.2rem; border-top: 2px solid var(--gold); padding-top: .8rem; }
+.rc-comments h3 { font-family: var(--serif); font-size: 1.15rem; color: var(--navy); margin: 0 0 .5rem; }
+.rc-cm { display: grid; grid-template-columns: 7.5rem 1fr; gap: .6rem; align-items: start; margin-bottom: .6rem; }
+.rc-cm-label { font-weight: 700; color: var(--navy); padding-top: .45rem; font-size: .9rem; }
+.rc-cm-input { width: 100%; resize: vertical; min-height: 4.2rem; font: inherit; font-size: .92rem; line-height: 1.45; border: 1px solid var(--line); border-radius: 8px; padding: .5rem .6rem; background: #fff; }
+.rc-cm-input:focus { outline: 2px solid var(--school); outline-offset: -1px; border-color: var(--school); }
+.rc-cm-text { min-height: 2.2rem; padding: .45rem .6rem; border-left: 3px solid var(--line); font-size: .92rem; line-height: 1.5; }
+.rc-cm-actions { display: flex; justify-content: flex-end; margin-top: .5rem; }
+@media (max-width: 760px) { .rc-cm { grid-template-columns: 1fr; gap: .2rem; } .rc-cm-label { padding-top: 0; } }
+@media print { .rc-comments { break-inside: avoid; } .rc-cm-text { border-left: 0; padding-left: 0; } }

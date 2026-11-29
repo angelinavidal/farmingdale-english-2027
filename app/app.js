@@ -791,7 +791,7 @@ async function renderRcCarga(modes) {
 
 // HTML de un Report Card (se usa en la vista por alumno y al imprimir todo el curso).
 // m[descriptor][term] = 'C'|'U'|'S'|'N' ; g[subject][term] = nota trimestral
-function reportCardHTML(s, m, g) {
+function reportCardHTML(s, m, g, c = {}, editable = false) {
   return `<article class="report-card">
       <header class="rc-head">
         <img src="img/logo-completo.png" alt="Farmingdale College">
@@ -807,30 +807,42 @@ function reportCardHTML(s, m, g) {
         </tbody>
       </table>
       <p class="rc-scale">Consistently / Usually / Sometimes / Not yet</p>
+      <section class="rc-comments">
+        <h3>Comments</h3>
+        ${[1, 2, 3].map((t) => `<div class="rc-cm">
+          <label class="rc-cm-label">${TERM_EN[t]}</label>
+          ${editable
+            ? `<textarea class="rc-cm-input" data-cm-term="${t}" maxlength="2000" rows="3" placeholder="Detalles que observaste en este trimestre…">${esc(c[t] ?? "")}</textarea>`
+            : `<div class="rc-cm-text">${c[t] ? esc(c[t]).replace(/\n/g, "<br>") : '<span class="hint">—</span>'}</div>`}
+        </div>`).join("")}
+        ${editable ? `<div class="rc-cm-actions no-print"><button class="primary" id="rc-cm-save">Guardar comentarios</button></div>` : ""}
+      </section>
     </article>`;
 }
 
 // Trae valoraciones y notas de todos los trimestres para una lista de alumnos.
 async function loadCourseReportData(students) {
   const ids = students.map((s) => s.id);
-  const [marks, grades] = ids.length ? await Promise.all([
+  const [marks, grades, comments] = ids.length ? await Promise.all([
     fetchAll(() => sb.from("report_marks").select("student_id, descriptor_id, term, mark").in("student_id", ids)),
     fetchAll(() => sb.from("term_grades").select("student_id, subject_id, term, score").in("student_id", ids)),
-  ]) : [[], []];
-  const M = {}, G = {};
+    fetchAll(() => sb.from("report_comments").select("student_id, term, comment").in("student_id", ids)),
+  ]) : [[], [], []];
+  const M = {}, G = {}, C = {};
   marks.forEach((r) => (((M[r.student_id] ??= {})[r.descriptor_id] ??= {})[r.term] = r.mark));
   grades.forEach((r) => (((G[r.student_id] ??= {})[r.subject_id] ??= {})[r.term] = r.score));
-  return { M, G };
+  comments.forEach((r) => ((C[r.student_id] ??= {})[r.term] = r.comment));
+  return { M, G, C };
 }
 
 // Imprime los Report Cards de todo el curso, uno por hoja.
 async function printAllReportCards() {
   await loadDescriptors();
   const st = activeStudents();
-  const { M, G } = await loadCourseReportData(st);
+  const { M, G, C } = await loadCourseReportData(st);
   let box = $("#print-all");
   if (!box) { box = document.createElement("div"); box.id = "print-all"; document.body.appendChild(box); }
-  box.innerHTML = st.map((s) => `<div class="print-page">${reportCardHTML(s, M[s.id] ?? {}, G[s.id] ?? {})}</div>`).join("");
+  box.innerHTML = st.map((s) => `<div class="print-page">${reportCardHTML(s, M[s.id] ?? {}, G[s.id] ?? {}, C[s.id] ?? {})}</div>`).join("");
   document.body.classList.add("printing-all");
   const done = () => { document.body.classList.remove("printing-all"); box.innerHTML = ""; window.removeEventListener("afterprint", done); };
   window.addEventListener("afterprint", done);
@@ -846,7 +858,8 @@ async function renderRcBoletin(modes) {
   if (!st.some((s) => s.id === S.rcStudent)) S.rcStudent = st[0].id;
   const s = st.find((x) => x.id === S.rcStudent);
   const pos = st.indexOf(s), prev = st[pos - 1], next = st[pos + 1];
-  const { M, G } = await loadCourseReportData([s]);
+  const { M, G, C } = await loadCourseReportData([s]);
+  const editable = canEdit(s.course_id);
 
   main().innerHTML = `
     <div class="toolbar no-print">
@@ -858,7 +871,23 @@ async function renderRcBoletin(modes) {
       <button onclick="window.print()">Imprimir este</button>
       <button id="rc-print-all">Imprimir todo el curso</button>
     </div>
-    ${reportCardHTML(s, M[s.id] ?? {}, G[s.id] ?? {})}`;
+    ${reportCardHTML(s, M[s.id] ?? {}, G[s.id] ?? {}, C[s.id] ?? {}, editable)}`;
+  $("#rc-cm-save")?.addEventListener("click", () => run(async () => {
+    const up = [], del = [];
+    $$("textarea[data-cm-term]").forEach((ta) => {
+      const t = Number(ta.dataset.cmTerm), v = ta.value.trim(), old = C[s.id]?.[t] ?? "";
+      if (v === old) return;
+      if (v) up.push({ student_id: s.id, term: t, comment: v }); else del.push(t);
+    });
+    if (!up.length && !del.length) return toast("No hay cambios para guardar.");
+    const btn = $("#rc-cm-save"); btn.disabled = true;
+    try {
+      if (up.length) check(await sb.from("report_comments").upsert(up));
+      for (const t of del) check(await sb.from("report_comments").delete().eq("student_id", s.id).eq("term", t));
+      toast("Comentarios guardados");
+      await renderReportCards();
+    } finally { btn.disabled = false; }
+  }));
   $("#rc-student").onchange = (e) => { S.rcStudent = e.target.value; run(renderReportCards); };
   $("#rc-prev").onclick = () => { S.rcStudent = prev.id; run(renderReportCards); };
   $("#rc-next").onclick = () => { S.rcStudent = next.id; run(renderReportCards); };
