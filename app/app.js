@@ -812,7 +812,7 @@ function reportCardHTML(s, m, g, c = {}, editable = false) {
         ${[1, 2, 3].map((t) => `<div class="rc-cm">
           <label class="rc-cm-label">${TERM_EN[t]}</label>
           ${editable
-            ? `<textarea class="rc-cm-input" data-cm-term="${t}" maxlength="2000" rows="3" placeholder="Detalles que observaste en este trimestre…">${esc(c[t] ?? "")}</textarea>`
+            ? `<textarea class="rc-cm-input" data-cm-term="${t}" maxlength="2000" rows="3" placeholder="Student learning report">${esc(c[t] ?? "")}</textarea>`
             : `<div class="rc-cm-text">${c[t] ? esc(c[t]).replace(/\n/g, "<br>") : '<span class="hint">—</span>'}</div>`}
         </div>`).join("")}
         ${editable ? `<div class="rc-cm-actions no-print"><button class="primary" id="rc-cm-save">Guardar comentarios</button></div>` : ""}
