@@ -13,7 +13,7 @@ create function auth.uid() returns uuid language sql stable as $$ select nullif(
 grant usage on schema auth to authenticated, anon; grant execute on function auth.uid() to authenticated, anon;
 grant usage on schema public to authenticated, anon;
 `);
-for (const f of ["supabase/migrations/001_esquema.sql", "supabase/migrations/002_permisos.sql", "supabase/migrations/003_alertas.sql", "supabase/migrations/004_nota_trimestral_automatica.sql", "supabase/migrations/005_practicas_por_items.sql", "supabase/migrations/006_endurecer_permisos.sql", "supabase/migrations/007_search_path.sql", "supabase/migrations/008_report_cards.sql", "supabase/migrations/009_report_comments.sql", "datos/carga_alumnos_2027.sql"])
+for (const f of ["supabase/migrations/001_esquema.sql", "supabase/migrations/002_permisos.sql", "supabase/migrations/003_alertas.sql", "supabase/migrations/004_nota_trimestral_automatica.sql", "supabase/migrations/005_practicas_por_items.sql", "supabase/migrations/006_endurecer_permisos.sql", "supabase/migrations/007_search_path.sql", "supabase/migrations/008_report_cards.sql", "supabase/migrations/009_report_comments.sql", "supabase/migrations/010_reading_descriptor.sql", "datos/carga_alumnos_2027.sql"])
   await db.exec(readFileSync(`${P}/${f}`, "utf8"));
 
 const U = { dir: "00000000-0000-0000-0000-000000000001", doc: "00000000-0000-0000-0000-000000000002",
@@ -154,7 +154,7 @@ ok((await as(U.doc, `select public.term_avg($1,'reading',1)`, [st])).error, "las
 ok((await as(null, `select public.is_direccion()`)).error, "sin login no se puede llamar ninguna función");
 
 // Report Cards (008): valoraciones C/U/S/N por descriptor y trimestre
-ok((await as(U.doc, `select count(*)::int n from report_descriptors`)).rows[0].n === 15, "la docente ve los 15 descriptores del Report Card");
+ok((await as(U.doc, `select count(*)::int n from report_descriptors`)).rows[0].n === 16, "la docente ve los 16 descriptores del Report Card");
 ok(!(await as(U.doc, `insert into report_marks (student_id, descriptor_id, term, mark) values ($1,'ow1',1,'C'),($1,'ow2',1,'U')`, [st])).error, "la docente carga valoraciones en su curso");
 ok((await as(U.doc, `insert into report_marks (student_id, descriptor_id, term, mark) values ($1,'ow1',1,'C')`, [s2])).error, "no puede cargar en un curso ajeno");
 ok((await as(U.doc, `insert into report_marks (student_id, descriptor_id, term, mark) values ($1,'ue1',1,'X')`, [st])).error, "solo acepta C, U, S o N");

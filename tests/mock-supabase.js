@@ -26,6 +26,7 @@
       ["ue2","use_of_english",2,"Uses vocabulary learnt in class appropriately"],
       ["ue3","use_of_english",3,"Applies language learnt to communicate effectively."],
       ["rd1","reading",1,"Reads **grade-level** texts smoothly, accurately and with appropriate speed and intonation."],
+      ["rd2","reading",2,"Reads and understands texts, identifying main ideas and relevant details to answer questions and demonstrate understanding."],
       ["li1","literature",1,"Understands the main ideas and key details of a text."],
       ["li2","literature",2,"Interprets, analyzes and forms opinions about what is being read."],
       ["li3","literature",3,"Contributes ideas, answers questions, and joins discussions or activities"],
