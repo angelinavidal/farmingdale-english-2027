@@ -2,7 +2,10 @@
 // Uso: tests/preview.html?role=docente|consulta|direccion
 (function () {
   const role = new URLSearchParams(location.search).get("role") || "direccion";
-  const uid = "u-" + role;
+  // "Ver como": la pestaña nueva llega con #ver-como=<id de usuario> (en el simulador, el código es el id).
+  const viewAsHash = new URLSearchParams(location.hash.slice(1)).get("ver-como");
+  if (viewAsHash) sessionStorage.setItem("mock_view_as", viewAsHash);
+  const uid = (sessionStorage.getItem("fd_view_as") === "1" || viewAsHash) && sessionStorage.getItem("mock_view_as") || "u-" + role;
   const uuid = () => crypto.randomUUID();
   const subjects = [
     ["oral_work", "Oral Work", 1, true], ["use_of_english", "Use of English", 2, true], ["reading", "Reading", 3, true],
@@ -343,10 +346,17 @@
         signOut: async () => { session = null; },
         signInWithPassword: async ({ password }) => password === "prueba" ? ((session = fullSession), { data: { session }, error: null }) : { data: {}, error: { message: "Invalid login credentials" } },
         resetPasswordForEmail: async () => ({}), updateUser: async () => ({}),
+        verifyOtp: async () => ({ data: { session: fullSession }, error: null }),
       },
       functions: { invoke: async (n, { body }) => {
         if (body.action === "invite") { T.profiles.push({ id: uuid(), email: body.email, full_name: body.full_name, role: body.role, active: true }); }
         if (body.action === "set_active") T.profiles.find((p) => p.id === body.user_id).active = body.active;
+        if (body.action === "view_as") {
+          const t = T.profiles.find((p) => p.id === body.user_id);
+          if (!t || t.role === "direccion") return { data: { error: "No se puede abrir la sesión de un perfil de Dirección" }, error: null };
+          T.audit_log.push({ id: T.audit_log.length + 1, at: new Date().toISOString(), user_email: me().email, table_name: "profiles", action: "VIEW_AS", new_data: { email: t.email } });
+          return { data: { ok: true, token_hash: t.id }, error: null };
+        }
         return { data: { ok: true }, error: null };
       } },
     }),

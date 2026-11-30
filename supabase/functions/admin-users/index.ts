@@ -3,6 +3,8 @@
 //   { action: "invite", email, full_name, role, redirect_to }  → envía invitación por mail
 //   { action: "set_active", user_id, active }                  → habilita / desactiva (y bloquea el login)
 //   { action: "reset_password", email, redirect_to }           → manda mail para nueva contraseña
+//   { action: "view_as", user_id }                             → código de un solo uso para abrir la sesión de ese
+//                                                                 usuario en otra pestaña (no Dirección); queda en el registro
 import { createClient } from "jsr:@supabase/supabase-js@2.45.4";
 
 const cors = {
@@ -72,6 +74,21 @@ Deno.serve(async (req) => {
       const { error } = await admin.auth.resetPasswordForEmail(String(body.email), { redirectTo: body.redirect_to });
       if (error) return json({ error: error.message }, 400);
       return json({ ok: true });
+    }
+
+    if (body.action === "view_as") {
+      const { data: target } = await admin.from("profiles").select("id, email, role, active").eq("id", body.user_id).maybeSingle();
+      if (!target) return json({ error: "Usuario no encontrado" }, 404);
+      if (!target.role || target.role === "direccion") return json({ error: "No se puede abrir la sesión de un perfil de Dirección" }, 400);
+      if (!target.active) return json({ error: "El usuario está desactivado" }, 400);
+      // generateLink no envía ningún mail: solo devuelve el código, que la pestaña nueva canjea por la sesión.
+      const { data: link, error } = await admin.auth.admin.generateLink({ type: "magiclink", email: target.email });
+      if (error || !link?.properties?.hashed_token) return json({ error: error?.message ?? "No se pudo generar el acceso" }, 400);
+      await admin.from("audit_log").insert({
+        user_id: who.user.id, user_email: who.user.email, table_name: "profiles",
+        action: "VIEW_AS", row_key: { id: target.id }, new_data: { email: target.email, role: target.role },
+      });
+      return json({ ok: true, token_hash: link.properties.hashed_token, email: target.email });
     }
 
     return json({ error: "Acción desconocida" }, 400);
