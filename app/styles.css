@@ -385,3 +385,24 @@ select.mark.mk-N { background: #fbe4e6; color: #a01c2c; border-color: #efb9c0; }
 select.acc-sel.acc-edit { background: #e4f4e9; border-color: #b8dcc5; color: #1f5f3c; font-weight: 600; }
 select.acc-sel.acc-read { background: #fdf5d6; border-color: #ead693; color: #7a5a00; font-weight: 600; }
 select.acc-sel.acc-none { background: #fff; }
+
+/* Hub: elegir Evaluaciones o Planificación */
+/* Hub y módulo de Planificación (se suma a styles.css) */
+
+.hub-main, #view-plan main { max-width: 1180px; margin: 0 auto; padding: 1.4rem 1rem 3rem; }
+.home-eyebrow-sm { margin: 0 0 .2rem; font-size: .78rem; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.hub-main .home-eyebrow { color: var(--muted); }
+.hub-main .home-title { color: var(--navy); }
+.hub-next { color: var(--muted); margin: .4rem 0 1.4rem; }
+.hub-next strong { color: var(--navy); }
+
+.hub-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; }
+.hub-card {
+  display: flex; flex-direction: column; gap: .5rem; text-align: left; padding: 1.4rem 1.3rem;
+  background: var(--card); border: 1px solid var(--line); border-top: 4px solid var(--school);
+  border-radius: 12px; cursor: pointer; box-shadow: 0 6px 18px rgba(31,77,54,.06);
+}
+.hub-card:hover { border-color: var(--navy-2); transform: translateY(-1px); }
+.hub-card-title { font-size: 1.25rem; font-weight: 700; color: var(--navy); }
+.hub-card-text { color: var(--muted); font-size: .92rem; line-height: 1.4; }
+.hub-card-go { margin-top: auto; color: var(--navy-2); font-weight: 600; }

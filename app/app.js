@@ -7,8 +7,10 @@ const CFG = window.FARMINGDALE_CONFIG;
 // Se captura antes de que supabase-js limpie la URL (invitación / recuperación).
 const ARRIVAL = new URLSearchParams(location.hash.slice(1)).get("type");
 const sb = supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY);
+window.FD_SB = sb;
+window.FD_COMPRESS_URL = CFG.COMPRESS_URL || "";   // la planificación (misma sesión) sube sus adjuntos con este cliente
 
-const ROLE_LABEL = { direccion: "Dirección", docente: "Docente", consulta: "Consulta" };
+const ROLE_LABEL = { direccion: "Dirección", docente: "Docente", consulta: "Consulta", impresion: "Impresión" };
 const S = {
   user: null, profile: null, access: [], courses: [], subjects: [],
   course: null, term: 1, tab: "general", students: [],
@@ -102,7 +104,7 @@ const subjectName = (id) => S.subjects.find((s) => s.id === id)?.name ?? id;
 const avgSubjects = () => S.subjects.filter((s) => s.in_official_avg);
 
 function show(view) {
-  for (const v of ["login", "password", "pending", "app"]) $("#view-" + v).hidden = v !== view;
+  for (const v of ["login", "password", "pending", "hub", "plan", "app"]) $("#view-" + v).hidden = v !== view;
 }
 
 // ---------- autenticación ----------
@@ -136,7 +138,7 @@ $("#password-form").addEventListener("submit", async (e) => {
   toast("Contraseña guardada");
   start();
 });
-$$(".logout").forEach((b) => b.addEventListener("click", async () => { await sb.auth.signOut(); location.reload(); }));
+$$(".logout").forEach((b) => b.addEventListener("click", async () => { await flushPlan(); await sb.auth.signOut(); location.reload(); }));
 
 sb.auth.onAuthStateChange((event) => {
   if (event === "PASSWORD_RECOVERY") { S.mustSetPassword = true; show("password"); }
@@ -157,8 +159,7 @@ async function start() {
     S.access = check(await sb.from("course_access").select("course_id, can_edit").eq("user_id", S.user.id));
     S.courses = check(await sb.from("courses").select("*").order("level").order("division"));
     S.subjects = check(await sb.from("subjects").select("*").order("sort"));
-    $("#who-name").textContent = S.profile.full_name || S.profile.email;
-    $("#who-role").textContent = ROLE_LABEL[S.profile.role];
+    paintWho();
     $$(".only-dir").forEach((el) => (el.hidden = !isDir()));
     const sel = $("#sel-course");
     sel.innerHTML = S.courses.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("");
@@ -166,14 +167,77 @@ async function start() {
     S.course = S.courses.some((c) => c.id === saved) ? saved : S.courses[0]?.id ?? null;
     S.term = Number(localGet("term")) || 1;
     sel.value = S.course ?? ""; $("#sel-term").value = S.term;
-    show("app");
-    S.tab = "inicio";
-    $$("button[data-tab]").forEach((x) => x.classList.toggle("active", x.dataset.tab === "inicio"));
+    // Impresión entra directo a su lista (no ve Evaluaciones).
+    if (S.profile.role === "impresion") enterPlan(); else enterHub();
+  });
+}
+
+// ---------- Hub: después del login, elegir Evaluaciones o Planificación ----------
+function paintWho() {
+  const name = S.profile?.full_name || S.profile?.email || "";
+  const role = ROLE_LABEL[S.profile?.role] ?? "";
+  for (const p of ["", "hub-", "plan-"]) {
+    $("#" + p + "who-name").textContent = name;
+    $("#" + p + "who-role").textContent = role;
+  }
+}
+function enterHub() {
+  show("hub");
+  paintWho();
+  $("#hub-greeting").textContent = `${greeting()}, ${firstName()}`;
+}
+// Entra al módulo de Evaluaciones (pantalla de siempre).
+async function enterEvaluaciones() {
+  show("app");
+  paintWho();
+  S.tab = "inicio";
+  $$("button[data-tab]").forEach((x) => x.classList.toggle("active", x.dataset.tab === "inicio"));
+  await run(async () => {
     if (!S.course && !isDir()) return renderInicio();
     await loadCourse();
     refreshAlertBadge();
   });
 }
+// Planificación: la aplicación del zip, sin cambios, guardada en el bucket privado de Supabase.
+// Solo la leen docentes y Dirección activos (política de storage); no queda publicada en la web.
+async function enterPlan() {
+  show("plan");
+  paintWho();
+  $("#view-plan [data-go=\"hub\"]").hidden = S.profile?.role === "impresion";
+  const f = $("#plan-frame");
+  const msg = (t) => `<p style="font:15px system-ui;padding:24px">${t}</p>`;
+  f.srcdoc = msg("Cargando planificación…");
+  let html;
+  try {
+    const { data, error } = await sb.storage.from("planificacion-adjuntos").download("app-privada/planificacion/index.html");
+    if (error || !data) throw error ?? new Error("sin archivo");
+    html = await data.text();
+  } catch (e) { f.srcdoc = msg("No se pudo abrir la planificación. " + esc(e?.message ?? "")); return; }
+  // Una planificación por grado: la docente ve los grados de sus cursos y edita los que tiene con permiso.
+  // Dirección y Consulta ven todos; edita Dirección. (La base aplica las mismas reglas.)
+  const role = S.profile?.role ?? "";
+  const levelOf = (id) => S.courses.find((c) => c.id === id)?.level;
+  const all = [1, 2, 3, 4, 5, 6];
+  const mine = (pred) => [...new Set(S.access.filter(pred).map((a) => levelOf(a.course_id)).filter(Boolean))].sort();
+  const view = role === "direccion" || role === "consulta" ? all : mine(() => true);
+  const edit = role === "direccion" ? all : role === "docente" ? mine((a) => a.can_edit) : [];
+  const boot = `<script>window.FD_ROLE=${JSON.stringify(role)};window.FD_GRADES=${JSON.stringify(view)};window.FD_EDIT=${JSON.stringify(edit)};</script>`;
+  // Se pasa antes que cualquier script de la aplicación.
+  f.srcdoc = html.replace(/<html([^>]*)>/i, (m, attrs) => `<html${attrs}>${boot}`);
+}
+// Antes de salir de Planificación, guarda lo que quedó pendiente.
+async function flushPlan() {
+  try { await $("#plan-frame").contentWindow?.FD_FLUSH?.(); } catch { /* sin planificación abierta */ }
+}
+// Botones de navegación: "Entrar" en las tarjetas del hub y "← Inicio" en cada módulo.
+document.addEventListener("click", async (e) => {
+  const g = e.target.closest("[data-enter],[data-go]"); if (!g) return;
+  const target = g.dataset.enter || g.dataset.go;
+  await flushPlan();
+  if (target === "evaluaciones" && S.profile?.role !== "impresion") enterEvaluaciones();
+  else if (target === "planificacion") enterPlan();
+  else if (target === "hub" && S.profile?.role !== "impresion") enterHub();
+});
 function localGet(k) { try { return localStorage.getItem("fd_" + k); } catch { return null; } }
 function localSet(k, v) { try { localStorage.setItem("fd_" + k, v); } catch { /* sin almacenamiento */ } }
 
@@ -1178,7 +1242,7 @@ async function renderAdmin() {
       <div class="row">
         <label>Email <input id="i-email" type="email"></label>
         <label>Nombre <input id="i-name"></label>
-        <label>Rol <select id="i-role"><option value="docente">Docente</option><option value="consulta">Consulta (solo lectura)</option><option value="direccion">Dirección</option></select></label>
+        <label>Rol <select id="i-role"><option value="docente">Docente</option><option value="consulta">Consulta (solo lectura)</option><option value="impresion">Impresión (solo lista de impresión)</option><option value="direccion">Dirección</option></select></label>
       </div>
       <button class="primary" id="i-send">Enviar invitación</button>
     </div>
@@ -1223,7 +1287,7 @@ function editUser(u, acc) {
     <div class="row">
       <label>Nombre <input id="u-name" value="${esc(u.full_name)}"></label>
       <label>Rol <select id="u-role" ${self ? "disabled" : ""}>
-        ${["docente", "consulta", "direccion"].map((r) => `<option value="${r}" ${u.role === r ? "selected" : ""}>${ROLE_LABEL[r]}</option>`).join("")}</select></label>
+        ${["docente", "consulta", "impresion", "direccion"].map((r) => `<option value="${r}" ${u.role === r ? "selected" : ""}>${ROLE_LABEL[r]}</option>`).join("")}</select></label>
     </div>
     <div id="u-courses">
       <div class="hint">Cursos (Dirección ve y edita todos; no hace falta asignarle).</div>
@@ -1240,7 +1304,8 @@ function editUser(u, acc) {
     <p class="hint">Cambiar asignaciones o desactivar un usuario no borra ninguna nota.</p>
   </div>`;
   box.scrollIntoView({ behavior: "smooth" });
-  const syncRole = () => ($("#u-courses").hidden = $("#u-role").value === "direccion");
+  // Dirección ve todo e Impresión no usa cursos: a ninguno de los dos se le asignan cursos.
+  const syncRole = () => ($("#u-courses").hidden = ["direccion", "impresion"].includes($("#u-role").value));
   $("#u-role").onchange = () => {
     // Un usuario de consulta nunca edita: se fuerzan sus cursos a solo lectura.
     if ($("#u-role").value === "consulta") $$("[data-course]", box).forEach((s) => s.value === "edit" && (s.value = "read"));
@@ -1258,7 +1323,7 @@ function editUser(u, acc) {
   $("#u-save").onclick = () => run(async () => {
     const role = $("#u-role").value;
     check(await sb.from("profiles").update({ full_name: $("#u-name").value.trim() || null, ...(self ? {} : { role }) }).eq("id", u.id));
-    const want = role === "direccion" ? [] : $$("[data-course]", box).filter((s) => s.value).map((s) => ({ user_id: u.id, course_id: s.dataset.course, can_edit: role === "docente" && s.value === "edit" }));
+    const want = ["direccion", "impresion"].includes(role) ? [] : $$("[data-course]", box).filter((s) => s.value).map((s) => ({ user_id: u.id, course_id: s.dataset.course, can_edit: role === "docente" && s.value === "edit" }));
     const wantIds = want.map((w) => w.course_id);
     const remove = acc.map((a) => a.course_id).filter((c) => !wantIds.includes(c));
     if (remove.length) check(await sb.from("course_access").delete().eq("user_id", u.id).in("course_id", remove));
