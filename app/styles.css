@@ -406,3 +406,7 @@ select.acc-sel.acc-none { background: #fff; }
 .hub-card-title { font-size: 1.25rem; font-weight: 700; color: var(--navy); }
 .hub-card-text { color: var(--muted); font-size: .92rem; line-height: 1.4; }
 .hub-card-go { margin-top: auto; color: var(--navy-2); font-weight: 600; }
+
+/* Pestaña de "Ver como" (sesión de otro usuario abierta por Dirección) */
+.view-as-bar { position: sticky; top: 0; z-index: 50; background: #7a2e0e; color: #fff; padding: .45rem 1rem; font-size: .9rem; display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
+.view-as-bar button { color: #fff; border-color: rgba(255,255,255,.6); padding: .2rem .6rem; }

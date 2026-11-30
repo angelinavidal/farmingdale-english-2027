@@ -8,7 +8,22 @@ const CFG = window.FARMINGDALE_CONFIG;
 const ARRIVAL = new URLSearchParams(location.hash.slice(1)).get("type");
 // Link del mail vencido, ya usado o anulado por un pedido más nuevo: Supabase vuelve con #error=...
 const ARRIVAL_ERROR = (() => { const h = new URLSearchParams(location.hash.slice(1)); return h.get("error_code") || h.get("error"); })();
-const sb = supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY);
+// "Ver como" (Dirección abre la sesión de otro usuario en una pestaña nueva): la sesión se guarda en
+// sessionStorage, que es de esa pestaña sola, así no reemplaza la sesión de Dirección en las demás.
+const VIEW_AS = (() => {
+  const token = new URLSearchParams(location.hash.slice(1)).get("ver-como");
+  let on = false;
+  try {
+    if (token) sessionStorage.setItem("fd_view_as", "1");
+    on = sessionStorage.getItem("fd_view_as") === "1";
+  } catch { /* sin almacenamiento: no hay "ver como" */ }
+  if (token) history.replaceState(null, "", location.pathname + location.search);
+  return { on, token };
+})();
+function endViewAs() { try { sessionStorage.removeItem("fd_view_as"); } catch { /* nada */ } VIEW_AS.on = false; }
+const sb = VIEW_AS.on
+  ? supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY, { auth: { storage: window.sessionStorage, storageKey: "fd-view-as", detectSessionInUrl: false } })
+  : supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY);
 window.FD_SB = sb;
 window.FD_COMPRESS_URL = CFG.COMPRESS_URL || "";   // la planificación (misma sesión) sube sus adjuntos con este cliente
 
@@ -152,14 +167,35 @@ $("#password-form").addEventListener("submit", async (e) => {
   toast("Contraseña guardada");
   start();
 });
-$$(".logout").forEach((b) => b.addEventListener("click", async () => { await flushPlan(); await sb.auth.signOut(); location.reload(); }));
+$$(".logout").forEach((b) => b.addEventListener("click", async () => {
+  await flushPlan();
+  if (VIEW_AS.on) {
+    // Cierra solo esta pestaña: no le cierra la sesión al usuario en sus dispositivos.
+    await sb.auth.signOut({ scope: "local" });
+    endViewAs();
+    window.close();
+    return location.replace(location.pathname + location.search);
+  }
+  await sb.auth.signOut(); location.reload();
+}));
 
 sb.auth.onAuthStateChange((event) => {
   if (event === "PASSWORD_RECOVERY") { S.mustSetPassword = true; show("password"); }
 });
 
 async function start() {
+  if (VIEW_AS.token) {
+    const { error } = await sb.auth.verifyOtp({ type: "magiclink", token_hash: VIEW_AS.token });
+    VIEW_AS.token = null;
+    if (error) { endViewAs(); VIEW_AS.failed = true; }
+  }
   const { data: { session } } = await sb.auth.getSession();
+  if (!session && (VIEW_AS.on || VIEW_AS.failed)) {
+    endViewAs();
+    show("login");
+    $("#login-msg").textContent = "No se pudo abrir la sesión de ese usuario (el acceso es de un solo uso). Cerrá esta pestaña y volvé a tocar “Ver como” en Administrator.";
+    return;
+  }
   if (!session) {
     show("login");
     if (ARRIVAL_ERROR) {
@@ -183,6 +219,7 @@ async function start() {
     S.courses = check(await sb.from("courses").select("*").order("level").order("division"));
     S.subjects = check(await sb.from("subjects").select("*").order("sort"));
     paintWho();
+    if (VIEW_AS.on) showViewAsBar();
     $$(".only-dir").forEach((el) => (el.hidden = !isDir()));
     const sel = $("#sel-course");
     sel.innerHTML = S.courses.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("");
@@ -193,6 +230,17 @@ async function start() {
     // Impresión entra directo a su lista (no ve Evaluaciones).
     if (S.profile.role === "impresion") enterPlan(); else enterHub();
   });
+}
+
+// Franja fija en la pestaña de "Ver como": de quién es la sesión y que los cambios quedan a su nombre.
+function showViewAsBar() {
+  if ($("#view-as-bar")) return;
+  const bar = document.createElement("div");
+  bar.id = "view-as-bar";
+  bar.className = "view-as-bar";
+  bar.innerHTML = `Viendo como <strong>${esc(S.profile.full_name || S.profile.email)}</strong> (${esc(ROLE_LABEL[S.profile.role] ?? "")}) · lo que cambies acá queda a su nombre <button class="ghost" id="view-as-close">Cerrar esta pestaña</button>`;
+  document.body.prepend(bar);
+  $("#view-as-close").onclick = () => $(".logout").click();
 }
 
 // ---------- Hub: después del login, elegir Evaluaciones o Planificación ----------
@@ -1286,7 +1334,7 @@ async function renderAdmin() {
         <td>${u.role ? ROLE_LABEL[u.role] : '<span class="hint">sin rol</span>'}${u.active ? "" : " · inactivo"}</td>
         <td>${u.role === "direccion" ? '<span class="chip edit">Todos (edición)</span>' :
           (accBy[u.id] ?? []).sort((a, b) => a.course_id.localeCompare(b.course_id)).map((a) => `<span class="chip ${a.can_edit ? "edit" : ""}">${esc(a.course_id)}${a.can_edit ? " ✎" : ""}</span>`).join("") || '<span class="hint">ninguno</span>'}</td>
-        <td class="num"><button data-edit="${u.id}">Editar</button></td></tr>`).join("")}</tbody>
+        <td class="num">${u.active && u.role && u.role !== "direccion" ? `<button data-view-as="${u.id}" title="Abre en una pestaña nueva la sesión de este usuario">Ver como</button> ` : ""}<button data-edit="${u.id}">Editar</button></td></tr>`).join("")}</tbody>
     </table></div>
     <p class="hint">✎ = puede cargar y modificar notas. Sin ✎ = solo lectura.</p>
     <div id="user-editor"></div>
@@ -1300,6 +1348,16 @@ async function renderAdmin() {
     await adminCall({ action: "invite", email, full_name: $("#i-name").value.trim(), role: $("#i-role").value, redirect_to: location.origin + location.pathname });
     toast("Invitación enviada a " + email); renderAdmin();
   });
+  // Ver como: la pestaña se abre en el clic (si no, el navegador la bloquea) y después recibe el acceso.
+  $$("[data-view-as]").forEach((b) => b.addEventListener("click", async () => {
+    const tab = window.open("", "_blank");
+    if (!tab) return toast("El navegador bloqueó la pestaña nueva: permití las ventanas emergentes para este sitio.");
+    tab.document.write('<p style="font:15px system-ui;padding:24px">Abriendo la sesión…</p>');
+    try {
+      const { token_hash } = await adminCall({ action: "view_as", user_id: b.dataset.viewAs });
+      tab.location.replace(location.href.split("#")[0] + "#ver-como=" + encodeURIComponent(token_hash));
+    } catch (e) { tab.close(); toast(e.message); }
+  }));
   $$("[data-edit]").forEach((b) => b.addEventListener("click", () => editUser(users.find((u) => u.id === b.dataset.edit), accBy[b.dataset.edit] ?? [])));
   $("#load-log").onclick = () => run(loadLog);
 }
@@ -1376,7 +1434,7 @@ function editUser(u, acc) {
 async function loadLog() {
   const log = check(await sb.from("audit_log").select("*").order("at", { ascending: false }).limit(200));
   const TABLE = { assessments: "Evaluación", assessment_scores: "Nota de evaluación", term_grades: "Nota trimestral", profiles: "Usuario", course_access: "Asignación", students: "Alumno" };
-  const ACTION = { INSERT: "creó", UPDATE: "modificó", DELETE: "eliminó", INVITE: "invitó" };
+  const ACTION = { INSERT: "creó", UPDATE: "modificó", DELETE: "eliminó", INVITE: "invitó", VIEW_AS: "abrió la sesión de" };
   const detail = (r) => {
     const d = r.new_data ?? r.old_data ?? {};
     if (r.table_name === "term_grades") return `${subjectName(d.subject_id)} T${d.term}: ${fmt(r.old_data?.score) || "—"} → ${fmt(r.new_data?.score) || "—"}`;
