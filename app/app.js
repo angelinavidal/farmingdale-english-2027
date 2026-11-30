@@ -277,10 +277,10 @@ function render() {
 }
 
 // ---------- Inicio: los cursos asignados de un vistazo ----------
-const TERM_NAME = { 1: "Primer trimestre", 2: "Segundo trimestre", 3: "Tercer trimestre" };
+const TERM_NAME = { 1: "First term", 2: "Second term", 3: "Third term" };
 function greeting() {
   const h = new Date().getHours();
-  return h < 12 ? "Buenos días" : h < 20 ? "Buenas tardes" : "Buenas noches";
+  return h < 12 ? "Good morning" : h < 19 ? "Good afternoon" : "Good evening";
 }
 function firstName() {
   const n = (S.profile?.full_name || "").trim();
@@ -328,7 +328,7 @@ async function renderInicio() {
   const totalStudents = students.length;
   const totalEvals = assessments.length;
   const totalLow = ids.reduce((t, id) => t + byCourse[id].lows.size, 0);
-  const today = new Date().toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const today = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 
   const card = (c) => {
     const d = byCourse[c.id];
