@@ -59,25 +59,37 @@
       <button class="logout ghost">Exit</button>
     </header>
     <main class="hub-main">
-      <p class="home-eyebrow">Farmingdale College · English Department</p>
-      <h1 id="hub-greeting" class="home-title"></h1>
-            <div class="hub-cards">
-        <button class="hub-card" data-enter="evaluaciones">
+      <section class="home-hero hub-hero">
+        <img class="hero-crest" src="img/escudo.png" alt="">
+        <p class="home-eyebrow">Farmingdale College · English Department · 2027</p>
+        <h1 id="hub-greeting" class="home-title"></h1>
+        <p id="hub-date" class="home-sub"></p>
+        <p class="home-motto">Seek to Achieve</p>
+      </section>
+      <div class="hub-cards">
+        <button class="hub-card" data-enter="evaluaciones" style="--c:#1f7a4d;--c-soft:#e6f3ec">
+          <span class="hub-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg></span>
           <span class="hub-card-title">Student Assessment &amp; Progress</span>
           <span class="hub-card-text">Evaluaciones, notas trimestrales, Report Cards y alumnos.</span>
-          <span class="hub-card-go">Entrar →</span>
+          <span class="hub-tags"><span>Evaluaciones</span><span>Notas</span><span>Report Cards</span></span>
+          <span class="hub-card-go">Entrar <span class="hub-arrow">→</span></span>
         </button>
-        <button class="hub-card" data-enter="planificacion">
+        <button class="hub-card" data-enter="planificacion" style="--c:#9a7438;--c-soft:#f6efe3">
+          <span class="hub-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4M7.5 14h3M13.5 14h3M7.5 17.5h3" /></svg></span>
           <span class="hub-card-title">Curriculum &amp; Planning</span>
           <span class="hub-card-text">Planificación semanal del English Department, unidades, horarios e impresión.</span>
-          <span class="hub-card-go">Entrar →</span>
+          <span class="hub-tags"><span>Unidades</span><span>Semanas</span><span>Impresión</span></span>
+          <span class="hub-card-go">Entrar <span class="hub-arrow">→</span></span>
         </button>
-        <button class="hub-card only-dir" data-enter="admin" hidden>
+        <button class="hub-card only-dir" data-enter="admin" hidden style="--c:#7a1f2b;--c-soft:#f6e9eb">
+          <span class="hub-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5" /><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.8c1.7.8 2.8 2.5 3 5.2" /></svg></span>
           <span class="hub-card-title">Administrator</span>
           <span class="hub-card-text">Usuarios, roles, cursos asignados y registro de cambios.</span>
-          <span class="hub-card-go">Entrar →</span>
+          <span class="hub-tags"><span>Usuarios</span><span>Roles</span><span>Registro</span></span>
+          <span class="hub-card-go">Entrar <span class="hub-arrow">→</span></span>
         </button>
       </div>
+      <p class="hub-foot"><img src="img/escudo.png" alt="">Farmingdale College · aprender a aprender… donde se aprende jugando</p>
     </main>
   </div>
 
