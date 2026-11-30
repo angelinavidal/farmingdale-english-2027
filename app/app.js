@@ -6,6 +6,8 @@
 const CFG = window.FARMINGDALE_CONFIG;
 // Se captura antes de que supabase-js limpie la URL (invitación / recuperación).
 const ARRIVAL = new URLSearchParams(location.hash.slice(1)).get("type");
+// Link del mail vencido, ya usado o anulado por un pedido más nuevo: Supabase vuelve con #error=...
+const ARRIVAL_ERROR = (() => { const h = new URLSearchParams(location.hash.slice(1)); return h.get("error_code") || h.get("error"); })();
 const sb = supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY);
 window.FD_SB = sb;
 window.FD_COMPRESS_URL = CFG.COMPRESS_URL || "";   // la planificación (misma sesión) sube sus adjuntos con este cliente
@@ -121,13 +123,24 @@ $("#login-form").addEventListener("submit", async (e) => {
     await start();   // con la sesión ya abierta, cargar el sistema
   } finally { btn.disabled = false; }
 });
+// Cada pedido nuevo anula el link del anterior: el botón se bloquea mientras se envía y durante 60 s
+// (Supabase tampoco acepta otro pedido antes), para que no lleguen dos mails y se use el viejo.
 $("#forgot").addEventListener("click", async () => {
+  const btn = $("#forgot"), m = $("#login-msg");
   const email = $("#login-form [name=email]").value.trim();
-  if (!email) return ($("#login-msg").textContent = "Escribí tu email arriba y volvé a tocar “Olvidé mi contraseña”.");
+  m.className = "msg";
+  if (!email) return (m.textContent = "Escribí tu email arriba y volvé a tocar “Olvidé mi contraseña”.");
+  btn.disabled = true; btn.textContent = "Enviando…";
   const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
-  const m = $("#login-msg");
   m.className = "msg" + (error ? "" : " ok");
-  m.textContent = error ? traducir(error.message) : "Si el email está registrado, te llegará un enlace para elegir una nueva contraseña.";
+  m.textContent = error ? traducir(error.message)
+    : "Listo. Si el email está registrado, te llegará un enlace para elegir una nueva contraseña (puede tardar unos minutos). Usá el enlace del último mail que recibas.";
+  let left = 60;
+  const tick = () => {
+    if (left <= 0) { btn.disabled = false; btn.textContent = "Olvidé mi contraseña"; return; }
+    btn.textContent = `Podés pedir otro enlace en ${left} s`; left--; setTimeout(tick, 1000);
+  };
+  tick();
 });
 $("#password-form").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -147,7 +160,16 @@ sb.auth.onAuthStateChange((event) => {
 
 async function start() {
   const { data: { session } } = await sb.auth.getSession();
-  if (!session) return show("login");
+  if (!session) {
+    show("login");
+    if (ARRIVAL_ERROR) {
+      history.replaceState(null, "", location.pathname);
+      $("#login-msg").className = "msg";
+      $("#login-msg").textContent = "El enlace del mail venció o ya fue usado (cada pedido nuevo anula el anterior). "
+        + "Escribí tu email y tocá “Olvidé mi contraseña” para recibir uno nuevo, y usá el enlace del último mail que llegue.";
+    }
+    return;
+  }
   S.user = session.user;
   if (S.mustSetPassword || ARRIVAL === "invite" || ARRIVAL === "recovery") {
     S.mustSetPassword = true;
