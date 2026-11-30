@@ -27,7 +27,8 @@ const grade = (n) => (isLow(n) ? `<span class="low">${fmt(n)}</span>` : fmt(n));
 const today = () => new Date().toISOString().slice(0, 10);
 const fmtDate = (d) => (d ? d.split("-").reverse().join("/") : "");
 const fmtTs = (t) => new Date(t).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" });
-const main = () => $("#main");
+// La administración tiene su propia pantalla (desde el inicio); el resto se dibuja en Evaluaciones.
+const main = () => $(S.tab === "admin" ? "#admin-main" : "#main");
 
 function toast(msg, error = false) {
   const t = $("#toast");
@@ -104,7 +105,7 @@ const subjectName = (id) => S.subjects.find((s) => s.id === id)?.name ?? id;
 const avgSubjects = () => S.subjects.filter((s) => s.in_official_avg);
 
 function show(view) {
-  for (const v of ["login", "password", "pending", "hub", "plan", "app"]) $("#view-" + v).hidden = v !== view;
+  for (const v of ["login", "password", "pending", "hub", "plan", "admin", "app"]) $("#view-" + v).hidden = v !== view;
 }
 
 // ---------- autenticación ----------
@@ -176,7 +177,7 @@ async function start() {
 function paintWho() {
   const name = S.profile?.full_name || S.profile?.email || "";
   const role = ROLE_LABEL[S.profile?.role] ?? "";
-  for (const p of ["", "hub-", "plan-"]) {
+  for (const p of ["", "hub-", "plan-", "admin-"]) {
     $("#" + p + "who-name").textContent = name;
     $("#" + p + "who-role").textContent = role;
   }
@@ -185,6 +186,14 @@ function enterHub() {
   show("hub");
   paintWho();
   $("#hub-greeting").textContent = `${greeting()}, ${firstName()}`;
+}
+// Administración: pantalla propia, solo Dirección.
+function enterAdmin() {
+  if (!isDir()) return enterHub();
+  show("admin");
+  paintWho();
+  S.tab = "admin";
+  run(renderAdmin);
 }
 // Entra al módulo de Evaluaciones (pantalla de siempre).
 async function enterEvaluaciones() {
@@ -236,6 +245,7 @@ document.addEventListener("click", async (e) => {
   await flushPlan();
   if (target === "evaluaciones" && S.profile?.role !== "impresion") enterEvaluaciones();
   else if (target === "planificacion") enterPlan();
+  else if (target === "admin") enterAdmin();
   else if (target === "hub" && S.profile?.role !== "impresion") enterHub();
 });
 function localGet(k) { try { return localStorage.getItem("fd_" + k); } catch { return null; } }
