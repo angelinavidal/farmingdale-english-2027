@@ -12,8 +12,14 @@ create table auth.users (id uuid primary key, email text);
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true),'')::uuid $$;
 grant usage on schema auth to authenticated, anon; grant execute on function auth.uid() to authenticated, anon;
 grant usage on schema public to authenticated, anon;
+-- Storage mínimo (como el de Supabase) para probar las políticas del bucket de planificación.
+create schema storage;
+create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
+create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text references storage.buckets(id), name text, unique (bucket_id, name));
+alter table storage.objects enable row level security;
+grant usage on schema storage to authenticated, anon; grant select, insert, update, delete on storage.objects to authenticated, anon;
 `);
-for (const f of ["supabase/migrations/001_esquema.sql", "supabase/migrations/002_permisos.sql", "supabase/migrations/003_alertas.sql", "supabase/migrations/004_nota_trimestral_automatica.sql", "supabase/migrations/005_practicas_por_items.sql", "supabase/migrations/006_endurecer_permisos.sql", "supabase/migrations/007_search_path.sql", "supabase/migrations/008_report_cards.sql", "supabase/migrations/009_report_comments.sql", "supabase/migrations/010_reading_descriptor.sql", "datos/carga_alumnos_2027.sql"])
+for (const f of ["supabase/migrations/001_esquema.sql", "supabase/migrations/002_permisos.sql", "supabase/migrations/003_alertas.sql", "supabase/migrations/004_nota_trimestral_automatica.sql", "supabase/migrations/005_practicas_por_items.sql", "supabase/migrations/006_endurecer_permisos.sql", "supabase/migrations/007_search_path.sql", "supabase/migrations/008_report_cards.sql", "supabase/migrations/009_report_comments.sql", "supabase/migrations/010_reading_descriptor.sql", "supabase/migrations/011_planificacion.sql", "datos/carga_alumnos_2027.sql"])
   await db.exec(readFileSync(`${P}/${f}`, "utf8"));
 
 const U = { dir: "00000000-0000-0000-0000-000000000001", doc: "00000000-0000-0000-0000-000000000002",
@@ -172,6 +178,85 @@ ok((await as(U.con, `update report_comments set comment='x' returning 1`)).rows?
 ok((await as(U.dir, `select comment from report_comments where student_id=$1 and term=1`, [st])).rows[0].comment === 'Buen trabajo en clase', "Dirección ve el comentario");
 ok((await as(U.dir, `select count(*)::int n from audit_log where table_name='report_comments'`)).rows[0].n >= 1, "el comentario queda en el registro de cambios");
 ok((await as(U.doc, `insert into report_comments (student_id, term, comment) values ($1,2,$2)`, [st, 'x'.repeat(2001)])).error, "el comentario admite hasta 2000 caracteres");
+
+// Planificación (011): una por grado. La docente tiene J1A → edita todo Junior 1. Consulta ve todo.
+const PU = "11111111-1111-1111-1111-111111111111", PU2 = "22222222-2222-2222-2222-222222222222";
+ok(!(await as(U.doc, `insert into planificacion.units (id, grade, title, weeks, start_date) values ($1,1,'Our Planet',4,'2027-05-03')`, [PU])).error, "docente de J1A crea una unidad de Junior 1");
+ok((await as(U.doc, `insert into planificacion.units (grade, title, weeks) values (2,'X',4)`)).error, "docente NO crea unidades de otro grado");
+ok((await as(U.con, `insert into planificacion.units (grade, title, weeks) values (2,'X',4)`)).error, "consulta NO crea unidades");
+ok(!(await as(U.dir, `insert into planificacion.units (id, grade, title, weeks) values ($1,3,'Animals',2)`, [PU2])).error, "Dirección crea unidades en cualquier grado");
+ok((await as(U.doc, `update planificacion.units set grade=2 where id=$1`, [PU])).error, "una unidad no cambia de grado");
+const wk = await as(U.doc, `insert into planificacion.week_plans (unit_id, week, data, review_status) values ($1,1,$2,'Approved') returning id, version, review_status, data`,
+  [PU, JSON.stringify({ teacher: "Ana", status: "Draft", days: [{ submittedAt: "2020-01-01T00:00:00.000Z", submissionHistory: [{ at: "2020-01-01T00:00:00.000Z", day: "Monday" }], activities: [] }] })]);
+ok(!wk.error && wk.rows[0].review_status === "Draft", "docente crea la semana; no puede aprobarse sola");
+const WID = wk.rows?.[0]?.id;
+const stampDay = wk.rows?.[0]?.data.days[0].submittedAt;
+ok(stampDay && !stampDay.startsWith("2020") && wk.rows[0].data.days[0].submissionHistory[0].at === stampDay, "la hora de entrega la pone el servidor (no se puede antedatar)");
+ok((await as(U.doc, `insert into planificacion.week_plans (unit_id, week, data) values ($1,5,'{}')`, [PU])).error, "no se planifica una semana que la unidad no tiene");
+const upd = await as(U.doc, `update planificacion.week_plans set data = data || '{"teacher":"Ana y Laura"}', review_comment='ok' where id=$1 and version=1 returning version, review_comment`, [WID]);
+ok(upd.rows?.[0]?.version === 2 && upd.rows[0].review_comment === null, "al cambiar el contenido sube la versión; la docente no escribe la revisión");
+ok((await as(U.doc, `update planificacion.week_plans set data='{}' where id=$1 and version=1 returning 1`, [WID])).rows.length === 0, "con una versión vieja no se pisa el cambio de otra docente");
+const rv2 = await as(U.dir, `update planificacion.week_plans set review_status='Changes requested', review_comment='Agregar listening' where id=$1 returning version, reviewed_by`, [WID]);
+ok(rv2.rows?.[0]?.reviewed_by === U.dir && rv2.rows[0].version === 2, "Dirección revisa; la revisión no cambia la versión");
+ok((await as(U.con, `select count(*)::int n from planificacion.week_plans`)).rows[0].n === 1, "consulta ve la planificación");
+ok((await as(U.con, `update planificacion.week_plans set data='{}' returning 1`)).rows.length === 0, "consulta no modifica la planificación");
+ok((await as(U.doc, `select count(*)::int n from planificacion.units`)).rows[0].n === 1, "la docente ve solo las unidades de su grado");
+ok((await as(U.doc, `delete from planificacion.week_plans where id=$1 returning 1`, [WID])).rows.length === 0, "la docente no borra semanas");
+ok(!(await as(U.doc, `insert into planificacion.timetables (grade, data) values (1, '{"0":{"A":["English","Art","English","PE"]}}')`)).error, "la docente define el horario de su grado");
+ok((await as(U.doc, `insert into planificacion.timetables (grade, data) values (2, '{}')`)).error, "no define horarios de otro grado");
+ok((await as(null, `select count(*) from planificacion.units`)).error, "sin login no se ve la planificación");
+ok((await as(U.dir, `select count(*)::int n from audit_log where table_name='week_plans'`)).rows[0].n === 2, "registro: creación y revisión de la semana (no cada guardado)");
+ok((await as(U.doc, `update planificacion.units set weeks=0 where id=$1`, [PU])).error, "una unidad tiene entre 1 y 30 semanas");
+
+// Archivos de la planificación (bucket privado)
+const put = (u, name) => as(u, `insert into storage.objects (bucket_id, name) values ('planificacion-adjuntos', $1) returning 1`, [name]);
+ok((await put(U.doc, "app-privada/planificacion/index.html")).error, "una docente NO puede subir la aplicación (app-privada/)");
+ok(!(await put(U.dir, "app-privada/planificacion/index.html")).error, "Dirección sube la aplicación");
+ok(!(await put(U.doc, `1/${PU}/1/a0/img-x.jpg`)).error, "la docente sube imágenes a su grado");
+ok((await put(U.doc, `2/x/1/a0/img-x.jpg`)).error, "no sube archivos a otro grado");
+ok((await put(U.doc, `1/${PU}/1/a0/pagina.html`)).error, "no se suben páginas web como adjunto");
+ok((await put(U.con, `1/${PU}/1/a0/x.pdf`)).error, "consulta no sube archivos");
+ok((await as(U.con, `select count(*)::int n from storage.objects`)).rows[0].n === 2, "consulta ve la aplicación y los adjuntos");
+ok((await as(U.nad, `select count(*)::int n from storage.objects`)).rows[0].n === 0, "usuario sin rol no ve archivos");
+ok((await as(U.doc, `delete from storage.objects returning 1`)).rows.length === 0, "la docente no borra archivos");
+
+// Solo JPG y PDF
+ok((await put(U.doc, `1/${PU}/1/a0/foto.png`)).error, "no se aceptan PNG (solo JPG y PDF)");
+ok((await put(U.doc, `1/${PU}/1/a0/doc.docx`)).error, "no se aceptan Word (solo JPG y PDF)");
+ok(!(await put(U.doc, `1/${PU}/1/a0/ficha.pdf`)).error && !(await put(U.doc, `1/${PU}/1/a0/img-y.jpg`)).error, "se aceptan JPG y PDF");
+
+// Impresión: marcas en la actividad, aprobación por día y perfil Impresión
+U.imp = "00000000-0000-0000-0000-000000000005";
+await db.query(`insert into auth.users values ($1, 'imp@x.com')`, [U.imp]);
+ok(!(await as(U.dir, `update profiles set role='impresion', active=true where id='${U.imp}' returning 1`)).error, "Dirección crea un usuario con perfil Impresión");
+const IMG = `1/${PU}/1/a0/img-y.jpg`, PDF = `1/${PU}/1/a0/ficha.pdf`;
+const act = (title, extra = {}) => ({ id: "a", type: "Reading", title, html: `<p>Mirar</p><img data-sp="${IMG}">`, files: [{ name: "Ficha.pdf", path: PDF }], print: { [IMG]: 25, [PDF]: 1, "1/otro/viejo.jpg": 3 }, ...extra });
+const plan5 = (t0 = "Picture discussion", t1 = "Writing") => JSON.stringify({ teacher: "Ana", days: [{ activities: [act(t0)] }, { activities: [act(t1, { print: {} })] }, { activities: [] }, { activities: [] }, { activities: [] }] });
+const cur = async () => (await db.query(`select version, approved_days from planificacion.week_plans where id=$1`, [WID])).rows[0];
+ok((await as(U.doc, `update planificacion.week_plans set data=$2 where id=$1 and version=$3 returning 1`, [WID, plan5(), (await cur()).version])).rows.length === 1, "la docente marca imágenes y PDF para imprimir, con copias");
+const q = async (u = U.imp) => (await as(u, `select * from planificacion.print_queue()`)).rows ?? [];
+ok((await q()).length === 0, "sin días aprobados, Impresión no ve nada");
+await as(U.dir, `update planificacion.week_plans set approved_days='{0}' where id=$1`, [WID]);
+const q1 = await q();
+ok(q1.length === 2 && q1.some((r) => r.kind === "image" && r.copies === 25) && q1.some((r) => r.kind === "pdf" && r.name === "Ficha.pdf"), "Dirección aprueba el lunes: Impresión ve la imagen (25 copias) y el PDF");
+ok(q1[0].day_date === "2027-05-03" || q1[0].day_date?.toISOString?.().startsWith("2027-05-03"), "con la fecha del día (lunes 03/05/2027)");
+ok((await q(U.doc)).length === 0, "la docente no usa la lista de impresión");
+await as(U.doc, `update planificacion.week_plans set approved_days='{0,1,2,3,4}' where id=$1`, [WID]);
+ok(JSON.stringify((await cur()).approved_days) === "[0]", "la docente no puede aprobar días");
+await as(U.doc, `update planificacion.week_plans set data=$2 where id=$1`, [WID, plan5("Picture discussion", "Writing 2")]);
+ok(JSON.stringify((await cur()).approved_days) === "[0]", "si cambia otro día, el lunes sigue aprobado");
+ok((await as(U.imp, `insert into planificacion.print_jobs (week_plan_id, path, copies, printed_by) values ($1,$2,25,$3) returning printed_by`, [WID, IMG, U.doc])).rows?.[0]?.printed_by === U.imp, "Impresión marca Impreso (no se puede falsificar quién)");
+ok((await q()).find((r) => r.kind === "image").printed_by === "imp@x.com", "la lista muestra quién lo imprimió");
+ok((await as(U.doc, `insert into planificacion.print_jobs (week_plan_id, path, copies) values ($1,$2,1)`, [WID, PDF])).error, "la docente no marca Impreso");
+ok((await as(U.doc, `select count(*)::int n from planificacion.print_jobs`)).rows[0].n === 1, "la docente ve qué se imprimió");
+ok((await as(U.imp, `select count(*)::int n from planificacion.week_plans`)).rows[0].n === 0 && (await as(U.imp, `select count(*)::int n from students`)).rows[0].n === 0, "Impresión no ve la planificación completa ni Evaluaciones");
+ok((await as(U.imp, `select count(*)::int n from storage.objects where name like '1/%'`)).rows[0].n >= 2, "Impresión puede abrir los archivos");
+ok((await put(U.imp, `1/${PU}/1/a0/z.pdf`)).error, "Impresión no sube archivos");
+await as(U.doc, `update planificacion.week_plans set data=$2 where id=$1`, [WID, plan5("Picture talk", "Writing 2")]);
+ok(JSON.stringify((await cur()).approved_days) === "[]" && (await q()).length === 0, "si la docente cambia el día aprobado, pierde la aprobación y sale de la lista");
+await as(U.dir, `update planificacion.week_plans set review_status='Approved' where id=$1`, [WID]);
+ok(JSON.stringify((await cur()).approved_days) === "[0,1,2,3,4]", "aprobar la semana aprueba los cinco días");
+ok((await q(U.dir)).length === 2, "Dirección también ve la lista de impresión");
 
 // Perfiles
 ok((await as(U.doc, `update profiles set role='direccion' where id='${U.doc}'`)).error || (await db.query(`select role from profiles where id='${U.doc}'`)).rows[0].role === "docente", "docente NO puede subirse de rol");

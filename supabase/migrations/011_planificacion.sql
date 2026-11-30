@@ -1,234 +1,306 @@
 -- Farmingdale – English Assessment & Tracking System 2027
--- 011: Planificación diaria en esquema propio "planificacion" (misma base, mismo login).
--- BORRADOR: no aplicado en Supabase. Lee usuarios, roles y asignaciones de public (profiles, course_access).
--- Tras aplicar: exponer el esquema "planificacion" en Project Settings → API → Exposed schemas.
+-- 011: Planificación (aplicación "Farmingdale Planning 2027") en esquema propio "planificacion".
+-- BORRADOR: no aplicado en Supabase. Misma base y mismo login; lee roles y asignaciones de public.
+--
+-- Después de aplicar:
+--   1. Project Settings → API (Data API) → Exposed schemas: agregar "planificacion".
+--   2. Storage → bucket "planificacion-adjuntos" → subir Planificacion/prototipo_privado/index.html
+--      como app-privada/planificacion/index.html (solo Dirección puede escribir en app-privada/).
+--
+-- Reglas (decididas el 29/11/2026):
+--   · Una planificación por GRADO: Junior 1 es una sola para J1A y J1B (lo mismo en cada grado).
+--   · Edita y entrega: la docente con J1A o J1B asignado con permiso de edición, y Dirección.
+--   · Ven: las docentes del grado, Dirección (ve y revisa todo) y Consulta (ve todo, sin editar).
+--   · Unidad = tema de un grado con fecha de inicio y cantidad de semanas (1 a 30).
+--   · Semana = planificación de lunes a viernes de una unidad (actividades por día). Se guarda como
+--     documento (jsonb) tal como lo arma la aplicación. Entrega por día (azul) o semana completa (naranja).
+--   · Fecha límite: miércoles de la semana anterior. Las horas de entrega las pone el servidor,
+--     no la computadora de la docente, para que "a tiempo / tarde" sea confiable.
+--   · Revisión (estado y comentario): solo Dirección.
+--   · Horario anual por grado (4 períodos × 5 días × divisiones A y B): lo editan Dirección y las
+--     docentes del grado.
+--   · Adjuntos: solo JPG y PDF. En cada actividad la docente marca qué imágenes y PDF se imprimen y cuántas copias.
+--   · Aprobación por día: Dirección aprueba días sueltos o la semana completa. Si la docente cambia un día
+--     aprobado, ese día pierde la aprobación.
+--   · Rol "impresion": ve solo la lista de impresión (lo marcado de los días aprobados), abre los archivos
+--     y los marca como impresos. No ve Evaluaciones ni el resto de la planificación.
+
+-- Rol nuevo: Impresión
+alter table public.profiles drop constraint if exists profiles_role_check;
+alter table public.profiles add constraint profiles_role_check
+  check (role in ('direccion','docente','consulta','impresion'));
 
 create schema if not exists planificacion;
+revoke all on schema planificacion from anon, public;
 grant usage on schema planificacion to authenticated;
-revoke all on schema planificacion from anon;
-
--- Reglas:
---   · Semana = lunes a viernes de un curso. La docente la presenta con fecha límite:
---     miércoles de la semana anterior (lunes − 5 días). Una vez presentada, solo la devuelve Dirección.
---   · Día = un día hábil de la semana. Cada día tiene bloques de actividad en orden.
---   · Bloque = actividad con pasos, grupo opcional (texto libre, lo elige cada docente) y materiales.
---   · Rutina = lista de ítems por curso, la edita cada docente de su curso (no está atada a la semana).
---   · Materiales = links con preview. Pueden ser para imprimir o de uso en clase.
---   · Feriados: los carga Dirección. Un feriado bloquea el día completo.
 
 -- ============================================================
--- Feriados (los carga Dirección; los ve cualquier usuario habilitado)
+-- Permisos por grado
 -- ============================================================
-create table planificacion.plan_holidays (
-  day          date primary key,
-  description  text not null check (length(trim(description)) between 1 and 200),
-  created_by   uuid references auth.users(id) default auth.uid(),
-  created_at   timestamptz not null default now(),
-  updated_by   uuid references auth.users(id) default auth.uid(),
-  updated_at   timestamptz not null default now()
-);
-
--- ============================================================
--- Rutina por curso (oración, clima, días, poema, repaso oral…)
--- ============================================================
-create table planificacion.plan_routine_items (
-  id          uuid primary key default gen_random_uuid(),
-  course_id   text not null references public.courses(id),
-  position    smallint not null check (position >= 1),
-  text        text not null check (length(trim(text)) between 1 and 200),
-  created_by  uuid references auth.users(id) default auth.uid(),
-  created_at  timestamptz not null default now(),
-  updated_by  uuid references auth.users(id) default auth.uid(),
-  updated_at  timestamptz not null default now(),
-  unique (course_id, position)
-);
-
--- ============================================================
--- Semana: lunes, estado y entrega
--- ============================================================
-create table planificacion.plan_weeks (
-  id             uuid primary key default gen_random_uuid(),
-  course_id      text not null references public.courses(id),
-  monday         date not null check (extract(isodow from monday) = 1),
-  status         text not null default 'borrador'
-                 check (status in ('borrador','presentada','aprobada','observada')),
-  submitted_at   timestamptz,
-  submitted_by   uuid references auth.users(id),
-  late           boolean not null default false,   -- presentada después de la fecha límite
-  reviewed_at    timestamptz,
-  reviewed_by    uuid references auth.users(id),
-  review_comment text check (length(review_comment) <= 1000),
-  created_by     uuid references auth.users(id) default auth.uid(),
-  created_at     timestamptz not null default now(),
-  updated_by     uuid references auth.users(id) default auth.uid(),
-  updated_at     timestamptz not null default now(),
-  unique (course_id, monday)
-);
-
--- Fecha límite: miércoles de la semana anterior = lunes − 5 días.
-create or replace function planificacion.plan_deadline(m date) returns date
-language sql immutable as $$ select m - 5 $$;
-
--- ============================================================
--- Días de la semana (lunes a viernes)
--- ============================================================
-create table planificacion.plan_days (
-  id         uuid primary key default gen_random_uuid(),
-  week_id    uuid not null references planificacion.plan_weeks(id) on delete cascade,
-  day        date not null,
-  created_by uuid references auth.users(id) default auth.uid(),
-  created_at timestamptz not null default now(),
-  updated_by uuid references auth.users(id) default auth.uid(),
-  updated_at timestamptz not null default now(),
-  unique (week_id, day)
-);
-
--- ============================================================
--- Bloques de actividad (en orden dentro del día)
--- ============================================================
-create table planificacion.plan_blocks (
-  id          uuid primary key default gen_random_uuid(),
-  week_id     uuid not null references planificacion.plan_weeks(id) on delete cascade,
-  day_id      uuid not null references planificacion.plan_days(id) on delete cascade,
-  position    smallint not null check (position >= 1),
-  title       text not null check (length(trim(title)) between 1 and 200),
-  steps       text,
-  grupo       text check (length(trim(grupo)) <= 60),   -- texto libre; null = todo el curso
-  created_by  uuid references auth.users(id) default auth.uid(),
-  created_at  timestamptz not null default now(),
-  updated_by  uuid references auth.users(id) default auth.uid(),
-  updated_at  timestamptz not null default now(),
-  unique (day_id, position)
-);
-
--- ============================================================
--- Materiales: links con preview. Para imprimir o de uso en clase.
--- ============================================================
-create table planificacion.plan_materials (
-  id            uuid primary key default gen_random_uuid(),
-  week_id       uuid not null references planificacion.plan_weeks(id) on delete cascade,
-  block_id      uuid references planificacion.plan_blocks(id) on delete cascade,
-  title         text not null check (length(trim(title)) between 1 and 200),
-  para_imprimir boolean not null default true,
-  url           text not null check (url ~ '^https://'),
-  created_by    uuid references auth.users(id) default auth.uid(),
-  created_at    timestamptz not null default now(),
-  updated_by    uuid references auth.users(id) default auth.uid(),
-  updated_at    timestamptz not null default now()
-);
-
--- ============================================================
--- Funciones auxiliares para las políticas
--- ============================================================
-create or replace function planificacion.plan_week_course(w uuid) returns text
-language sql stable security definer set search_path = planificacion, public as $$
-  select course_id from planificacion.plan_weeks where id = w
+-- Ve el grado: Dirección, Consulta (todo) o una docente activa con algún curso de ese grado.
+create or replace function planificacion.can_view_grade(g smallint) returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.is_direccion() or coalesce(public.my_role() = 'consulta', false) or exists (
+    select 1 from public.course_access a
+    join public.courses c on c.id = a.course_id
+    join public.profiles p on p.id = a.user_id
+    where a.user_id = auth.uid() and c.level = g and p.active and p.role = 'docente')
 $$;
 
--- La semana se puede cambiar: Dirección siempre; la docente del curso mientras no esté presentada
--- (estados borrador u observada).
-create or replace function planificacion.plan_week_open(w uuid) returns boolean
-language sql stable security definer set search_path = planificacion, public as $$
+-- Edita el grado: Dirección o una docente activa con un curso de ese grado y permiso de edición.
+create or replace function planificacion.can_edit_grade(g smallint) returns boolean
+language sql stable security definer set search_path = public as $$
   select public.is_direccion() or exists (
-    select 1 from planificacion.plan_weeks pw
-    where pw.id = w and pw.status in ('borrador','observada') and public.can_edit_course(pw.course_id))
+    select 1 from public.course_access a
+    join public.courses c on c.id = a.course_id
+    join public.profiles p on p.id = a.user_id
+    where a.user_id = auth.uid() and c.level = g and a.can_edit and p.active and p.role = 'docente')
 $$;
 
 -- ============================================================
--- Reglas de negocio en la base (no solo en la pantalla)
+-- Unidades
 -- ============================================================
+create table planificacion.units (
+  id          uuid primary key default gen_random_uuid(),   -- la aplicación genera el id
+  grade       smallint not null check (grade between 1 and 6),
+  title       text not null check (length(trim(title)) between 1 and 200),
+  weeks       smallint not null check (weeks between 1 and 30),
+  start_date  date,
+  objectives  text check (length(objectives) <= 5000),
+  contents    text check (length(contents) <= 5000),
+  created_by  uuid references auth.users(id),
+  created_at  timestamptz not null default now(),
+  updated_by  uuid references auth.users(id),
+  updated_at  timestamptz not null default now()
+);
 
--- Semana: quién cambia el estado y qué campos
-create or replace function planificacion.plan_week_guard() returns trigger
-language plpgsql security definer set search_path = planificacion, public as $$
+create or replace function planificacion.unit_grade(u uuid) returns smallint
+language sql stable security definer set search_path = planificacion as $$
+  select grade from planificacion.units where id = u
+$$;
+
+-- Una unidad no cambia de grado; no se puede achicar por debajo de semanas ya planificadas.
+create or replace function planificacion.unit_guard() returns trigger
+language plpgsql security definer set search_path = planificacion as $$
 begin
-  if extract(isodow from new.monday) <> 1 then
-    raise exception 'La semana tiene que empezar un lunes.';
+  if tg_op = 'UPDATE' and new.grade <> old.grade then
+    raise exception 'Una unidad no puede cambiar de grado.';
   end if;
-
-  if tg_op = 'INSERT' then
-    if not public.is_direccion() then new.status := 'borrador'; end if;
-    new.submitted_at := null; new.submitted_by := null; new.late := false;
-    new.reviewed_at := null; new.reviewed_by := null;
-    if not public.is_direccion() then new.review_comment := null; end if;
-  elsif not public.is_direccion() then
-    if old.status in ('presentada','aprobada') then
-      raise exception 'Esta semana ya está presentada. Pedile a Dirección que la devuelva para editarla.';
-    end if;
-    if new.status not in ('borrador','presentada') then
-      raise exception 'Solo Dirección puede aprobar u observar una planificación.';
-    end if;
-    new.reviewed_at := old.reviewed_at; new.reviewed_by := old.reviewed_by;
-    new.review_comment := old.review_comment;
-  elsif new.status in ('aprobada','observada') and new.status is distinct from old.status then
-    new.reviewed_at := now(); new.reviewed_by := auth.uid();
-    if new.status = 'observada' and coalesce(trim(new.review_comment), '') = '' then
-      raise exception 'Escribí un comentario para observar la planificación.';
-    end if;
-  end if;
-
-  -- Presentación: sella la hora y marca si llegó fuera de término
-  if new.status = 'presentada' and (tg_op = 'INSERT' or old.status is distinct from 'presentada') then
-    new.submitted_at := now();
-    new.submitted_by := auth.uid();
-    new.late := (now() at time zone 'America/Argentina/Buenos_Aires')::date > planificacion.plan_deadline(new.monday);
+  if tg_op = 'UPDATE' and new.weeks < old.weeks and exists (
+      select 1 from planificacion.week_plans w where w.unit_id = new.id and w.week > new.weeks) then
+    raise exception 'Hay semanas planificadas después de la semana %.', new.weeks;
   end if;
   return new;
 end $$;
 
-create trigger plan_week_guard before insert or update on planificacion.plan_weeks
-  for each row execute function planificacion.plan_week_guard();
+-- ============================================================
+-- Planificación semanal (documento de la aplicación)
+-- ============================================================
+create table planificacion.week_plans (
+  id             uuid primary key default gen_random_uuid(),
+  unit_id        uuid not null references planificacion.units(id) on delete cascade,
+  week           smallint not null check (week between 1 and 30),
+  data           jsonb not null check (jsonb_typeof(data) = 'object' and pg_column_size(data) <= 1000000),
+  version        integer not null default 1,      -- para no pisar cambios de otra docente del grado
+  review_status  text not null default 'Draft'
+                 check (review_status in ('Draft','Under review','Changes requested','Approved')),
+  review_comment text check (length(review_comment) <= 2000),
+  reviewed_by    uuid references auth.users(id),
+  reviewed_at    timestamptz,
+  approved_days  smallint[] not null default '{}'   -- días aprobados por Dirección (0 = lunes … 4 = viernes)
+                 check (approved_days <@ '{0,1,2,3,4}'::smallint[]),
+  created_by     uuid references auth.users(id),
+  created_at     timestamptz not null default now(),
+  updated_by     uuid references auth.users(id),
+  updated_at     timestamptz not null default now(),
+  unique (unit_id, week)
+);
+create index week_plans_unit on planificacion.week_plans (unit_id);
 
--- Día: lunes a viernes de su semana y nunca un feriado
-create or replace function planificacion.plan_day_guard() returns trigger
-language plpgsql security definer set search_path = planificacion, public as $$
-declare w_monday date;
+-- Hora del servidor en el mismo formato que usa la aplicación (ISO, UTC).
+create or replace function planificacion.now_iso() returns jsonb
+language sql stable as $$
+  select to_jsonb(to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))
+$$;
+
+-- Si el campo de entrega cambió y no está vacío, se reemplaza por la hora del servidor.
+create or replace function planificacion.server_stamp(n jsonb, o jsonb, p text[]) returns jsonb
+language sql stable as $$
+  select case when n #>> p is not null and n #>> p is distinct from o #>> p
+              then jsonb_set(n, p, planificacion.now_iso()) else n end
+$$;
+
+-- Registros nuevos de un historial de entregas: su hora también la pone el servidor.
+create or replace function planificacion.server_stamp_history(n jsonb, o jsonb, p text[]) returns jsonb
+language plpgsql stable as $$
+declare
+  len int := coalesce(jsonb_array_length(case when jsonb_typeof(n #> p) = 'array' then n #> p end), 0);
+  old_len int := coalesce(jsonb_array_length(case when jsonb_typeof(o #> p) = 'array' then o #> p end), 0);
 begin
-  select monday into w_monday from planificacion.plan_weeks where id = new.week_id;
-  if new.day < w_monday or new.day > w_monday + 4 then
-    raise exception 'El día tiene que caer de lunes a viernes de su semana.';
+  for i in old_len .. len - 1 loop
+    if jsonb_typeof(n #> (p || i::text)) = 'object' then
+      n := jsonb_set(n, p || array[i::text, 'at'], planificacion.now_iso());
+    end if;
+  end loop;
+  return n;
+end $$;
+
+create or replace function planificacion.week_plan_guard() returns trigger
+language plpgsql security definer set search_path = planificacion, public as $$
+declare
+  u planificacion.units;
+  o jsonb := case when tg_op = 'UPDATE' then old.data else '{}'::jsonb end;
+begin
+  select * into u from planificacion.units where id = new.unit_id;
+  if new.week > u.weeks then
+    raise exception 'La unidad tiene % semanas.', u.weeks;
   end if;
-  if exists (select 1 from planificacion.plan_holidays h where h.day = new.day) then
-    raise exception 'Ese día es feriado.';
+  if tg_op = 'UPDATE' and (new.unit_id <> old.unit_id or new.week <> old.week) then
+    raise exception 'Una semana no puede cambiar de unidad ni de número.';
+  end if;
+
+  -- Revisión: solo Dirección. A las docentes se les conserva lo que había.
+  if not public.is_direccion() then
+    if tg_op = 'INSERT' then
+      new.review_status := 'Draft'; new.review_comment := null;
+      new.reviewed_by := null; new.reviewed_at := null; new.approved_days := '{}';
+    else
+      new.review_status := old.review_status; new.review_comment := old.review_comment;
+      new.reviewed_by := old.reviewed_by; new.reviewed_at := old.reviewed_at;
+      new.approved_days := old.approved_days;
+    end if;
+  else
+    if tg_op = 'INSERT' or new.review_status is distinct from old.review_status
+       or new.review_comment is distinct from old.review_comment
+       or new.approved_days is distinct from old.approved_days then
+      new.reviewed_by := auth.uid(); new.reviewed_at := now();
+    end if;
+    -- Aprobar la semana aprueba los cinco días.
+    if new.review_status = 'Approved' and (tg_op = 'INSERT' or old.review_status is distinct from 'Approved') then
+      new.approved_days := '{0,1,2,3,4}';
+    end if;
+    new.approved_days := array(select distinct x from unnest(new.approved_days) x order by x);
+  end if;
+
+  -- Versión: sube solo cuando cambia el contenido.
+  if tg_op = 'INSERT' then new.version := 1;
+  elsif new.data is distinct from old.data then new.version := old.version + 1;
+  else new.version := old.version;
+  end if;
+
+  -- Horas de entrega del servidor (por día, semana completa y su historial).
+  new.data := planificacion.server_stamp(new.data, o, array['weeklySubmittedAt']);
+  new.data := planificacion.server_stamp(new.data, o, array['completedByDailyAt']);
+  new.data := planificacion.server_stamp(new.data, o, array['submitted']);
+  new.data := planificacion.server_stamp_history(new.data, o, array['weeklySubmissionHistory']);
+  if jsonb_typeof(new.data -> 'days') = 'array' then
+    for i in 0 .. jsonb_array_length(new.data -> 'days') - 1 loop
+      new.data := planificacion.server_stamp(new.data, o, array['days', i::text, 'submittedAt']);
+      new.data := planificacion.server_stamp_history(new.data, o, array['days', i::text, 'submissionHistory']);
+    end loop;
+  end if;
+
+  -- Si la docente cambia un día aprobado, ese día deja de estar aprobado (Impresión ya no lo ve).
+  if tg_op = 'UPDATE' and not public.is_direccion() then
+    new.approved_days := array(select x from unnest(new.approved_days) x
+                               where new.data -> 'days' -> x::int is not distinct from old.data -> 'days' -> x::int
+                               order by x);
   end if;
   return new;
 end $$;
 
-create trigger plan_day_guard before insert or update on planificacion.plan_days
-  for each row execute function planificacion.plan_day_guard();
+-- ============================================================
+-- Impresión: materiales marcados de los días aprobados
+-- ============================================================
+-- En cada actividad (data.days[d].activities[a]) la docente guarda "print": { "<archivo>": copias }.
+-- Cuenta solo si el archivo sigue en la actividad (imagen en el texto o PDF adjunto).
+create table planificacion.print_jobs (
+  week_plan_id uuid not null references planificacion.week_plans(id) on delete cascade,
+  path         text not null check (length(path) <= 500),
+  copies       smallint not null check (copies between 1 and 500),
+  printed_at   timestamptz not null default now(),
+  printed_by   uuid references auth.users(id),
+  primary key (week_plan_id, path)
+);
 
--- Feriado nuevo: no puede caer sobre un día que ya tiene bloques
-create or replace function planificacion.plan_holiday_guard() returns trigger
+create or replace function planificacion.plan_grade(w uuid) returns smallint
+language sql stable security definer set search_path = planificacion as $$
+  select u.grade from planificacion.week_plans p join planificacion.units u on u.id = p.unit_id where p.id = w
+$$;
+
+-- Quién y cuándo lo pone el servidor.
+create or replace function planificacion.print_job_guard() returns trigger
 language plpgsql security definer set search_path = planificacion, public as $$
 begin
-  if exists (select 1 from planificacion.plan_blocks b join planificacion.plan_days d on d.id = b.day_id where d.day = new.day) then
-    raise exception 'Hay actividades planificadas ese día. Quitarlas antes de cargar el feriado.';
-  end if;
+  new.printed_by := auth.uid();
+  new.printed_at := now();
   return new;
 end $$;
 
-create trigger plan_holiday_guard before insert or update on planificacion.plan_holidays
-  for each row execute function planificacion.plan_holiday_guard();
-
--- Sellos de usuario/fecha (misma función que el resto del sistema)
-create trigger stamp before insert or update on planificacion.plan_holidays
-  for each row execute function public.stamp_row();
-create trigger stamp before insert or update on planificacion.plan_routine_items
-  for each row execute function public.stamp_row();
-create trigger stamp before insert or update on planificacion.plan_weeks
-  for each row execute function public.stamp_row();
-create trigger stamp before insert or update on planificacion.plan_days
-  for each row execute function public.stamp_row();
-create trigger stamp before insert or update on planificacion.plan_blocks
-  for each row execute function public.stamp_row();
-create trigger stamp before insert or update on planificacion.plan_materials
-  for each row execute function public.stamp_row();
+-- Lista de impresión: Impresión y Dirección. Para cualquier otro rol devuelve vacío.
+create or replace function planificacion.print_queue()
+returns table (week_plan_id uuid, grade smallint, unit_title text, week smallint, day smallint, day_date date,
+               activity text, activity_no int, kind text, path text, name text, copies int,
+               printed_at timestamptz, printed_by text)
+language sql stable security definer set search_path = planificacion, public as $$
+  select w.id, u.grade, u.title, w.week, d.i, u.start_date + (w.week - 1) * 7 + d.i,
+         coalesce(nullif(trim(a.act ->> 'title'), ''), nullif(a.act ->> 'type', ''), 'Activity'), a.n::int,
+         case when p.key ~* '\.pdf$' then 'pdf' else 'image' end, p.key,
+         coalesce((select f ->> 'name' from jsonb_array_elements(
+                     case when jsonb_typeof(a.act -> 'files') = 'array' then a.act -> 'files' else '[]' end) f
+                   where f ->> 'path' = p.key limit 1), 'Image'),
+         p.value::int, j.printed_at, pr.email
+  from planificacion.week_plans w
+  join planificacion.units u on u.id = w.unit_id
+  cross join lateral unnest(w.approved_days) d(i)
+  cross join lateral jsonb_array_elements(
+    case when jsonb_typeof(w.data -> 'days' -> d.i::int -> 'activities') = 'array'
+         then w.data -> 'days' -> d.i::int -> 'activities' else '[]' end) with ordinality a(act, n)
+  cross join lateral jsonb_each_text(
+    case when jsonb_typeof(a.act -> 'print') = 'object' then a.act -> 'print' else '{}' end) p
+  left join planificacion.print_jobs j on j.week_plan_id = w.id and j.path = p.key
+  left join public.profiles pr on pr.id = j.printed_by
+  where public.my_role() in ('impresion', 'direccion')
+    and p.value ~ '^[0-9]{1,3}$' and p.value::int between 1 and 500
+    and (position(p.key in coalesce(a.act ->> 'html', '')) > 0
+         or exists (select 1 from jsonb_array_elements(
+                      case when jsonb_typeof(a.act -> 'files') = 'array' then a.act -> 'files' else '[]' end) f
+                    where f ->> 'path' = p.key))
+  order by 6 nulls last, 2, 4, 5, 8
+$$;
 
 -- ============================================================
--- Auditoría: misma función que 009, con las claves de las tablas nuevas
+-- Horario anual por grado
 -- ============================================================
+create table planificacion.timetables (
+  grade       smallint primary key check (grade between 1 and 6),
+  data        jsonb not null check (jsonb_typeof(data) = 'object' and pg_column_size(data) <= 100000),
+  created_by  uuid references auth.users(id),
+  created_at  timestamptz not null default now(),
+  updated_by  uuid references auth.users(id),
+  updated_at  timestamptz not null default now()
+);
+
+-- ============================================================
+-- Disparadores
+-- ============================================================
+create trigger unit_guard before update on planificacion.units
+  for each row execute function planificacion.unit_guard();
+create trigger week_plan_guard before insert or update on planificacion.week_plans
+  for each row execute function planificacion.week_plan_guard();
+create trigger print_job_guard before insert or update on planificacion.print_jobs
+  for each row execute function planificacion.print_job_guard();
+
+create trigger stamp before insert or update on planificacion.units
+  for each row execute function public.stamp_row();
+create trigger stamp before insert or update on planificacion.week_plans
+  for each row execute function public.stamp_row();
+create trigger stamp before insert or update on planificacion.timetables
+  for each row execute function public.stamp_row();
+
+-- Auditoría: misma función que 009, con la clave de los horarios.
 create or replace function public.audit() returns trigger
-language plpgsql security definer set search_path = planificacion, public as $$
+language plpgsql security definer set search_path = public as $$
 declare
   k jsonb;
   r jsonb := to_jsonb(coalesce(new, old));
@@ -241,7 +313,8 @@ begin
     when 'item_scores'       then jsonb_build_object('item_id', r->'item_id', 'student_id', r->'student_id')
     when 'report_marks'      then jsonb_build_object('student_id', r->'student_id', 'descriptor_id', r->'descriptor_id', 'term', r->'term')
     when 'report_comments'   then jsonb_build_object('student_id', r->'student_id', 'term', r->'term')
-    when 'plan_holidays'     then jsonb_build_object('day', r->'day')
+    when 'timetables'        then jsonb_build_object('grade', r->'grade')
+    when 'print_jobs'        then jsonb_build_object('week_plan_id', r->'week_plan_id', 'path', r->'path')
     else jsonb_build_object('id', r->'id') end;
   insert into public.audit_log (user_id, user_email, table_name, action, row_key, old_data, new_data)
   values (auth.uid(), (select email from public.profiles where id = auth.uid()),
@@ -252,78 +325,102 @@ begin
 end $$;
 revoke execute on function public.audit() from anon, authenticated, public;
 
-create trigger audit after insert or update or delete on planificacion.plan_holidays
+create trigger audit after insert or update or delete on planificacion.units
   for each row execute function public.audit();
-create trigger audit after insert or update or delete on planificacion.plan_routine_items
+create trigger audit after insert or update or delete on planificacion.timetables
   for each row execute function public.audit();
-create trigger audit after insert or update or delete on planificacion.plan_weeks
+create trigger audit after insert or update or delete on planificacion.print_jobs
   for each row execute function public.audit();
-create trigger audit after insert or update or delete on planificacion.plan_days
+-- La semana se guarda sola mientras la docente escribe: en el registro quedan la creación, el borrado
+-- y los cambios de revisión de Dirección (no cada guardado, para no llenar la base).
+create trigger audit_ins_del after insert or delete on planificacion.week_plans
   for each row execute function public.audit();
-create trigger audit after insert or update or delete on planificacion.plan_blocks
-  for each row execute function public.audit();
-create trigger audit after insert or update or delete on planificacion.plan_materials
-  for each row execute function public.audit();
+create trigger audit_review after update on planificacion.week_plans
+  for each row when (old.review_status is distinct from new.review_status
+                     or old.review_comment is distinct from new.review_comment
+                     or old.approved_days is distinct from new.approved_days)
+  execute function public.audit();
 
 -- ============================================================
 -- Row Level Security
 -- ============================================================
-alter table planificacion.plan_holidays      enable row level security;
-alter table planificacion.plan_routine_items enable row level security;
-alter table planificacion.plan_weeks         enable row level security;
-alter table planificacion.plan_days          enable row level security;
-alter table planificacion.plan_blocks        enable row level security;
-alter table planificacion.plan_materials     enable row level security;
+alter table planificacion.units      enable row level security;
+alter table planificacion.week_plans enable row level security;
+alter table planificacion.timetables enable row level security;
+alter table planificacion.print_jobs enable row level security;
 
--- Feriados: todos los habilitados leen; solo Dirección escribe.
-create policy plan_hol_select on planificacion.plan_holidays for select to authenticated
-  using (public.my_role() is not null);
-create policy plan_hol_write on planificacion.plan_holidays for all to authenticated
-  using (public.is_direccion()) with check (public.is_direccion());
+create policy units_select on planificacion.units for select to authenticated
+  using (planificacion.can_view_grade(grade));
+create policy units_insert on planificacion.units for insert to authenticated
+  with check (planificacion.can_edit_grade(grade));
+create policy units_update on planificacion.units for update to authenticated
+  using (planificacion.can_edit_grade(grade)) with check (planificacion.can_edit_grade(grade));
+create policy units_delete on planificacion.units for delete to authenticated
+  using (public.is_direccion());
 
--- Rutina: se ve según el curso; la edita quien puede editar el curso.
-create policy plan_rout_select on planificacion.plan_routine_items for select to authenticated
-  using (public.can_view_course(course_id));
-create policy plan_rout_write on planificacion.plan_routine_items for all to authenticated
-  using (public.can_edit_course(course_id)) with check (public.can_edit_course(course_id));
+create policy weeks_select on planificacion.week_plans for select to authenticated
+  using (planificacion.can_view_grade(planificacion.unit_grade(unit_id)));
+create policy weeks_insert on planificacion.week_plans for insert to authenticated
+  with check (planificacion.can_edit_grade(planificacion.unit_grade(unit_id)));
+create policy weeks_update on planificacion.week_plans for update to authenticated
+  using (planificacion.can_edit_grade(planificacion.unit_grade(unit_id)))
+  with check (planificacion.can_edit_grade(planificacion.unit_grade(unit_id)));
+create policy weeks_delete on planificacion.week_plans for delete to authenticated
+  using (public.is_direccion());
 
--- Semanas: se ven según el curso; la docente crea y edita mientras no esté presentada.
-create policy plan_week_select on planificacion.plan_weeks for select to authenticated
-  using (public.can_view_course(course_id));
-create policy plan_week_insert on planificacion.plan_weeks for insert to authenticated
-  with check (public.can_edit_course(course_id));
-create policy plan_week_update on planificacion.plan_weeks for update to authenticated
-  using (public.is_direccion() or (public.can_edit_course(course_id) and status in ('borrador','observada')))
-  with check (public.can_edit_course(course_id));
-create policy plan_week_delete on planificacion.plan_weeks for delete to authenticated
-  using (public.is_direccion() or (public.can_edit_course(course_id) and status = 'borrador'));
+create policy tt_select on planificacion.timetables for select to authenticated
+  using (planificacion.can_view_grade(grade));
+create policy tt_insert on planificacion.timetables for insert to authenticated
+  with check (planificacion.can_edit_grade(grade));
+create policy tt_update on planificacion.timetables for update to authenticated
+  using (planificacion.can_edit_grade(grade)) with check (planificacion.can_edit_grade(grade));
+create policy tt_delete on planificacion.timetables for delete to authenticated
+  using (public.is_direccion());
 
--- Días, bloques y materiales: se ven según el curso de la semana; se escriben mientras la semana esté abierta.
-create policy plan_day_select on planificacion.plan_days for select to authenticated
-  using (public.can_view_course(planificacion.plan_week_course(week_id)));
-create policy plan_day_write on planificacion.plan_days for all to authenticated
-  using (planificacion.plan_week_open(week_id)) with check (planificacion.plan_week_open(week_id));
+-- Impresos: los ven Impresión, Dirección y quienes ven el grado; los marcan Impresión y Dirección.
+create policy print_select on planificacion.print_jobs for select to authenticated
+  using (public.my_role() in ('impresion', 'direccion')
+         or planificacion.can_view_grade(planificacion.plan_grade(week_plan_id)));
+create policy print_insert on planificacion.print_jobs for insert to authenticated
+  with check (public.my_role() in ('impresion', 'direccion'));
+create policy print_delete on planificacion.print_jobs for delete to authenticated
+  using (public.my_role() in ('impresion', 'direccion'));
 
-create policy plan_block_select on planificacion.plan_blocks for select to authenticated
-  using (public.can_view_course(planificacion.plan_week_course(week_id)));
-create policy plan_block_write on planificacion.plan_blocks for all to authenticated
-  using (planificacion.plan_week_open(week_id)) with check (planificacion.plan_week_open(week_id));
+revoke all on all tables in schema planificacion from anon, public;
+grant select, insert, update, delete on planificacion.units, planificacion.week_plans, planificacion.timetables to authenticated;
+grant select, insert, delete on planificacion.print_jobs to authenticated;
 
-create policy plan_mat_select on planificacion.plan_materials for select to authenticated
-  using (public.can_view_course(planificacion.plan_week_course(week_id)));
-create policy plan_mat_write on planificacion.plan_materials for all to authenticated
-  using (planificacion.plan_week_open(week_id)) with check (planificacion.plan_week_open(week_id));
+revoke execute on all functions in schema planificacion from anon, public;
+grant execute on function planificacion.can_view_grade(smallint), planificacion.can_edit_grade(smallint),
+  planificacion.unit_grade(uuid), planificacion.plan_grade(uuid), planificacion.print_queue() to authenticated;
 
 -- ============================================================
--- Permisos: sin acceso anónimo; funciones solo para usuarios con login
+-- Archivos: bucket privado "planificacion-adjuntos"
+--   <grado>/<unidad>/<semana>/<actividad>/<archivo>  → imágenes JPG y PDF de la planificación (solo esos formatos)
+--   app-privada/planificacion/index.html            → la aplicación (solo la escribe Dirección)
 -- ============================================================
-revoke all on planificacion.plan_holidays, planificacion.plan_routine_items, planificacion.plan_weeks,
-  planificacion.plan_days, planificacion.plan_blocks, planificacion.plan_materials from anon;
-grant select, insert, update, delete on planificacion.plan_holidays, planificacion.plan_routine_items, planificacion.plan_weeks,
-  planificacion.plan_days, planificacion.plan_blocks, planificacion.plan_materials to authenticated;
+-- Tipos admitidos: JPG y PDF (y la página de la aplicación, que sube solo Dirección).
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('planificacion-adjuntos', 'planificacion-adjuntos', false, 10485760,   -- 10 MB por archivo
+        array['image/jpeg', 'application/pdf', 'text/html'])
+on conflict (id) do update set file_size_limit = excluded.file_size_limit,
+                               allowed_mime_types = excluded.allowed_mime_types;
 
-revoke execute on function planificacion.plan_deadline(date), planificacion.plan_week_course(uuid),
-  planificacion.plan_week_open(uuid), planificacion.plan_week_guard(), planificacion.plan_day_guard(),
-  planificacion.plan_holiday_guard() from anon, public;
-grant execute on function planificacion.plan_deadline(date), planificacion.plan_week_course(uuid),
-  planificacion.plan_week_open(uuid) to authenticated;
+create policy "planificacion: leer" on storage.objects for select to authenticated
+  using (bucket_id = 'planificacion-adjuntos' and (
+    (name like 'app-privada/%' and public.my_role() is not null)
+    or (split_part(name, '/', 1) ~ '^[1-6]$' and (public.my_role() = 'impresion'
+        or planificacion.can_view_grade(split_part(name, '/', 1)::smallint)))));
+
+create policy "planificacion: subir" on storage.objects for insert to authenticated
+  with check (bucket_id = 'planificacion-adjuntos' and (
+    (name like 'app-privada/%' and public.is_direccion())
+    or (split_part(name, '/', 1) ~ '^[1-6]$' and name ~* '\.(jpe?g|pdf)$'
+        and planificacion.can_edit_grade(split_part(name, '/', 1)::smallint))));
+
+create policy "planificacion: reemplazar" on storage.objects for update to authenticated
+  using (bucket_id = 'planificacion-adjuntos' and public.is_direccion())
+  with check (bucket_id = 'planificacion-adjuntos' and public.is_direccion());
+
+create policy "planificacion: borrar" on storage.objects for delete to authenticated
+  using (bucket_id = 'planificacion-adjuntos' and public.is_direccion());

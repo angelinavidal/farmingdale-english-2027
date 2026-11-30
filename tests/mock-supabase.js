@@ -16,9 +16,11 @@
       { id: "u-direccion", email: "direccion@farmingdale.test", full_name: "Dirección Prueba", role: "direccion", active: true },
       { id: "u-docente", email: "docente@farmingdale.test", full_name: "Docente Prueba", role: "docente", active: true },
       { id: "u-consulta", email: "consulta@farmingdale.test", full_name: "Consulta Prueba", role: "consulta", active: true },
+      { id: "u-impresion", email: "impresion@farmingdale.test", full_name: "Impresión Prueba", role: "impresion", active: true },
     ],
     course_access: [{ user_id: "u-docente", course_id: "J1A", can_edit: true }, { user_id: "u-docente", course_id: "J1B", can_edit: true }, { user_id: "u-consulta", course_id: "J1A", can_edit: false }],
     assessments: [], assessment_scores: [], term_grades: [], audit_log: [], alert_reviews: [], assessment_items: [], item_scores: [], report_marks: [], report_comments: [],
+    "planificacion.units": [], "planificacion.week_plans": [], "planificacion.timetables": [], "planificacion.print_jobs": [],
     report_descriptors: [
       ["ow1","oral_work",1,"Speaks clearly and organizes ideas effectively, demonstrating communication skills that are **in accordance with grade-level expectations.**"],
       ["ow2","oral_work",2,"Uses a good range of words correctly, including appropriate grammar and pronunciation."],
@@ -65,7 +67,7 @@
     for (const st of T.students) for (const d of T.report_descriptors) for (const term of [1, 2])
       T.report_marks.push({ student_id: st.id, descriptor_id: d.id, term, mark: pick(), ...meta });
   }
-  const PK = { assessment_scores: ["assessment_id", "student_id"], term_grades: ["student_id", "subject_id", "term"], course_access: ["user_id", "course_id"], alert_reviews: ["student_id", "subject_id", "term"], item_scores: ["item_id", "student_id"], report_marks: ["student_id", "descriptor_id", "term"], report_comments: ["student_id", "term"] };
+  const PK = { assessment_scores: ["assessment_id", "student_id"], term_grades: ["student_id", "subject_id", "term"], course_access: ["user_id", "course_id"], alert_reviews: ["student_id", "subject_id", "term"], item_scores: ["item_id", "student_id"], report_marks: ["student_id", "descriptor_id", "term"], report_comments: ["student_id", "term"], "planificacion.units": ["id"], "planificacion.timetables": ["grade"] };
   const me = () => T.profiles.find((p) => p.id === uid);
   const canView = (c) => me().role === "direccion" || T.course_access.some((a) => a.user_id === uid && a.course_id === c);
   const canEdit = (c) => me().role === "direccion" || (me().role === "docente" && T.course_access.some((a) => a.user_id === uid && a.course_id === c && a.can_edit));
@@ -111,7 +113,15 @@
     }
     return Object.values(m).map((x) => ({ ...x, avg_score: Math.round(x.sum / x.n * 100) / 100 }));
   }
+  // Planificación (011): una por grado. Dirección y Consulta ven todo; la docente, los grados de sus cursos.
+  const levelOf = (c) => T.courses.find((x) => x.id === c)?.level;
+  const gradeOf = (table, r) => table === "planificacion.print_jobs" ? gradeOf("planificacion.week_plans", T["planificacion.week_plans"].find((w) => w.id === r.week_plan_id) ?? {})
+    : table === "planificacion.week_plans" ? T["planificacion.units"].find((u) => u.id === r.unit_id)?.grade : r.grade;
+  const viewGrade = (g) => ["direccion", "consulta"].includes(me().role) || T.course_access.some((a) => a.user_id === uid && levelOf(a.course_id) === g);
+  const editGrade = (g) => me().role === "direccion" || (me().role === "docente" && T.course_access.some((a) => a.user_id === uid && a.can_edit && levelOf(a.course_id) === g));
   function visible(table, r) {
+    if (table === "planificacion.print_jobs" && ["impresion", "direccion"].includes(me().role)) return true;
+    if (table.startsWith("planificacion.")) return viewGrade(gradeOf(table, r));
     if (table === "subjects" || table === "report_descriptors") return true;
     if (table === "profiles") return r.id === uid || me().role === "direccion";
     if (table === "course_access") return r.user_id === uid || me().role === "direccion";
@@ -119,6 +129,8 @@
     return canView(courseOf(table, r));
   }
   function writable(table, r) {
+    if (table === "planificacion.print_jobs") return ["impresion", "direccion"].includes(me().role);
+    if (table.startsWith("planificacion.")) return editGrade(gradeOf(table, r));
     if (["students", "profiles", "course_access", "alert_reviews", "report_descriptors"].includes(table)) return me().role === "direccion";
     return canEdit(courseOf(table, r));
   }
@@ -161,6 +173,72 @@
     for (const [k, x] of Object.entries(acc)) if (!seen.has(k))
       T.term_grades.push({ student_id: x.student_id, subject_id: x.subject_id, term: x.term, score: Math.round(x.sum / x.n * 100) / 100, observation: null, created_by: uid, created_at: ts, updated_by: uid, updated_at: ts });
   }
+  const FILES = new Map(), READY = [];   // READY: archivos de ejemplo que se están generando
+  // Planificación de ejemplo (se recrea en cada carga; desactivar con ?demo=0):
+  // Junior 1 · "Our Amazing Planet", semana 1 con actividades, una imagen JPG y un PDF marcados para imprimir,
+  // lunes y martes entregados, lunes aprobado por Dirección (ya aparece en la lista de Impresión).
+  if (new URLSearchParams(location.search).get("demo") !== "0") {
+    const U1 = "d0000000-0000-4000-8000-000000000001", ts = new Date().toISOString();
+    const meta = { created_by: "u-docente", created_at: ts, updated_by: "u-docente", updated_at: ts };
+    const IMG = `1/${U1}/1/a0/img-demo-planeta.jpg`, PDF = `1/${U1}/1/a1/demo-worksheet.pdf`, IMG2 = `1/${U1}/1/a0/img-demo-reciclaje.jpg`;
+    T["planificacion.units"].push({ id: U1, grade: 1, title: "Our Amazing Planet", weeks: 4, start_date: "2027-05-03",
+      objectives: "Describe environmental problems and suggest solutions.", contents: "Environmental vocabulary · reading comprehension", ...meta });
+    const act = (o) => ({ id: uuid(), type: "", title: "", minutes: "", html: "", resources: "", link: "", files: [], print: {}, ...o });
+    const day = (acts, sub) => ({ focus: "", notes: "", exceptions: {}, activities: acts, submittedAt: sub, submissionHistory: sub ? [{ at: sub }] : [] });
+    const sub = "2027-04-27T14:30:00.000Z";
+    T["planificacion.week_plans"].push({ id: "d0000000-0000-4000-8000-000000000101", unit_id: U1, week: 1, version: 3, review_status: "Under review",
+      review_comment: null, approved_days: [0], ...meta, data: { teacher: "Docente Prueba", status: "Draft", submitted: "",
+      weeklySubmittedAt: null, weeklySubmissionHistory: [], days: [
+        day([act({ type: "Oral activity", title: "Picture discussion", minutes: "40",
+               html: `<p>Show pictures of polluted rivers and beaches. Children describe what they see.</p><img data-sp="${IMG}"><p><b>Guiding questions:</b></p><ul><li>What can you see?</li><li>How can we help?</li></ul>`,
+               print: { [IMG]: 25 } }),
+             act({ type: "Written activity", title: "Worksheet: protect our planet", minutes: "30",
+               html: "<p>Students complete the worksheet in pairs.</p>", files: [{ name: "Worksheet - Our planet.pdf", path: PDF, type: "application/pdf" }],
+               print: { [PDF]: 25 } })], sub),
+        day([act({ type: "Vocabulary", title: "Recycling words", minutes: "30", html: `<p>Match the words with the pictures.</p><img data-sp="${IMG2}">`, print: { [IMG2]: 2 } })], sub),
+        day([act({ type: "Reading", title: "Reading: Our planet", minutes: "40", html: "<p>Shared reading of the text.</p>" })], null),
+        day([act({})], null), day([act({})], null)] } });
+    T["planificacion.timetables"].push({ grade: 1, ...meta, data: Object.fromEntries([0, 1, 2, 3, 4].map((d) => [d, {
+      A: ["English", "English", d === 1 ? "Art" : "English", d === 3 ? "PE" : "English"], B: ["English", d === 2 ? "Music" : "English", "English", "English"] }])) });
+    // Archivos de ejemplo: dos imágenes JPG dibujadas acá y un PDF de una página.
+    const jpg = (bg, fg, text) => { const c = document.createElement("canvas"); c.width = 800; c.height = 560; const x = c.getContext("2d");
+      x.fillStyle = bg; x.fillRect(0, 0, 800, 560); x.fillStyle = fg; x.beginPath(); x.arc(400, 250, 150, 0, 7); x.fill();
+      x.fillStyle = "#fff"; x.font = "bold 44px sans-serif"; x.textAlign = "center"; x.fillText(text, 400, 500);
+      return new Promise((r) => c.toBlob(r, "image/jpeg", 0.85)); };
+    READY.push(jpg("#2b6f8f", "#4caf50", "Our Amazing Planet").then((b) => FILES.set(IMG, b)));
+    READY.push(jpg("#3d7a3a", "#f2c14e", "Recycling").then((b) => FILES.set(IMG2, b)));
+    const body = "BT /F1 28 Tf 72 720 Td (Worksheet - Our planet) Tj 0 -50 Td /F1 16 Tf (1. How can we help our planet?) Tj 0 -40 Td (2. Draw something you can recycle.) Tj ET";
+    const objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+      `<< /Length ${body.length} >>\nstream\n${body}\nendstream`, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"];
+    let pdf = "%PDF-1.4\n"; const off = [];
+    objs.forEach((o, i) => { off.push(pdf.length); pdf += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+    const xref = pdf.length;
+    pdf += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + off.map((o) => String(o).padStart(10, "0") + " 00000 n \n").join("") +
+      `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+    FILES.set(PDF, new Blob([pdf], { type: "application/pdf" }));
+  }
+  // Igual que planificacion.print_queue(): lo marcado para imprimir de los días aprobados.
+  function printQueue() {
+    if (!["impresion", "direccion"].includes(me().role)) return [];
+    const out = [];
+    for (const w of T["planificacion.week_plans"]) {
+      const u = T["planificacion.units"].find((x) => x.id === w.unit_id); if (!u) continue;
+      for (const d of w.approved_days || []) (w.data.days?.[d]?.activities || []).forEach((a, n) => {
+        for (const [path, copies] of Object.entries(a.print || {})) {
+          const f = (a.files || []).find((x) => x.path === path);
+          if (!f && !(a.html || "").includes(path)) continue;
+          const j = T["planificacion.print_jobs"].find((x) => x.week_plan_id === w.id && x.path === path);
+          let day_date = null;
+          if (u.start_date) { const dt = new Date(u.start_date + "T12:00:00"); dt.setDate(dt.getDate() + (w.week - 1) * 7 + d); day_date = dt.toISOString().slice(0, 10); }
+          out.push({ week_plan_id: w.id, grade: u.grade, unit_title: u.title, week: w.week, day: d, day_date, activity: a.title || a.type || "Activity", activity_no: n + 1,
+            kind: /\.pdf$/i.test(path) ? "pdf" : "image", path, name: f?.name || "Image", copies: +copies, printed_at: j?.printed_at ?? null,
+            printed_by: j ? T.profiles.find((p) => p.id === j.printed_by)?.email ?? null : null });
+        }
+      });
+    }
+    return structuredClone(out.sort((a, b) => (a.day_date || "9") < (b.day_date || "9") ? -1 : 1));
+  }
   const denied = { data: null, error: { message: "new row violates row-level security policy" } };
   class Q {
     constructor(t) { this.t = t; this.f = []; this.op = "select"; this.ord = []; }
@@ -173,9 +251,9 @@
     limit(n) { this.rg = [0, n - 1]; return this; }
     single() { this.one = "single"; return this; }
     maybeSingle() { this.one = "maybe"; return this; }
-    insert(v) { this.op = "insert"; this.v = [].concat(v); return this; }
-    upsert(v) { this.op = "upsert"; this.v = [].concat(v); return this; }
-    update(v) { this.op = "update"; this.v = v; return this; }
+    insert(v) { this.op = "insert"; this.v = [].concat(structuredClone(v)); return this; }
+    upsert(v) { this.op = "upsert"; this.v = [].concat(structuredClone(v)); return this; }
+    update(v) { this.op = "update"; this.v = structuredClone(v); return this; }
     delete() { this.op = "delete"; return this; }
     then(res, rej) { return Promise.resolve(this.exec()).then(res, rej); }
     rows() { return ["official_grades", "assessment_averages", "low_grade_alerts"].includes(this.t) ? view(this.t) : T[this.t]; }
@@ -203,11 +281,26 @@
           if (t === "item_scores") { const it = T.assessment_items.find((i) => i.id === r.item_id); if (r.points < 0 || r.points > it.max_points) return { data: null, error: { message: `El puntaje (${r.points}) supera el máximo del ítem (${it.max_points})` } }; }
           const k = PK[t], ex = k && all.find((x) => k.every((c) => x[c] === r[c]));
           if (ex && this.op === "upsert") { const o = { ...ex }; Object.assign(ex, stamp(r)); log("UPDATE", o, ex); out.push(ex); }
-          else { r = stamp({ id: r.id ?? uuid(), ...r }, true); if (t === "students") r.full_name = `${r.last_name}, ${r.first_name}`; all.push(r); log("INSERT", null, r); out.push(r); }
+          else if (t === "planificacion.week_plans" && all.some((x) => x.unit_id === r.unit_id && x.week === r.week)) return { data: null, error: { message: "duplicate key value violates unique constraint" } };
+          else { r = stamp({ id: r.id ?? uuid(), ...r }, true);
+            if (t === "planificacion.week_plans") Object.assign(r, { version: 1, review_status: "Draft", review_comment: null, approved_days: [] });
+            if (t === "planificacion.print_jobs") Object.assign(r, { printed_by: uid, printed_at: new Date().toISOString() }); if (t === "students") r.full_name = `${r.last_name}, ${r.first_name}`; all.push(r); log("INSERT", null, r); out.push(r); }
         }
       } else if (this.op === "update") {
         out = match.filter((r) => writable(t, r));
-        out.forEach((r) => { const o = { ...r }; Object.assign(r, stamp(this.v)); log("UPDATE", o, r); });
+        out.forEach((r) => { const o = { ...r }; Object.assign(r, stamp(this.v));
+          if (t === "planificacion.week_plans") {   // como el disparador de 011: versión y revisión
+            r.version = JSON.stringify(o.data) !== JSON.stringify(r.data) ? o.version + 1 : o.version;
+            if (me().role !== "direccion") {
+              r.review_status = o.review_status; r.review_comment = o.review_comment;
+              // Si cambia un día aprobado, pierde la aprobación.
+              r.approved_days = (o.approved_days || []).filter((i) => JSON.stringify(o.data?.days?.[i]) === JSON.stringify(r.data?.days?.[i]));
+            } else {
+              if (r.review_status === "Approved" && o.review_status !== "Approved") r.approved_days = [0, 1, 2, 3, 4];
+              r.approved_days = [...new Set(r.approved_days || [])].sort();
+            }
+          }
+          log("UPDATE", o, r); });
       } else {
         out = match.filter((r) => writable(t, r));
         T[t] = all.filter((r) => !out.includes(r));
@@ -220,6 +313,7 @@
         if (t === "assessment_items") T.item_scores = T.item_scores.filter((x) => !out.some((i) => i.id === x.item_id));
         out.forEach((r) => log("DELETE", r, null));
       }
+      if (t.startsWith("planificacion.")) out = structuredClone(out);   // como la base real: copias, no referencias
       if (this.one) return { data: out[0] ?? null, error: out[0] || this.one === "maybe" ? null : { message: "no rows" } };
       return { data: out, error: null };
     }
@@ -230,6 +324,20 @@
   window.supabase = {
     createClient: () => ({
       from: (t) => new Q(t),
+      schema: (n) => ({ from: (t) => new Q(n + "." + t), rpc: async (f) => f === "print_queue" ? { data: printQueue(), error: null } : { data: null, error: { message: "no rpc" } } }),
+      // Storage en memoria. La aplicación de planificación se toma de Planificacion/prototipo_privado/.
+      storage: { from: () => ({
+        upload: async (path, blob) => (FILES.set(path, blob), { data: { path }, error: null }),
+        download: async (path) => {
+          if (path === "app-privada/planificacion/index.html") {
+            const r = await fetch("/Planificacion/prototipo_privado/index.html?v=" + Date.now());
+            return r.ok ? { data: await r.blob(), error: null } : { data: null, error: { message: "Object not found" } };
+          }
+          return FILES.has(path) ? { data: FILES.get(path), error: null } : { data: null, error: { message: "Object not found" } };
+        },
+        createSignedUrl: async (path) => (await Promise.all(READY), FILES.has(path)) ? { data: { signedUrl: URL.createObjectURL(FILES.get(path)) }, error: null } : { data: null, error: { message: "Object not found" } },
+        createSignedUrls: async (paths) => (await Promise.all(READY), { data: paths.filter((p) => FILES.has(p)).map((p) => ({ path: p, signedUrl: URL.createObjectURL(FILES.get(p)) })), error: null }),
+      }) },
       auth: {
         getSession: async () => ({ data: { session } }), onAuthStateChange() {},
         signOut: async () => { session = null; },
