@@ -1,6 +1,6 @@
 -- Farmingdale – English Assessment & Tracking System 2027
 -- 011: Planificación (aplicación "Farmingdale Planning 2027") en esquema propio "planificacion".
--- BORRADOR: no aplicado en Supabase. Misma base y mismo login; lee roles y asignaciones de public.
+-- Aplicada en Supabase el 29/11/2026. Misma base y mismo login; lee roles y asignaciones de public.
 --
 -- Después de aplicar:
 --   1. Project Settings → API (Data API) → Exposed schemas: agregar "planificacion".
@@ -119,20 +119,20 @@ create index week_plans_unit on planificacion.week_plans (unit_id);
 
 -- Hora del servidor en el mismo formato que usa la aplicación (ISO, UTC).
 create or replace function planificacion.now_iso() returns jsonb
-language sql stable as $$
+language sql stable set search_path = planificacion, public as $$
   select to_jsonb(to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))
 $$;
 
 -- Si el campo de entrega cambió y no está vacío, se reemplaza por la hora del servidor.
 create or replace function planificacion.server_stamp(n jsonb, o jsonb, p text[]) returns jsonb
-language sql stable as $$
+language sql stable set search_path = planificacion, public as $$
   select case when n #>> p is not null and n #>> p is distinct from o #>> p
               then jsonb_set(n, p, planificacion.now_iso()) else n end
 $$;
 
 -- Registros nuevos de un historial de entregas: su hora también la pone el servidor.
 create or replace function planificacion.server_stamp_history(n jsonb, o jsonb, p text[]) returns jsonb
-language plpgsql stable as $$
+language plpgsql stable set search_path = planificacion, public as $$
 declare
   len int := coalesce(jsonb_array_length(case when jsonb_typeof(n #> p) = 'array' then n #> p end), 0);
   old_len int := coalesce(jsonb_array_length(case when jsonb_typeof(o #> p) = 'array' then o #> p end), 0);
