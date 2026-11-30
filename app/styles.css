@@ -428,3 +428,7 @@ select.acc-sel.acc-none { background: #fff; }
 /* Pestaña de "Ver como" (sesión de otro usuario abierta por Dirección) */
 .view-as-bar { position: sticky; top: 0; z-index: 50; background: #7a2e0e; color: #fff; padding: .45rem 1rem; font-size: .9rem; display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
 .view-as-bar button { color: #fff; border-color: rgba(255,255,255,.6); padding: .2rem .6rem; }
+
+/* Administrator · Usuarios: "Ver como" y "Editar" alineados en columnas (lugar vacío si no hay "Ver como") */
+.row-actions { display: flex; gap: .4rem; justify-content: flex-end; white-space: nowrap; }
+.row-actions .slot { visibility: hidden; }
