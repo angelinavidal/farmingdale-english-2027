@@ -391,21 +391,39 @@ select.acc-sel.acc-none { background: #fff; }
 
 .hub-main, #view-plan main { max-width: 1180px; margin: 0 auto; padding: 1.4rem 1rem 3rem; }
 .home-eyebrow-sm { margin: 0 0 .2rem; font-size: .78rem; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
-.hub-main .home-eyebrow { color: var(--muted); }
-.hub-main .home-title { color: var(--navy); }
 .hub-next { color: var(--muted); margin: .4rem 0 1.4rem; }
 .hub-next strong { color: var(--navy); }
 
-.hub-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; }
+/* Inicio después del login: franja con saludo y tarjetas de cada sistema (color propio por tarjeta: --c) */
+.hub-hero { margin-bottom: 1.4rem; }
+.hub-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 1.1rem; }
 .hub-card {
-  display: flex; flex-direction: column; gap: .5rem; text-align: left; padding: 1.4rem 1.3rem;
-  background: var(--card); border: 1px solid var(--line); border-top: 4px solid var(--school);
-  border-radius: 12px; cursor: pointer; box-shadow: 0 6px 18px rgba(31,77,54,.06);
+  --c: var(--school); --c-soft: var(--hl);
+  position: relative; display: flex; flex-direction: column; gap: .55rem; text-align: left;
+  padding: 1.5rem 1.4rem 1.3rem; background: var(--card); color: var(--text);
+  border: 1px solid var(--line); border-radius: 14px; cursor: pointer; overflow: hidden;
+  box-shadow: 0 1px 2px rgba(31,77,54,.05), 0 8px 24px rgba(31,77,54,.06);
+  transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
 }
-.hub-card:hover { border-color: var(--navy-2); transform: translateY(-1px); }
-.hub-card-title { font-size: 1.25rem; font-weight: 700; color: var(--navy); }
-.hub-card-text { color: var(--muted); font-size: .92rem; line-height: 1.4; }
-.hub-card-go { margin-top: auto; color: var(--navy-2); font-weight: 600; }
+.hub-card::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 4px; background: var(--c); }
+.hub-card:hover, .hub-card:focus-visible {
+  transform: translateY(-3px); border-color: color-mix(in srgb, var(--c) 45%, var(--line));
+  box-shadow: 0 2px 4px rgba(31,77,54,.06), 0 16px 36px rgba(31,77,54,.12); outline: none;
+}
+.hub-icon {
+  width: 48px; height: 48px; border-radius: 12px; display: grid; place-items: center;
+  background: var(--c-soft); color: var(--c); margin-bottom: .35rem;
+}
+.hub-icon svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.hub-card-title { font-family: var(--serif); font-size: 1.35rem; font-weight: 600; color: var(--navy); line-height: 1.2; }
+.hub-card-text { color: var(--muted); font-size: .92rem; line-height: 1.45; }
+.hub-tags { display: flex; flex-wrap: wrap; gap: .35rem; margin: .2rem 0 .6rem; }
+.hub-tags span { font-size: .75rem; padding: .18rem .55rem; border-radius: 999px; background: var(--c-soft); color: var(--c); font-weight: 600; }
+.hub-card-go { margin-top: auto; padding-top: .8rem; border-top: 1px solid var(--line); color: var(--c); font-weight: 600; display: flex; align-items: center; gap: .35rem; }
+.hub-arrow { transition: transform .18s ease; }
+.hub-card:hover .hub-arrow { transform: translateX(4px); }
+.hub-foot { display: flex; align-items: center; justify-content: center; gap: .5rem; margin: 2.4rem 0 0; color: var(--muted); font-size: .82rem; font-family: var(--serif); font-style: italic; }
+.hub-foot img { width: 22px; height: auto; opacity: .7; }
 
 /* Pestaña de "Ver como" (sesión de otro usuario abierta por Dirección) */
 .view-as-bar { position: sticky; top: 0; z-index: 50; background: #7a2e0e; color: #fff; padding: .45rem 1rem; font-size: .9rem; display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }

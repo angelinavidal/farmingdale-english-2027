@@ -256,6 +256,8 @@ function enterHub() {
   show("hub");
   paintWho();
   $("#hub-greeting").textContent = `${greeting()}, ${firstName()}`;
+  const today = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  $("#hub-date").textContent = `${today} · ${TERM_NAME[S.term] ?? TERM_NAME[1]}`;
 }
 // Administración: pantalla propia, solo Dirección.
 function enterAdmin() {
