@@ -63,13 +63,18 @@
       <h1 id="hub-greeting" class="home-title"></h1>
             <div class="hub-cards">
         <button class="hub-card" data-enter="evaluaciones">
-          <span class="hub-card-title">Evaluaciones</span>
+          <span class="hub-card-title">Student Assessment &amp; Progress</span>
           <span class="hub-card-text">Evaluaciones, notas trimestrales, Report Cards y alumnos.</span>
           <span class="hub-card-go">Entrar →</span>
         </button>
         <button class="hub-card" data-enter="planificacion">
-          <span class="hub-card-title">Planificación</span>
-          <span class="hub-card-text">Planificación semanal del English Department (Farmingdale Planning 2027).</span>
+          <span class="hub-card-title">Curriculum &amp; Planning</span>
+          <span class="hub-card-text">Planificación semanal del English Department, unidades, horarios e impresión.</span>
+          <span class="hub-card-go">Entrar →</span>
+        </button>
+        <button class="hub-card only-dir" data-enter="admin" hidden>
+          <span class="hub-card-title">Administración</span>
+          <span class="hub-card-text">Usuarios, roles, cursos asignados y registro de cambios.</span>
           <span class="hub-card-go">Entrar →</span>
         </button>
       </div>
@@ -80,19 +85,31 @@
   <div id="view-plan" hidden>
     <header class="topbar">
       <button class="ghost" data-go="hub">← Inicio</button>
-      <div class="brand-sm"><span class="crest-badge"><img src="img/escudo.png" alt=""></span><span class="brand-name">Planificación</span> <span class="brand-sub">English 2027</span></div>
+      <div class="brand-sm"><span class="crest-badge"><img src="img/escudo.png" alt=""></span><span class="brand-name">Curriculum &amp; Planning</span> <span class="brand-sub">English 2027</span></div>
       <div class="spacer"></div>
       <div class="who"><span id="plan-who-name"></span> <span id="plan-who-role" class="pill"></span></div>
       <button class="logout ghost">Salir</button>
     </header>
-    <iframe id="plan-frame" title="Planificación 2027" style="display:block;width:100%;height:calc(100vh - 58px);border:0"></iframe>
+    <iframe id="plan-frame" title="Curriculum &amp; Planning" style="display:block;width:100%;height:calc(100vh - 58px);border:0"></iframe>
   </div>
 
-  <!-- App: Evaluaciones -->
+  <!-- Administración (solo Dirección): usuarios, roles, cursos y registro de cambios -->
+  <div id="view-admin" hidden>
+    <header class="topbar">
+      <button class="ghost" data-go="hub">← Inicio</button>
+      <div class="brand-sm"><span class="crest-badge"><img src="img/escudo.png" alt=""></span><span class="brand-name">Administración</span> <span class="brand-sub">English 2027</span></div>
+      <div class="spacer"></div>
+      <div class="who"><span id="admin-who-name"></span> <span id="admin-who-role" class="pill"></span></div>
+      <button class="logout ghost">Salir</button>
+    </header>
+    <main id="admin-main"></main>
+  </div>
+
+  <!-- App: Student Assessment & Progress (Evaluaciones) -->
   <div id="view-app" hidden>
     <header class="topbar">
       <button class="ghost" data-go="hub">← Inicio</button>
-      <div class="brand-sm"><span class="crest-badge"><img src="img/escudo.png" alt=""></span><span class="brand-name">Farmingdale College</span> <span class="brand-sub">English 2027</span></div>
+      <div class="brand-sm"><span class="crest-badge"><img src="img/escudo.png" alt=""></span><span class="brand-name">Student Assessment &amp; Progress</span> <span class="brand-sub">English 2027</span></div>
       <label class="sel">Curso <select id="sel-course"></select></label>
       <label class="sel">Trimestre
         <select id="sel-term"><option value="1">1.º</option><option value="2">2.º</option><option value="3">3.º</option></select>
@@ -100,7 +117,6 @@
       <div class="spacer"></div>
       <nav class="topnav only-dir" hidden>
         <button data-tab="alertas">Alertas <span id="alert-badge" class="badge" hidden></span></button>
-        <button data-tab="admin">Administración</button>
       </nav>
       <div class="who"><span id="who-name"></span> <span id="who-role" class="pill"></span></div>
       <button class="logout ghost">Salir</button>
