@@ -1354,7 +1354,9 @@ async function renderAdmin() {
   $$("[data-view-as]").forEach((b) => b.addEventListener("click", async () => {
     const tab = window.open("", "_blank");
     if (!tab) return toast("El navegador bloqueó la pestaña nueva: permití las ventanas emergentes para este sitio.");
-    tab.document.write('<p style="font:15px system-ui;padding:24px">Abriendo la sesión…</p>');
+    // Aviso sin document.write: escribir así le cambiaba la dirección a la pestaña (la de esta página) y el
+    // salto posterior al mismo sitio con #ver-como no la recargaba; quedaba en "Abriendo…" hasta refrescar.
+    try { tab.document.title = "Abriendo la sesión…"; tab.document.body.innerHTML = '<p style="font:15px system-ui;padding:24px">Abriendo la sesión…</p>'; } catch { /* sin aviso */ }
     try {
       const { token_hash } = await adminCall({ action: "view_as", user_id: b.dataset.viewAs });
       tab.location.replace(location.href.split("#")[0] + "#ver-como=" + encodeURIComponent(token_hash));
