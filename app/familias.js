@@ -1,0 +1,705 @@
+/* Farmingdale – Families & Attendance (migración 014, esquema "familias").
+ * Se carga ANTES que app.js y usa sus utilidades (sb, S, $, esc, check, run, toast…) solo al ejecutarse,
+ * nunca al cargar. Los permisos reales los aplica la base; acá solo se arma la pantalla coherente con el rol. */
+"use strict";
+(function () {
+  const F = { tab: "asis", view: "lista", course: null, date: null, calMonth: null, calWho: "curso",
+    famCourse: null, famStudent: null, famQuery: "", repMonth: null, repOpen: null, imp: null };
+  const fa = () => sb.schema("familias");
+  const role = () => S.profile?.role;
+  const isStaff = () => ["direccion", "preceptoria"].includes(role());
+  const box = () => $("#fam-main");
+
+  // ---------- fechas (hora local, no UTC) ----------
+  const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const parse = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+  const todayIso = () => iso(new Date());
+  const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return iso(d); };
+  const monthStart = (s) => s.slice(0, 7) + "-01";
+  const monthEnd = (s) => { const d = parse(monthStart(s)); return iso(new Date(d.getFullYear(), d.getMonth() + 1, 0)); };
+  const addMonths = (s, n) => { const d = parse(monthStart(s)); return iso(new Date(d.getFullYear(), d.getMonth() + n, 1)); };
+  const isWeekend = (s) => [0, 6].includes(parse(s).getDay());
+  const longDate = (s) => { const t = parse(s).toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }); return t[0].toUpperCase() + t.slice(1); };
+  const monthName = (s) => { const t = parse(monthStart(s)).toLocaleDateString("es-AR", { month: "long", year: "numeric" }); return t[0].toUpperCase() + t.slice(1); };
+  const monthEn = (s) => parse(monthStart(s)).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+  const num = (n) => Number(n ?? 0).toLocaleString("es-AR", { maximumFractionDigits: 2 });
+
+  const ST = { absent: "Ausente", late: "Tarde", early_leave: "Retiro" };
+  const ST_SHORT = { absent: "aus.", late: "tarde", early_leave: "ret." };
+  const REP = { Draft: "Borrador", "Under review": "En revisión", "Changes requested": "Observado", Approved: "Aprobado" };
+  const REP_CLS = { Draft: "", "Under review": "info", "Changes requested": "warn", Approved: "ok" };
+
+  // ---------- datos compartidos ----------
+  const cache = { settings: null, daysOff: null, students: {} };
+  async function settings() {
+    if (!cache.settings) cache.settings = check(await fa().from("settings").select("*").maybeSingle()) ?? { late_weight: 0.5, early_weight: 0.5, yearly_limit: 20, warn_pct: 80 };
+    return cache.settings;
+  }
+  async function daysOff() {
+    if (!cache.daysOff) cache.daysOff = Object.fromEntries((await fetchAll(() => fa().from("days_off").select("*").order("date"))).map((d) => [d.date, d.reason]));
+    return cache.daysOff;
+  }
+  async function students(course) {
+    if (!cache.students[course]) cache.students[course] = await fetchAll(() => sb.from("students").select("id, course_id, last_name, first_name, full_name, active").eq("course_id", course).order("last_name").order("first_name"));
+    return cache.students[course].filter((s) => s.active);
+  }
+  const weight = (cfg, st) => (st === "absent" ? 1 : st === "late" ? Number(cfg.late_weight) : st === "early_leave" ? Number(cfg.early_weight) : 0);
+  // Asistencia del año de la fecha para los alumnos dados (solo excepciones).
+  async function yearAttendance(ids, dateStr) {
+    if (!ids.length) return [];
+    const y = dateStr.slice(0, 4);
+    return fetchAll(() => fa().from("attendance").select("*").in("student_id", ids).gte("date", `${y}-01-01`).lte("date", `${y}-12-31`));
+  }
+  function meter(total, cfg) {
+    const lim = Number(cfg.yearly_limit), p = Math.min(100, (total / lim) * 100);
+    const cls = p >= 100 ? "bad" : p >= Number(cfg.warn_pct) ? "bad" : p >= 50 ? "warn" : "";
+    return `<span class="fam-meter" title="${num(total)} de ${num(lim)} faltas"><i class="${cls}" style="width:${p}%"></i></span> ${num(total)}/${num(lim)}`;
+  }
+
+  // ---------- entrada al módulo ----------
+  window.enterFam = async function enterFam() {
+    show("fam");
+    paintWho();
+    $("#view-fam [data-go=\"hub\"]").hidden = role() === "preceptoria";
+    F.course ??= S.course && S.courses.some((c) => c.id === S.course) ? S.course : S.courses[0]?.id ?? null;
+    F.date ??= todayIso();
+    F.calMonth ??= monthStart(F.date);
+    F.repMonth ??= addMonths(todayIso(), -1);
+    const tabs = [["asis", "Asistencia"], ["fam", isStaff() ? "Familias" : "Contactos"], ["inf", "Informes mensuales"]];
+    if (isStaff()) tabs.push(["imp", "Importar Excel"], ["cfg", "Ajustes"]);
+    if (!tabs.some(([k]) => k === F.tab)) F.tab = "asis";
+    $("#fam-tabs").innerHTML = tabs.map(([k, l]) => `<button data-fam-tab="${k}" class="${F.tab === k ? "active" : ""}">${l}</button>`).join("");
+    renderFam();
+  };
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-fam-tab]"); if (!b) return;
+    F.tab = b.dataset.famTab; F.repOpen = null;
+    $$("[data-fam-tab]").forEach((x) => x.classList.toggle("active", x === b));
+    renderFam();
+  });
+  function renderFam() {
+    const v = { asis: renderAsis, fam: isStaff() ? renderFamilias : renderContactos, inf: renderInformes, imp: renderImport, cfg: renderAjustes }[F.tab];
+    run(v);
+  }
+  const courseSelect = (id, val) => `<label>Curso <select id="${id}">${S.courses.map((c) => `<option value="${c.id}" ${c.id === val ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>`;
+
+  // ============================================================
+  // Asistencia: Lista (un día) y Calendario (un mes)
+  // ============================================================
+  async function renderAsis() {
+    if (!F.course) return (box().innerHTML = `<div class="empty">No tenés cursos asignados.</div>`);
+    const sw = `<div class="seg">${[["lista", "Lista"], ["cal", "Calendario"]].map(([k, l]) => `<button data-asis-view="${k}" class="${F.view === k ? "on" : ""}">${l}</button>`).join("")}</div>`;
+    const head = (extra) => `<div class="toolbar">${courseSelect("fa-course", F.course)}${extra}<div class="spacer"></div>${sw}</div>`;
+    const bind = () => {
+      $("#fa-course").onchange = (e) => { F.course = e.target.value; F.calWho = "curso"; renderFam(); };
+      $$("[data-asis-view]").forEach((b) => (b.onclick = () => { F.view = b.dataset.asisView; renderFam(); }));
+    };
+    if (F.view === "cal") return renderCal(head, bind);
+    return renderLista(head, bind);
+  }
+
+  async function renderLista(head, bind) {
+    const d = F.date, edit = isStaff();
+    const [cfg, off, st] = await Promise.all([settings(), daysOff(), students(F.course)]);
+    const nav = `<label>Día <input type="date" id="fa-date" value="${d}"></label>
+      <button id="fa-prev" title="Día anterior">‹</button><button id="fa-next" title="Día siguiente">›</button>
+      ${d !== todayIso() ? `<button id="fa-today">Hoy</button>` : ""}`;
+    const noClass = isWeekend(d) ? "Fin de semana: no hay clases." : off[d] ? `Día sin clases: ${esc(off[d])}.` : null;
+    let body;
+    if (noClass) body = `<div class="empty">${noClass}</div>`;
+    else if (!st.length) body = `<div class="empty">No hay alumnos activos en este curso.</div>`;
+    else {
+      const [rows, taken, missing] = await Promise.all([
+        yearAttendance(st.map((s) => s.id), d),
+        fa().from("attendance_days").select("*").eq("course_id", F.course).eq("date", d).maybeSingle().then(check),
+        edit && d <= todayIso() ? fa().from("attendance_days").select("course_id").eq("date", d).then(check) : Promise.resolve(null),
+      ]);
+      const byDay = Object.fromEntries(rows.filter((r) => r.date === d).map((r) => [r.student_id, r]));
+      const m0 = monthStart(d), m1 = monthEnd(d);
+      const tot = (sid, from, to) => rows.filter((r) => r.student_id === sid && r.date >= from && r.date <= to).reduce((a, r) => a + weight(cfg, r.status), 0);
+      const y0 = d.slice(0, 4) + "-01-01", y1 = d.slice(0, 4) + "-12-31";
+      const pend = missing ? S.courses.filter((c) => !missing.some((m) => m.course_id === c.id)) : [];
+      const counts = { absent: 0, late: 0, early_leave: 0 };
+      Object.values(byDay).forEach((r) => counts[r.status]++);
+      body = `
+        ${edit && pend.length ? `<div class="banner-info">Cursos sin asistencia tomada este día: ${pend.map((c) => `<button class="chip linkchip" data-goto-course="${c.id}">${esc(c.id)}</button>`).join(" ")}</div>` : ""}
+        <div class="stats"><span>${longDate(d)}</span><span><b>${st.length - counts.absent}</b> presentes</span><span><b>${counts.absent}</b> ausentes</span><span><b>${counts.late}</b> tarde</span><span><b>${counts.early_leave}</b> retiros</span>
+          <span>${taken ? `<span class="chip edit">Asistencia tomada ${taken.taken_at ? "· " + fmtTs(taken.taken_at) : ""}</span>` : `<span class="chip warn">Sin tomar</span>`}</span></div>
+        <div class="table-wrap"><table class="fam-att">
+          <thead><tr><th>#</th><th>Alumno</th><th>Hoy</th><th>Justificada</th><th>Motivo</th><th class="num">Mes</th><th>Año</th></tr></thead>
+          <tbody>${st.map((s, i) => { const r = byDay[s.id], cur = r?.status ?? "P"; return `<tr data-sid="${s.id}">
+            <td class="idx">${i + 1}</td><td class="name">${esc(s.full_name)}</td>
+            <td><span class="seg att">${[["P", "Presente"], ["absent", "Ausente"], ["late", "Tarde"], ["early_leave", "Retiro"]].map(([k, l]) =>
+              `<button data-att="${k}" class="st-${k} ${cur === k ? "on" : ""}" ${edit ? "" : "disabled"}>${l}</button>`).join("")}</span></td>
+            <td>${r ? `<label class="check"><input type="checkbox" data-just ${r.justified ? "checked" : ""} ${edit ? "" : "disabled"}> Sí</label>` : '<span class="muted">—</span>'}</td>
+            <td>${r ? `<input class="fam-reason" data-reason maxlength="300" value="${esc(r.reason)}" placeholder="${edit ? "Motivo (opcional)" : ""}" ${edit ? "" : "disabled"}>` : ""}</td>
+            <td class="num">${num(tot(s.id, m0, m1))}</td><td class="nowrap">${meter(tot(s.id, y0, y1), cfg)}</td></tr>`; }).join("")}</tbody>
+        </table></div>
+        ${edit ? `<div class="toolbar" style="margin-top:.8rem"><span class="hint">Todos arrancan en Presente: marcá solo las excepciones. Cada cambio se guarda solo.
+          Ausente = 1 falta · Tarde = ${num(cfg.late_weight)} · Retiro = ${num(cfg.early_weight)}.</span><div class="spacer"></div>
+          <button class="primary" id="fa-take">${taken ? "Asistencia tomada ✓" : "Confirmar asistencia del día"}</button></div>`
+          : `<p class="hint">Solo lectura: la asistencia la carga Preceptoría.</p>`}`;
+      // Guardado inmediato de cada cambio.
+      setTimeout(() => {
+        const markTaken = () => fa().from("attendance_days").upsert({ course_id: F.course, date: d }).then(check);
+        $$("tr[data-sid]", box()).forEach((tr) => {
+          const sid = tr.dataset.sid, cur = byDay[sid];
+          $$("[data-att]", tr).forEach((b) => (b.onclick = () => run(async () => {
+            const k = b.dataset.att;
+            if (k === "P") { if (cur) check(await fa().from("attendance").delete().eq("student_id", sid).eq("date", d)); }
+            else check(await fa().from("attendance").upsert({ student_id: sid, date: d, status: k, justified: cur?.justified ?? false, reason: cur?.reason ?? null }));
+            await markTaken();
+            renderFam();
+          })));
+          const j = $("[data-just]", tr), rs = $("[data-reason]", tr);
+          if (j) j.onchange = () => run(async () => { check(await fa().from("attendance").update({ justified: j.checked }).eq("student_id", sid).eq("date", d)); cur.justified = j.checked; toast("Guardado"); });
+          if (rs) rs.onchange = () => run(async () => { check(await fa().from("attendance").update({ reason: rs.value.trim() || null }).eq("student_id", sid).eq("date", d)); cur.reason = rs.value.trim(); toast("Guardado"); });
+        });
+        const tk = $("#fa-take"); if (tk) tk.onclick = () => run(async () => { await markTaken(); toast("Asistencia del día confirmada"); renderFam(); });
+        $$("[data-goto-course]").forEach((b) => (b.onclick = () => { F.course = b.dataset.gotoCourse; renderFam(); }));
+      });
+    }
+    box().innerHTML = head(nav) + body;
+    bind();
+    $("#fa-date").onchange = (e) => { if (e.target.value) { F.date = e.target.value; F.calMonth = monthStart(F.date); renderFam(); } };
+    const step = (n) => { let x = addDays(F.date, n); while (isWeekend(x)) x = addDays(x, n); F.date = x; F.calMonth = monthStart(x); renderFam(); };
+    $("#fa-prev").onclick = () => step(-1); $("#fa-next").onclick = () => step(1);
+    $("#fa-today")?.addEventListener("click", () => { F.date = todayIso(); F.calMonth = monthStart(F.date); renderFam(); });
+  }
+
+  async function renderCal(head, bind) {
+    const [cfg, off, st] = await Promise.all([settings(), daysOff(), students(F.course)]);
+    if (F.calWho !== "curso" && !st.some((s) => s.id === F.calWho)) F.calWho = "curso";
+    const m0 = F.calMonth, m1 = monthEnd(m0), today = todayIso();
+    const [rows, taken] = await Promise.all([
+      yearAttendance(st.map((s) => s.id), m0),
+      fetchAll(() => fa().from("attendance_days").select("date").eq("course_id", F.course).gte("date", m0).lte("date", m1)),
+    ]);
+    const takenSet = new Set(taken.map((t) => t.date));
+    const mRows = rows.filter((r) => r.date >= m0 && r.date <= m1);
+    const who = F.calWho;
+    const nav = `<button id="fc-prev">‹</button><b class="fam-month">${monthName(m0)}</b><button id="fc-next">›</button>
+      <label>Ver <select id="fc-who"><option value="curso">Curso completo</option>${st.map((s) => `<option value="${s.id}" ${who === s.id ? "selected" : ""}>${esc(s.full_name)}</option>`).join("")}</select></label>`;
+    const first = parse(m0), lead = (first.getDay() + 6) % 7, days = parse(m1).getDate();
+    const cells = Array.from({ length: lead }, () => `<div class="cal-day empty"></div>`);
+    const tot = { absent: 0, late: 0, early_leave: 0, just: 0, school: 0, w: 0 };
+    for (let n = 1; n <= days; n++) {
+      const ds = m0.slice(0, 8) + String(n).padStart(2, "0");
+      let cls = "cal-day", inner = "", click = "";
+      if (isWeekend(ds)) cls += " off";
+      else if (off[ds]) { cls += " off"; inner = `<small>${esc(off[ds])}</small>`; }
+      else if (ds > today) cls += " future";
+      else if (who === "curso") {
+        tot.school++;
+        const dr = mRows.filter((r) => r.date === ds), c = { absent: 0, late: 0, early_leave: 0 };
+        dr.forEach((r) => c[r.status]++);
+        Object.keys(c).forEach((k) => (tot[k] += c[k]));
+        const pct = st.length ? Math.round(((st.length - c.absent) / st.length) * 100) : 100;
+        inner = takenSet.has(ds) || dr.length
+          ? `<span class="cal-pct">${pct}% presentes</span>${Object.entries(c).filter(([, v]) => v).map(([k, v]) => `<span class="cal-dot st-${k}">${v} ${ST_SHORT[k]}</span>`).join("") || '<span class="cal-dot st-P">Completo</span>'}`
+          : `<span class="cal-dot st-none">Sin tomar</span>`;
+        cls += " click"; click = `data-cal-day="${ds}"`;
+      } else {
+        tot.school++;
+        const r = mRows.find((x) => x.student_id === who && x.date === ds);
+        if (r) { tot[r.status]++; if (r.justified) tot.just++; tot.w += weight(cfg, r.status); cls += " has-" + r.status;
+          inner = `<span class="cal-dot st-${r.status}">${ST[r.status]}${r.justified ? " · J" : ""}</span>`; }
+        cls += " click"; click = `data-cal-day="${ds}"`;
+      }
+      cells.push(`<div class="${cls}" ${click}><b>${n}</b>${inner}</div>`);
+    }
+    const yearTot = who === "curso" ? 0 : rows.filter((r) => r.student_id === who && r.date <= m1).reduce((a, r) => a + weight(cfg, r.status), 0);
+    const summary = who === "curso"
+      ? `${tot.school} días de clase · ${tot.absent} ausencias · ${tot.late} llegadas tarde · ${tot.early_leave} retiros`
+      : `${tot.school} días de clase · ${tot.absent} ausencias · ${tot.late} llegadas tarde · ${tot.early_leave} retiros · ${tot.just} justificadas · faltas del mes: ${num(tot.w)} · en el año: ${meter(yearTot, cfg)}`;
+    box().innerHTML = head(nav) + `
+      <div class="panel">
+        <h2>${who === "curso" ? esc(courseName(F.course)) + " · curso completo" : esc(st.find((s) => s.id === who).full_name)}</h2>
+        <div class="cal-grid">${["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"].map((x) => `<div class="cal-head">${x}</div>`).join("")}${cells.join("")}</div>
+        <p class="hint" style="margin-top:.7rem">${summary}</p>
+        <p class="hint">${who === "curso" ? "Tocá un día para abrir la lista de ese día." : "J = justificada. Tocá un día para abrir la lista."} Gris: fin de semana o día sin clases.</p>
+      </div>`;
+    bind();
+    $("#fc-prev").onclick = () => { F.calMonth = addMonths(F.calMonth, -1); renderFam(); };
+    $("#fc-next").onclick = () => { F.calMonth = addMonths(F.calMonth, 1); renderFam(); };
+    $("#fc-who").onchange = (e) => { F.calWho = e.target.value; renderFam(); };
+    $$("[data-cal-day]").forEach((c) => (c.onclick = () => { F.date = c.dataset.calDay; F.view = "lista"; renderFam(); }));
+  }
+
+  // ============================================================
+  // Familias (Dirección y Preceptoría)
+  // ============================================================
+  const famData = { families: [], guardians: [], links: [], all: [] };
+  async function loadFamilies() {
+    const [families, guardians, links] = await Promise.all([
+      fetchAll(() => fa().from("families").select("*").order("name")),
+      fetchAll(() => fa().from("guardians").select("*").order("last_name")),
+      fetchAll(() => fa().from("family_students").select("*")),
+    ]);
+    Object.assign(famData, { families, guardians, links });
+  }
+  async function allStudents() {
+    if (!famData.all.length) famData.all = await fetchAll(() => sb.from("students").select("id, course_id, full_name, active").eq("active", true).order("full_name"));
+    return famData.all;
+  }
+
+  async function renderFamilias() {
+    F.famCourse ??= F.course;
+    await Promise.all([loadFamilies(), allStudents()]);
+    const q = F.famQuery.trim().toLowerCase();
+    const norm = (t) => String(t ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+    const famOf = (sid) => famData.links.filter((l) => l.student_id === sid).map((l) => l.family_id);
+    let list;
+    if (q) {
+      const nq = norm(q);
+      const gMatch = new Set(famData.guardians.filter((g) => norm(`${g.last_name} ${g.first_name} ${g.dni ?? ""} ${g.email ?? ""}`).includes(nq)).map((g) => g.family_id));
+      list = famData.all.filter((s) => norm(s.full_name).includes(nq) || famOf(s.id).some((f) => gMatch.has(f)));
+    } else list = famData.all.filter((s) => s.course_id === F.famCourse);
+    if (!F.famStudent || !famData.all.some((s) => s.id === F.famStudent)) F.famStudent = list[0]?.id ?? null;
+    const withoutFam = famData.all.filter((s) => !famOf(s.id).length).length;
+    box().innerHTML = `
+      <div class="toolbar">${courseSelect("ff-course", F.famCourse)}
+        <label>Buscar alumno, tutor, DNI o email <input id="ff-q" value="${esc(F.famQuery)}" placeholder="Ej.: Pérez"></label>
+        <div class="spacer"></div><span class="hint">${famData.families.length} familias · ${famData.guardians.length} tutores · ${withoutFam} alumnos sin familia cargada</span></div>
+      <div class="fam-grid">
+        <div class="panel fam-list">${list.length ? list.map((s) => { const n = famData.guardians.filter((g) => famOf(s.id).includes(g.family_id)).length;
+          return `<button data-fs="${s.id}" class="${s.id === F.famStudent ? "on" : ""}">${esc(s.full_name)}<small>${esc(s.course_id)} · ${n ? n + (n === 1 ? " tutor" : " tutores") : '<span class="warn-t">sin familia</span>'}</small></button>`; }).join("")
+          : `<div class="empty">Sin resultados.</div>`}</div>
+        <div id="ff-detail"></div>
+      </div>`;
+    $("#ff-course").onchange = (e) => { F.famCourse = e.target.value; F.famQuery = ""; F.famStudent = null; renderFam(); };
+    let t; $("#ff-q").oninput = (e) => { clearTimeout(t); t = setTimeout(() => { F.famQuery = e.target.value; F.famStudent = null; renderFam(); setTimeout(() => { const i = $("#ff-q"); i?.focus(); i?.setSelectionRange(i.value.length, i.value.length); }); }, 350); };
+    $$("[data-fs]").forEach((b) => (b.onclick = () => { F.famStudent = b.dataset.fs; renderFam(); }));
+    if (F.famStudent) renderFamilyDetail(F.famStudent);
+  }
+
+  function renderFamilyDetail(sid) {
+    const s = famData.all.find((x) => x.id === sid);
+    const fams = famData.links.filter((l) => l.student_id === sid).map((l) => famData.families.find((f) => f.id === l.family_id)).filter(Boolean);
+    const el = $("#ff-detail");
+    const kidsOf = (fid) => famData.links.filter((l) => l.family_id === fid).map((l) => famData.all.find((x) => x.id === l.student_id) ?? { id: l.student_id, full_name: "(alumno dado de baja)", course_id: "" });
+    el.innerHTML = `
+      <div class="panel"><div class="toolbar" style="margin:0"><div><h2>${esc(s.full_name)}</h2><span class="hint">${esc(courseName(s.course_id))}</span></div><div class="spacer"></div>
+        <button data-att-cal="${sid}">Ver asistencia</button>
+        <button id="ff-newfam">${fams.length ? "+ Otra familia (padres separados)" : "+ Crear familia"}</button>
+        <button id="ff-joinfam">Sumar a una familia existente</button></div>
+        ${fams.length ? "" : `<p class="hint">Este alumno todavía no tiene familia cargada. Creala o sumalo a la de un hermano.</p>`}
+      </div>
+      ${fams.map((f) => `<div class="panel fam-card" data-fid="${f.id}">
+        <div class="toolbar" style="margin-bottom:.4rem"><label>Familia <input data-fname value="${esc(f.name)}"></label><div class="spacer"></div>
+          <button data-unlink title="Quita a ${esc(s.full_name)} de esta familia">Quitar al alumno</button>
+          ${kidsOf(f.id).length <= 1 ? `<button class="danger" data-delfam>Eliminar familia</button>` : ""}</div>
+        <div><b>Hijos:</b> ${kidsOf(f.id).map((k) => `<span class="chip">${esc(k.full_name)} · ${esc(k.course_id)}</span>`).join("")}</div>
+        <div class="fam-guardians">${famData.guardians.filter((g) => g.family_id === f.id).map(guardianCard).join("") || '<p class="hint">Sin tutores cargados.</p>'}</div>
+        <button data-addg>+ Agregar tutor</button>
+        <label style="margin-top:.6rem">Notas internas <textarea data-fnotes rows="2" maxlength="2000">${esc(f.notes)}</textarea></label>
+      </div>`).join("")}
+      <div id="ff-editor"></div>`;
+    $("[data-att-cal]", el).onclick = () => { F.tab = "asis"; F.view = "cal"; F.course = s.course_id; F.calWho = sid; $$("[data-fam-tab]").forEach((x) => x.classList.toggle("active", x.dataset.famTab === "asis")); renderFam(); };
+    $("#ff-newfam").onclick = () => run(async () => {
+      const name = prompt("Nombre de la familia (por ejemplo, los apellidos):", s.full_name.split(",")[0]);
+      if (!name?.trim()) return;
+      const f = check(await fa().from("families").insert({ name: name.trim() }).select().single());
+      check(await fa().from("family_students").insert({ family_id: f.id, student_id: sid }));
+      toast("Familia creada"); renderFam();
+    });
+    $("#ff-joinfam").onclick = () => pickFamily(sid);
+    $$(".fam-card", el).forEach((card) => {
+      const fid = card.dataset.fid;
+      $("[data-fname]", card).onchange = (e) => run(async () => { if (!e.target.value.trim()) return toast("El nombre no puede quedar vacío.", true); check(await fa().from("families").update({ name: e.target.value.trim() }).eq("id", fid)); toast("Guardado"); await loadFamilies(); });
+      $("[data-fnotes]", card).onchange = (e) => run(async () => { check(await fa().from("families").update({ notes: e.target.value.trim() || null }).eq("id", fid)); toast("Guardado"); });
+      $("[data-unlink]", card).onclick = () => run(async () => {
+        if (!confirm(`¿Quitar a ${s.full_name} de esta familia? Los tutores quedan cargados.`)) return;
+        check(await fa().from("family_students").delete().eq("family_id", fid).eq("student_id", sid)); renderFam();
+      });
+      $("[data-delfam]", card)?.addEventListener("click", () => run(async () => {
+        if (!confirm("¿Eliminar la familia y todos sus tutores? No se puede deshacer.")) return;
+        check(await fa().from("families").delete().eq("id", fid)); toast("Familia eliminada"); renderFam();
+      }));
+      $("[data-addg]", card).onclick = () => editGuardian({ family_id: fid, receives_reports: true });
+      $$("[data-editg]", card).forEach((b) => (b.onclick = () => editGuardian(famData.guardians.find((g) => g.id === b.dataset.editg))));
+    });
+  }
+  function guardianCard(g) {
+    const tags = [g.receives_reports ? '<span class="chip edit">Recibe informes</span>' : '<span class="chip">No recibe informes</span>',
+      g.emergency ? '<span class="chip alert">Emergencia</span>' : "", g.can_pick_up ? '<span class="chip info">Puede retirar</span>' : ""].join("");
+    const dl = [["Teléfono", g.phone], ["Otro teléfono", g.phone2], ["Email", g.email], ["DNI", g.dni], ["Dirección", g.address], ["Notas", g.notes]]
+      .filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("");
+    return `<div class="fam-guardian"><div class="toolbar" style="margin:0"><b>${esc(g.last_name)}, ${esc(g.first_name)}</b><span class="muted">${esc(g.relation)}</span><div class="spacer"></div><button class="link" data-editg="${g.id}">Editar</button></div>
+      <div>${tags}</div>${dl ? `<dl>${dl}</dl>` : ""}</div>`;
+  }
+  function editGuardian(g) {
+    const el = $("#ff-editor");
+    const v = (k) => esc(g[k] ?? "");
+    el.innerHTML = `<div class="panel"><h2>${g.id ? "Editar tutor" : "Nuevo tutor"}</h2>
+      <div class="row"><label>Apellido <input id="g-last" value="${v("last_name")}" maxlength="80"></label><label>Nombre <input id="g-first" value="${v("first_name")}" maxlength="80"></label>
+        <label>Vínculo <input id="g-rel" list="g-rels" value="${v("relation") || "Madre"}" maxlength="40"><datalist id="g-rels"><option>Madre</option><option>Padre</option><option>Tutor/a</option><option>Abuela</option><option>Abuelo</option></datalist></label></div>
+      <div class="row"><label>DNI (solo números) <input id="g-dni" value="${v("dni")}" inputmode="numeric" maxlength="12"></label><label>Email <input id="g-email" type="email" value="${v("email")}"></label></div>
+      <div class="row"><label>Teléfono <input id="g-phone" value="${v("phone")}" maxlength="40"></label><label>Otro teléfono <input id="g-phone2" value="${v("phone2")}" maxlength="40"></label></div>
+      <div class="row"><label>Dirección <input id="g-addr" value="${v("address")}" maxlength="200"></label></div>
+      <div class="row"><label class="check"><input type="checkbox" id="g-rep" ${g.receives_reports ? "checked" : ""}> Recibe informes</label>
+        <label class="check"><input type="checkbox" id="g-em" ${g.emergency ? "checked" : ""}> Contacto de emergencia</label>
+        <label class="check"><input type="checkbox" id="g-pick" ${g.can_pick_up ? "checked" : ""}> Puede retirar al alumno</label></div>
+      <label>Notas <textarea id="g-notes" rows="2" maxlength="1000">${v("notes")}</textarea></label>
+      <div class="toolbar"><button class="primary" id="g-save">Guardar</button>${g.id ? `<button class="danger" id="g-del">Eliminar tutor</button>` : ""}<div class="spacer"></div><button id="g-cancel">Cancelar</button></div></div>`;
+    el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    $("#g-cancel").onclick = () => (el.innerHTML = "");
+    $("#g-save").onclick = () => run(async () => {
+      const row = { family_id: g.family_id, last_name: $("#g-last").value.trim(), first_name: $("#g-first").value.trim(), relation: $("#g-rel").value.trim() || "Tutor/a",
+        dni: $("#g-dni").value.replace(/\D/g, "") || null, email: $("#g-email").value.trim().toLowerCase() || null, phone: $("#g-phone").value.trim() || null,
+        phone2: $("#g-phone2").value.trim() || null, address: $("#g-addr").value.trim() || null, receives_reports: $("#g-rep").checked,
+        emergency: $("#g-em").checked, can_pick_up: $("#g-pick").checked, notes: $("#g-notes").value.trim() || null };
+      if (!row.last_name || !row.first_name) return toast("Completá apellido y nombre.", true);
+      if (row.dni && !/^\d{6,9}$/.test(row.dni)) return toast("El DNI tiene que tener entre 6 y 9 números.", true);
+      if (row.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(row.email)) return toast("El email no es válido.", true);
+      const res = g.id ? await fa().from("guardians").update(row).eq("id", g.id) : await fa().from("guardians").insert(row);
+      if (res.error && /guardians_dni|duplicate/i.test(res.error.message)) return toast("Ya hay otro tutor con ese DNI. Buscalo y sumá el alumno a esa familia.", true);
+      check(res); toast("Tutor guardado"); renderFam();
+    });
+    $("#g-del")?.addEventListener("click", () => run(async () => {
+      if (!confirm(`¿Eliminar a ${g.last_name}, ${g.first_name}? No se puede deshacer.`)) return;
+      check(await fa().from("guardians").delete().eq("id", g.id)); toast("Tutor eliminado"); renderFam();
+    }));
+  }
+  function pickFamily(sid) {
+    const el = $("#ff-editor");
+    const kids = (fid) => famData.links.filter((l) => l.family_id === fid).map((l) => famData.all.find((x) => x.id === l.student_id)?.full_name).filter(Boolean);
+    el.innerHTML = `<div class="panel"><h2>Sumar a una familia existente</h2>
+      <label>Buscar por apellido de la familia, de un tutor o de un hermano <input id="pf-q" placeholder="Escribí al menos 2 letras"></label>
+      <div id="pf-res"></div><button id="pf-cancel">Cancelar</button></div>`;
+    const norm = (t) => String(t ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+    $("#pf-q").oninput = (e) => {
+      const q = norm(e.target.value.trim());
+      if (q.length < 2) return ($("#pf-res").innerHTML = "");
+      const hits = famData.families.filter((f) => !famData.links.some((l) => l.family_id === f.id && l.student_id === sid)
+        && (norm(f.name).includes(q) || famData.guardians.some((g) => g.family_id === f.id && norm(g.last_name + " " + g.first_name).includes(q)) || kids(f.id).some((k) => norm(k).includes(q)))).slice(0, 15);
+      $("#pf-res").innerHTML = hits.length ? `<div class="table-wrap"><table><tbody>${hits.map((f) => `<tr><td><b>${esc(f.name)}</b><br><span class="hint">Tutores: ${esc(famData.guardians.filter((g) => g.family_id === f.id).map((g) => g.first_name + " " + g.last_name).join(", ") || "—")} · Hijos: ${esc(kids(f.id).join(", "))}</span></td><td class="num"><button data-pick="${f.id}">Sumar</button></td></tr>`).join("")}</tbody></table></div>` : `<p class="hint">Sin resultados.</p>`;
+      $$("[data-pick]").forEach((b) => (b.onclick = () => run(async () => { check(await fa().from("family_students").insert({ family_id: b.dataset.pick, student_id: sid })); toast("Alumno sumado a la familia"); renderFam(); })));
+    };
+    $("#pf-cancel").onclick = () => (el.innerHTML = "");
+    $("#pf-q").focus();
+  }
+
+  // Docentes y Consulta: contactos de sus cursos (nombre, vínculo y teléfono).
+  async function renderContactos() {
+    if (!F.course) return (box().innerHTML = `<div class="empty">No tenés cursos asignados.</div>`);
+    const [st, cc] = await Promise.all([students(F.course), fa().rpc("course_contacts", { p_course: F.course }).then(check)]);
+    const by = {}; (cc ?? []).forEach((c) => (by[c.student_id] ??= []).push(c));
+    box().innerHTML = `<div class="toolbar">${courseSelect("fc-course", F.course)}<div class="spacer"></div><span class="hint">Para urgencias. El resto de los datos de las familias los tiene Preceptoría.</span></div>
+      <div class="table-wrap"><table><thead><tr><th>Alumno</th><th>Tutor</th><th>Vínculo</th><th>Teléfono</th><th>Otro teléfono</th><th></th></tr></thead>
+      <tbody>${st.map((s) => { const g = by[s.id] ?? []; return g.length ? g.map((c, i) => `<tr>${i ? "<td></td>" : `<td class="name" rowspan="1">${esc(s.full_name)}</td>`}
+        <td>${esc(c.full_name)}</td><td>${esc(c.relation)}</td><td>${esc(c.phone)}</td><td>${esc(c.phone2)}</td>
+        <td>${c.emergency ? '<span class="chip alert">Emergencia</span>' : ""}${c.can_pick_up ? '<span class="chip info">Puede retirar</span>' : ""}</td></tr>`).join("")
+        : `<tr><td class="name">${esc(s.full_name)}</td><td colspan="5" class="muted">Sin datos cargados</td></tr>`; }).join("")}</tbody></table></div>`;
+    $("#fc-course").onchange = (e) => { F.course = e.target.value; renderFam(); };
+  }
+
+  // ============================================================
+  // Importar desde Excel
+  // ============================================================
+  const COLS = [
+    ["student", "Alumno (Apellido, Nombre)", ["alumno", "alumno (apellido, nombre)", "alumno apellido nombre", "estudiante"]],
+    ["course", "Curso", ["curso", "division", "grado"]],
+    ["relation", "Vínculo", ["vinculo", "parentesco", "relacion"]],
+    ["last_name", "Apellido tutor", ["apellido tutor", "apellido", "apellido del tutor"]],
+    ["first_name", "Nombre tutor", ["nombre tutor", "nombre", "nombre del tutor", "nombres"]],
+    ["dni", "DNI", ["dni", "documento", "dni tutor"]],
+    ["email", "Email", ["email", "mail", "correo", "e-mail"]],
+    ["phone", "Teléfono", ["telefono", "celular", "tel"]],
+    ["phone2", "Otro teléfono", ["otro telefono", "telefono 2", "telefono alternativo"]],
+    ["address", "Dirección", ["direccion", "domicilio"]],
+    ["receives_reports", "Recibe informes", ["recibe informes", "informes"]],
+    ["emergency", "Emergencia", ["emergencia", "contacto de emergencia"]],
+    ["can_pick_up", "Puede retirar", ["puede retirar", "retira", "autorizado a retirar"]],
+  ];
+  const normH = (t) => String(t ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+  let xlsxReady;
+  function loadXlsx() {
+    xlsxReady ??= new Promise((ok, err) => {
+      if (window.XLSX) return ok();
+      const s = document.createElement("script");
+      s.src = "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js";
+      s.onload = ok; s.onerror = () => { xlsxReady = null; err(new Error("No se pudo cargar el lector de Excel. Revisá la conexión.")); };
+      document.head.appendChild(s);
+    });
+    return xlsxReady;
+  }
+  async function renderImport() {
+    const r = F.imp;
+    box().innerHTML = `
+      <div class="panel"><h2>Importar padres y tutores desde Excel</h2>
+        <p class="hint">Una fila por tutor y por alumno (si un tutor tiene dos hijos, va en dos filas). Nada se guarda hasta que confirmes la vista previa.
+          Volver a importar el mismo archivo actualiza los datos, no duplica.</p>
+        <div class="toolbar"><label>Archivo (.xlsx, .xls o .csv) <input type="file" id="imp-file" accept=".xlsx,.xls,.csv"></label>
+          <button id="imp-tpl">Descargar plantilla</button></div>
+        <p class="hint">Columnas: ${COLS.map((c) => c[1]).join(" · ")}. "Recibe informes", "Emergencia" y "Puede retirar": Sí o No. El DNI se guarda solo con números.</p>
+      </div>
+      ${r ? importResult(r) : ""}`;
+    $("#imp-tpl").onclick = () => run(async () => {
+      await loadXlsx();
+      const ws = XLSX.utils.aoa_to_sheet([COLS.map((c) => c[1]), ["Pérez, Juan", "J1A", "Madre", "Gómez", "María", "28456112", "maria@ejemplo.com", "11 5555-0101", "", "Calle 123", "Sí", "Sí", "Sí"]]);
+      ws["!cols"] = COLS.map((c) => ({ wch: Math.max(14, c[1].length + 2) }));
+      const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Familias");
+      XLSX.writeFile(wb, "plantilla_familias.xlsx");
+    });
+    $("#imp-file").onchange = (e) => run(async () => {
+      const file = e.target.files[0]; if (!file) return;
+      await loadXlsx();
+      // Un CSV puede venir en UTF-8 o en el formato de Excel en Windows (acentos en latin-1): se prueba UTF-8 primero.
+      const buf = await file.arrayBuffer();
+      let wb;
+      if (/\.csv$/i.test(file.name)) {
+        let text; try { text = new TextDecoder("utf-8", { fatal: true }).decode(buf); } catch { text = new TextDecoder("windows-1252").decode(buf); }
+        wb = XLSX.read(text.replace(/^﻿/, ""), { type: "string" });
+      } else wb = XLSX.read(buf, { type: "array" });
+      const aoa = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: "" });
+      const hi = aoa.findIndex((row) => row.some((c) => ["alumno", "curso"].includes(normH(c).split(" (")[0])));
+      if (hi < 0) throw new Error("No encontré la fila de títulos (tiene que tener al menos las columnas Alumno y Curso).");
+      const head = aoa[hi].map(normH);
+      const idx = Object.fromEntries(COLS.map(([k, , al]) => [k, head.findIndex((h) => al.includes(h) || al.includes(h.split(" (")[0]))]));
+      const missing = COLS.filter(([k]) => ["student", "course", "last_name", "first_name"].includes(k) && idx[k] < 0).map((c) => c[1]);
+      if (missing.length) throw new Error("Faltan columnas: " + missing.join(", "));
+      const rows = aoa.slice(hi + 1).map((row, i) => ({ row: hi + i + 2, ...Object.fromEntries(COLS.map(([k]) => [k, idx[k] >= 0 ? String(row[idx[k]] ?? "").trim() : ""])) }))
+        .filter((x) => x.student || x.last_name || x.first_name);
+      if (!rows.length) throw new Error("El archivo no tiene filas con datos.");
+      const res = check(await fa().rpc("import_guardians", { p_rows: rows, p_dry_run: true }));
+      F.imp = { file: file.name, rows, res, done: false };
+      renderImport();
+    });
+    if (r && !r.done) {
+      $("#imp-go")?.addEventListener("click", () => run(async () => {
+        const bad = new Set(r.res.rows.filter((x) => x.status === "error").map((x) => x.row));
+        const good = r.rows.filter((x) => !bad.has(x.row));
+        const res = check(await fa().rpc("import_guardians", { p_rows: good, p_dry_run: false }));
+        F.imp = { ...r, res: { ...res, errors: r.res.errors, rows: [...res.rows, ...r.res.rows.filter((x) => x.status === "error")] }, done: true };
+        toast(`Importación lista: ${res.new} tutores nuevos, ${res.updated} actualizados`);
+        renderImport();
+      }));
+      $("#imp-cancel")?.addEventListener("click", () => { F.imp = null; renderImport(); });
+    }
+    $("#imp-err")?.addEventListener("click", () => {
+      const byRow = Object.fromEntries(r.rows.map((x) => [x.row, x]));
+      const lines = [["Fila", "Error", ...COLS.map((c) => c[1])], ...r.res.rows.filter((x) => x.status === "error").map((x) => [x.row, x.message, ...COLS.map(([k]) => byRow[x.row]?.[k] ?? "")])];
+      const csv = "﻿" + lines.map((l) => l.map((c) => `"${String(c ?? "").replace(/"/g, '""')}"`).join(";")).join("\r\n");
+      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); a.download = "errores_importacion.csv"; a.click();
+    });
+  }
+  function importResult(r) {
+    const res = r.res, rows = [...res.rows].sort((a, b) => (a.status === "error") === (b.status === "error") ? a.row - b.row : a.status === "error" ? -1 : 1);
+    const byRow = Object.fromEntries(r.rows.map((x) => [x.row, x]));
+    const label = { new: ["edit", "Nuevo"], update: ["info", "Actualiza"], error: ["alert", "Error"] };
+    return `<div class="panel"><h2>${r.done ? "Resultado" : "Vista previa"} · ${esc(r.file)}</h2>
+      <div class="stats"><span><b>${res.new}</b> tutores nuevos</span><span><b>${res.updated}</b> ya cargados (se actualizan)</span><span><b>${res.new_families}</b> familias nuevas</span><span><b class="${res.errors ? "low" : ""}">${res.errors}</b> filas con error</span></div>
+      ${r.done ? `<p class="banner-info">Se guardaron las filas válidas.${res.errors ? " Las filas con error no se importaron: corregilas en el Excel y volvé a importarlo." : ""}</p>` : ""}
+      <div class="table-wrap fam-imp"><table><thead><tr><th>Fila</th><th>Alumno</th><th>Curso</th><th>Tutor</th><th>Resultado</th></tr></thead>
+      <tbody>${rows.map((x) => { const o = byRow[x.row] ?? {}; const [c, l] = label[x.status] ?? ["", x.status]; return `<tr class="${x.status === "error" ? "err" : ""}"><td class="idx">${x.row}</td><td>${esc(o.student)}</td><td>${esc(o.course)}</td>
+        <td>${esc(o.last_name)}, ${esc(o.first_name)} <span class="muted">${esc(o.relation)}</span></td><td><span class="chip ${c}">${l}</span> ${esc(x.message)}</td></tr>`; }).join("")}</tbody></table></div>
+      <div class="toolbar" style="margin-top:.8rem">${res.errors ? `<button id="imp-err">Descargar errores (Excel)</button>` : ""}<div class="spacer"></div>
+        ${r.done ? "" : `<button id="imp-cancel">Cancelar</button><button class="primary" id="imp-go" ${res.new + res.updated ? "" : "disabled"}>Importar ${res.new + res.updated} filas válidas</button>`}</div></div>`;
+  }
+
+  // ============================================================
+  // Informes mensuales
+  // ============================================================
+  async function renderInformes() {
+    if (F.repOpen) return renderReportView();
+    if (!F.course) return (box().innerHTML = `<div class="empty">No tenés cursos asignados.</div>`);
+    const m = F.repMonth, dir = isDir(), teacher = canEdit(F.course) && !dir, staff = isStaff();
+    const st = await students(F.course);
+    const [reps, cfg, att] = await Promise.all([
+      st.length ? fetchAll(() => fa().from("monthly_reports").select("*").in("student_id", st.map((s) => s.id)).eq("month", m)) : [],
+      settings(), yearAttendance(st.map((s) => s.id), m),
+    ]);
+    const R = Object.fromEntries(reps.map((r) => [r.student_id, r]));
+    const mTot = (sid) => att.filter((r) => r.student_id === sid && r.date >= m && r.date <= monthEnd(m)).reduce((a, r) => a + weight(cfg, r.status), 0);
+    const count = (k) => st.filter((s) => (R[s.id]?.status ?? "Draft") === k).length;
+    const canWrite = dir || teacher;
+    box().innerHTML = `
+      <div class="toolbar">${courseSelect("fr-course", F.course)}
+        <label>Mes <input type="month" id="fr-month" value="${m.slice(0, 7)}"></label><div class="spacer"></div>
+        ${teacher ? `<button class="primary" id="fr-present">Presentar todos los que tienen comentario</button>` : ""}
+        ${dir ? `<button class="primary" id="fr-approve" ${count("Under review") ? "" : "disabled"}>Aprobar todos los en revisión (${count("Under review")})</button>` : ""}
+        ${count("Approved") ? `<button id="fr-print">Imprimir aprobados del curso</button>` : ""}</div>
+      <div class="stats"><span><b>${monthName(m)}</b> · ${esc(courseName(F.course))}</span>${Object.entries(REP).map(([k, l]) => `<span class="chip ${REP_CLS[k]}">${count(k)} ${l.toLowerCase()}</span>`).join("")}</div>
+      <p class="hint">${dir ? "Revisá cada informe y aprobalo u observalo, igual que el Daily Plan. Al aprobar se guarda una foto de notas y asistencia."
+        : teacher ? "Escribí el comentario de cada alumno (se guarda solo) y presentalo. Si cambiás un informe aprobado, vuelve a revisión."
+        : staff ? "Preceptoría ve los informes aprobados para imprimirlos y marcarlos como entregados." : "Solo lectura."}</p>
+      <div class="table-wrap"><table class="fam-rep"><thead><tr><th>Alumno</th><th>Estado</th><th>Comentario de la docente</th><th class="num">Faltas mes</th><th></th></tr></thead>
+      <tbody>${st.map((s) => { const r = R[s.id], status = r?.status ?? "Draft"; return `<tr data-sid="${s.id}">
+        <td class="name">${esc(s.full_name)}</td>
+        <td><span class="chip ${REP_CLS[status]}">${REP[status]}</span>${r?.review_comment && status === "Changes requested" ? `<div class="hint">Dirección: “${esc(r.review_comment)}”</div>` : ""}
+          ${r?.delivered_at ? `<div class="hint">Entregado ${fmtTs(r.delivered_at)}</div>` : ""}</td>
+        <td>${canWrite ? `<textarea data-comment rows="2" maxlength="3000" placeholder="Comentario del mes…">${esc(r?.comment)}</textarea>` : esc(r?.comment) || '<span class="muted">—</span>'}</td>
+        <td class="num">${num(mTot(s.id))}</td>
+        <td class="row-actions">
+          ${staff && !dir && status !== "Approved" ? "" : `<button data-view>Ver</button>`}
+          ${teacher && ["Draft", "Changes requested"].includes(status) ? `<button data-present>Presentar</button>` : ""}
+          ${dir && status === "Under review" ? `<button class="primary" data-approve>Aprobar</button><button data-observe>Observar</button>` : ""}
+          ${dir && status === "Approved" ? `<button data-observe>Observar</button>` : ""}
+          ${staff && status === "Approved" ? `<label class="check"><input type="checkbox" data-delivered ${r.delivered_at ? "checked" : ""}> Entregado</label>` : ""}
+        </td></tr>`; }).join("")}</tbody></table></div>`;
+    $("#fr-course").onchange = (e) => { F.course = e.target.value; renderFam(); };
+    $("#fr-month").onchange = (e) => { if (e.target.value) { F.repMonth = e.target.value + "-01"; renderFam(); } };
+    const save = async (sid, patch) => {
+      const r = R[sid];
+      return r ? check(await fa().from("monthly_reports").update(patch).eq("id", r.id).select().single())
+        : check(await fa().from("monthly_reports").insert({ student_id: sid, month: m, ...patch }).select().single());
+    };
+    $$("tr[data-sid]", box()).forEach((tr) => {
+      const sid = tr.dataset.sid, r = R[sid];
+      const ta = $("[data-comment]", tr);
+      if (ta) ta.onchange = () => run(async () => {
+        if (r?.status === "Approved" && !dir && !confirm("Este informe ya está aprobado. Si lo cambiás, vuelve a revisión de Dirección. ¿Seguir?")) { ta.value = r.comment ?? ""; return; }
+        R[sid] = await save(sid, { comment: ta.value.trim() || null }); toast("Comentario guardado");
+        if (r?.status === "Approved" && !dir) renderFam();
+      });
+      $("[data-view]", tr)?.addEventListener("click", () => { F.repOpen = sid; renderFam(); });
+      $("[data-present]", tr)?.addEventListener("click", () => run(async () => {
+        if (!(ta?.value.trim())) return toast("Escribí el comentario antes de presentar.", true);
+        await save(sid, { comment: ta.value.trim(), status: "Under review" }); toast("Informe presentado"); renderFam();
+      }));
+      $("[data-approve]", tr)?.addEventListener("click", () => run(async () => { await save(sid, { status: "Approved" }); toast("Informe aprobado"); renderFam(); }));
+      $("[data-observe]", tr)?.addEventListener("click", () => run(async () => {
+        const c = prompt("Observación para la docente:", r?.review_comment ?? ""); if (c === null) return;
+        await save(sid, { status: "Changes requested", review_comment: c.trim() || null }); toast("Informe observado"); renderFam();
+      }));
+      $("[data-delivered]", tr)?.addEventListener("change", (e) => run(async () => {
+        check(await fa().from("monthly_reports").update({ delivered_at: e.target.checked ? new Date().toISOString() : null }).eq("id", r.id)); toast("Guardado"); renderFam();
+      }));
+    });
+    $("#fr-present")?.addEventListener("click", () => run(async () => {
+      const todo = st.filter((s) => ["Draft", "Changes requested"].includes(R[s.id]?.status ?? "Draft") && R[s.id]?.comment?.trim());
+      const empty = st.filter((s) => !R[s.id]?.comment?.trim()).length;
+      if (!todo.length) return toast("No hay informes con comentario para presentar.", true);
+      if (!confirm(`Se presentan ${todo.length} informes.${empty ? ` ${empty} alumnos no tienen comentario y quedan en borrador.` : ""} ¿Seguir?`)) return;
+      for (const s of todo) await save(s.id, { status: "Under review" });
+      toast(`${todo.length} informes presentados`); renderFam();
+    }));
+    $("#fr-approve")?.addEventListener("click", () => run(async () => {
+      const todo = st.filter((s) => R[s.id]?.status === "Under review");
+      if (!confirm(`¿Aprobar ${todo.length} informes de ${courseName(F.course)}?`)) return;
+      for (const s of todo) await save(s.id, { status: "Approved" });
+      toast(`${todo.length} informes aprobados`); renderFam();
+    }));
+    $("#fr-print")?.addEventListener("click", () => run(async () => {
+      const ok = st.filter((s) => R[s.id]?.status === "Approved");
+      printReports(ok.map((s) => ({ data: R[s.id].snapshot, rep: R[s.id] })));
+    }));
+  }
+
+  // Un informe: la foto aprobada o, mientras no está aprobado, la vista previa con los datos de hoy.
+  async function renderReportView() {
+    const sid = F.repOpen, m = F.repMonth;
+    const rep = check(await fa().from("monthly_reports").select("*").eq("student_id", sid).eq("month", m).maybeSingle());
+    let data = rep?.status === "Approved" ? rep.snapshot : null;
+    if (!data && role() === "preceptoria") { F.repOpen = null; return renderInformes(); }
+    data ??= check(await fa().rpc("report_data", { p_student: sid, p_month: m }));
+    const st = await students(F.course), pos = st.findIndex((s) => s.id === sid), prev = st[pos - 1], next = st[pos + 1];
+    box().innerHTML = `<div class="toolbar no-print"><button id="rv-back">← Volver a la lista</button>
+      <button id="rv-prev" ${prev ? "" : "disabled"}>‹ Anterior</button><button id="rv-next" ${next ? "" : "disabled"}>Siguiente ›</button>
+      <span class="chip ${REP_CLS[rep?.status ?? "Draft"]}">${REP[rep?.status ?? "Draft"]}${rep?.status === "Approved" && rep.reviewed_at ? " · " + fmtTs(rep.reviewed_at) : ""}</span>
+      ${rep?.status === "Approved" ? "" : `<span class="hint">Vista previa con los datos de hoy: la versión final se guarda al aprobar.</span>`}
+      <div class="spacer"></div><button id="rv-print">Imprimir</button>${isStaff() && rep?.status === "Approved" ? `<button id="rv-family">Imprimir familia (todos los hermanos)</button>` : ""}</div>
+      ${reportHTML(data, rep)}`;
+    $("#rv-back").onclick = () => { F.repOpen = null; renderFam(); };
+    $("#rv-prev").onclick = () => { F.repOpen = prev.id; renderFam(); };
+    $("#rv-next").onclick = () => { F.repOpen = next.id; renderFam(); };
+    $("#rv-print").onclick = () => printReports([{ data, rep }]);
+    $("#rv-family")?.addEventListener("click", () => run(async () => {
+      const fams = (await fetchAll(() => fa().from("family_students").select("*").eq("student_id", sid))).map((l) => l.family_id);
+      if (!fams.length) return toast("Este alumno no tiene familia cargada: se imprime solo su informe.", true), printReports([{ data, rep }]);
+      const kids = [...new Set((await fetchAll(() => fa().from("family_students").select("*").in("family_id", fams))).map((l) => l.student_id))];
+      const reps = await fetchAll(() => fa().from("monthly_reports").select("*").in("student_id", kids).eq("month", m));
+      const ok = reps.filter((r) => r.status === "Approved");
+      const missing = kids.length - ok.length;
+      if (missing && !confirm(`${missing} de los ${kids.length} hermanos todavía no tienen el informe de ${monthName(m)} aprobado. ¿Imprimir los ${ok.length} aprobados?`)) return;
+      printReports(ok.sort((a, b) => a.snapshot.student.full_name.localeCompare(b.snapshot.student.full_name)).map((r) => ({ data: r.snapshot, rep: r })));
+    }));
+  }
+
+  function reportHTML(d, rep) {
+    if (!d) return `<div class="empty">Sin datos.</div>`;
+    const a = d.attendance ?? {};
+    const fam = (d.families ?? []).map((f) => f.name).join(" / ");
+    const gs = (d.families ?? []).flatMap((f) => f.guardians ?? []);
+    const ev = d.evaluations ?? [];
+    const tg = (d.term_grades ?? []).filter((t) => t.score != null);
+    const sc = (e) => e.recovery_score != null ? `<s class="muted">${num(e.score)}</s> ${grade(e.recovery_score)} <span class="rec-tag">R</span>` : grade(e.score);
+    return `<article class="mreport">
+      <header class="mr-head"><div><img src="img/escudo.png" alt="" class="mr-crest"><div><h3>Monthly Report · ${esc(monthEn(d.month))}</h3><div>Farmingdale College · English Department</div></div></div>
+        <div class="mr-who"><b>${esc(d.student.full_name)}</b><br>${esc(d.student.course)}${fam ? `<br><small>Familia ${esc(fam)}</small>` : ""}${gs.length ? `<br><small>${esc(gs.map((g) => `${g.name} (${g.relation})`).join(" · "))}</small>` : ""}</div></header>
+      <h4>Evaluaciones del mes</h4>
+      ${ev.length ? `<table><thead><tr><th>Materia</th><th>Evaluación</th><th>Fecha</th><th class="num">Nota</th></tr></thead>
+        <tbody>${ev.map((e) => `<tr><td>${esc(e.subject)}</td><td>${esc(e.name)}</td><td>${fmtDate(e.date)}</td><td class="num">${sc(e)}</td></tr>`).join("")}</tbody></table>` : `<p class="muted">No hubo evaluaciones cargadas en el mes.</p>`}
+      <h4>Promedio parcial · ${["", "1st", "2nd", "3rd"][d.term] ?? ""} Term</h4>
+      ${tg.length ? `<table><tbody>${tg.map((t) => `<tr><td>${esc(t.subject)}</td><td class="num">${grade(t.score)}</td></tr>`).join("")}
+        ${d.official_avg != null ? `<tr class="mr-official"><td><b>Nota oficial de Inglés</b> <small class="muted">(parcial)</small></td><td class="num"><b>${grade(d.official_avg)}</b></td></tr>` : ""}</tbody></table>` : `<p class="muted">Todavía no hay notas del trimestre.</p>`}
+      <h4>Asistencia</h4>
+      <div class="mr-stats">
+        <div><b>${a.school_days ?? 0}</b><span>días de clase</span></div>
+        <div><b>${a.absent ?? 0}</b><span>ausencias${a.absent_justified ? ` (${a.absent_justified} justificadas)` : ""}</span></div>
+        <div><b>${a.late ?? 0}</b><span>llegadas tarde</span></div>
+        <div><b>${a.early_leave ?? 0}</b><span>retiros anticipados</span></div>
+        <div><b>${num(a.year_total)} / ${num(a.yearly_limit)}</b><span>faltas en el año</span></div>
+      </div>
+      <h4>Comentario de la docente</h4>
+      <p class="mr-comment">${rep?.comment ? esc(rep.comment).replace(/\n/g, "<br>") : '<span class="muted">Sin comentario.</span>'}</p>
+      ${rep?.status === "Approved" && rep.reviewed_at ? `<p class="mr-foot">Aprobado por Dirección el ${fmtTs(rep.reviewed_at)}</p>` : ""}
+    </article>`;
+  }
+
+  async function printReports(list) {
+    if (!list.length) return toast("No hay informes aprobados para imprimir.", true);
+    let pb = $("#print-all");
+    if (!pb) { pb = document.createElement("div"); pb.id = "print-all"; document.body.appendChild(pb); }
+    pb.innerHTML = list.map((x) => `<div class="print-page">${reportHTML(x.data, x.rep)}</div>`).join("");
+    document.body.classList.add("printing-all");
+    const done = () => { document.body.classList.remove("printing-all"); pb.innerHTML = ""; window.removeEventListener("afterprint", done); };
+    window.addEventListener("afterprint", done);
+    await Promise.all([...pb.querySelectorAll("img")].map((i) => i.complete ? null : new Promise((r) => { i.onload = i.onerror = r; })));
+    window.print();
+  }
+
+  // ============================================================
+  // Ajustes: días sin clase (Dirección y Preceptoría) y cómputo de faltas (Dirección)
+  // ============================================================
+  async function renderAjustes() {
+    cache.settings = null; cache.daysOff = null;
+    const [cfg, off] = await Promise.all([settings(), daysOff()]);
+    const dir = isDir();
+    const y = F.date.slice(0, 4);
+    box().innerHTML = `
+      <div class="fam-grid two">
+        <div class="panel"><h2>Días sin clase</h2>
+          <p class="hint">Feriados, jornadas y vacaciones. No se carga asistencia y no cuentan como días de clase.</p>
+          <div class="row"><label>Desde <input type="date" id="do-from"></label><label>Hasta (opcional) <input type="date" id="do-to"></label></div>
+          <div class="row"><label>Motivo <input id="do-reason" maxlength="120" placeholder="Ej.: Feriado · Día de la Bandera"></label></div>
+          <button class="primary" id="do-add">Agregar</button>
+          <div class="table-wrap" style="margin-top:.8rem"><table><tbody>${Object.entries(off).filter(([d]) => d.startsWith(y)).map(([d, r]) => `<tr><td class="nowrap">${fmtDate(d)}</td><td>${esc(r)}</td><td class="num"><button class="link" data-deloff="${d}">Quitar</button></td></tr>`).join("") || `<tr><td class="muted">Sin días cargados en ${y}.</td></tr>`}</tbody></table></div>
+        </div>
+        <div class="panel"><h2>Cómputo de faltas</h2>
+          <p class="hint">${dir ? "Solo Dirección puede cambiarlo." : "Lo define Dirección."} Un ausente vale 1 falta.</p>
+          <div class="row"><label>Llegada tarde vale <input id="st-late" type="number" step="0.25" min="0" max="1" value="${cfg.late_weight}" ${dir ? "" : "disabled"}></label>
+            <label>Retiro anticipado vale <input id="st-early" type="number" step="0.25" min="0" max="1" value="${cfg.early_weight}" ${dir ? "" : "disabled"}></label></div>
+          <div class="row"><label>Límite de faltas por año <input id="st-limit" type="number" step="1" min="1" value="${cfg.yearly_limit}" ${dir ? "" : "disabled"}></label>
+            <label>Avisar al llegar al (%) <input id="st-warn" type="number" step="5" min="1" max="100" value="${cfg.warn_pct}" ${dir ? "" : "disabled"}></label></div>
+          ${dir ? `<button class="primary" id="st-save">Guardar</button>` : ""}
+        </div>
+      </div>`;
+    $("#do-add").onclick = () => run(async () => {
+      const from = $("#do-from").value, to = $("#do-to").value || from, reason = $("#do-reason").value.trim();
+      if (!from || !reason) return toast("Elegí la fecha y escribí el motivo.", true);
+      if (to < from) return toast("La fecha final es anterior a la inicial.", true);
+      const rows = []; for (let d = from; d <= to; d = addDays(d, 1)) if (!isWeekend(d)) rows.push({ date: d, reason });
+      if (rows.length > 60) return toast("Máximo 60 días por vez.", true);
+      if (rows.length) check(await fa().from("days_off").upsert(rows));
+      toast(`${rows.length} días sin clase agregados`); renderFam();
+    });
+    $$("[data-deloff]").forEach((b) => (b.onclick = () => run(async () => { check(await fa().from("days_off").delete().eq("date", b.dataset.deloff)); renderFam(); })));
+    $("#st-save")?.addEventListener("click", () => run(async () => {
+      check(await fa().from("settings").update({ late_weight: Number($("#st-late").value), early_weight: Number($("#st-early").value),
+        yearly_limit: Number($("#st-limit").value), warn_pct: Number($("#st-warn").value) }).eq("id", 1));
+      toast("Guardado"); renderFam();
+    }));
+  }
+})();

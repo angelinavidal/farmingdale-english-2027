@@ -36,7 +36,7 @@ Deno.serve(async (req) => {
       const email = String(body.email ?? "").trim().toLowerCase();
       const role = String(body.role ?? "");
       if (!email.includes("@")) return json({ error: "Email inválido" }, 400);
-      if (!["direccion", "docente", "consulta", "impresion"].includes(role)) return json({ error: "Rol inválido" }, 400);
+      if (!["direccion", "docente", "consulta", "impresion", "preceptoria"].includes(role)) return json({ error: "Rol inválido" }, 400);
 
       let userId: string | undefined;
       const { data: inv, error } = await admin.auth.admin.inviteUserByEmail(email, {

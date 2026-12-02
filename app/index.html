@@ -81,6 +81,13 @@
           <span class="hub-tags"><span>Unidades</span><span>Semanas</span><span>Impresión</span></span>
           <span class="hub-card-go">Entrar <span class="hub-arrow">→</span></span>
         </button>
+        <button class="hub-card" data-enter="familias" style="--c:#2f5d8a;--c-soft:#e8eff7">
+          <span class="hub-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="7" r="3" /><circle cx="17" cy="9" r="2.4" /><path d="M2.5 19.5c.5-3.4 2.7-5.3 5.5-5.3s5 1.9 5.5 5.3" /><path d="M13.5 15.2c1-.9 2.2-1.4 3.5-1.4 2.3 0 4 1.6 4.5 4.6" /></svg></span>
+          <span class="hub-card-title">Families &amp; Attendance</span>
+          <span class="hub-card-text">Asistencia, padres y tutores e informes mensuales para las familias.</span>
+          <span class="hub-tags"><span>Asistencia</span><span>Familias</span><span>Informes</span></span>
+          <span class="hub-card-go">Entrar <span class="hub-arrow">→</span></span>
+        </button>
         <button class="hub-card only-dir" data-enter="admin" hidden style="--c:#7a1f2b;--c-soft:#f6e9eb">
           <span class="hub-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5" /><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.8c1.7.8 2.8 2.5 3 5.2" /></svg></span>
           <span class="hub-card-title">Administrator</span>
@@ -117,6 +124,19 @@
     <main id="admin-main"></main>
   </div>
 
+  <!-- Families & Attendance (014): asistencia, familias e informes mensuales -->
+  <div id="view-fam" hidden>
+    <header class="topbar">
+      <button class="ghost" data-go="hub">← Inicio</button>
+      <div class="brand-sm"><span class="crest-badge"><img src="img/escudo.png" alt=""></span><span class="brand-name">Families &amp; Attendance</span> <span class="brand-sub">English 2027</span></div>
+      <div class="spacer"></div>
+      <div class="who"><span id="fam-who-name"></span> <span id="fam-who-role" class="pill"></span></div>
+      <button class="logout ghost">Exit</button>
+    </header>
+    <nav class="tabs" id="fam-tabs"></nav>
+    <main id="fam-main"></main>
+  </div>
+
   <!-- App: Student Assessment & Progress (Evaluaciones) -->
   <div id="view-app" hidden>
     <header class="topbar">
@@ -149,6 +169,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
   <script src="config.js"></script>
+  <script src="familias.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -27,7 +27,7 @@ const sb = VIEW_AS.on
 window.FD_SB = sb;
 window.FD_COMPRESS_URL = CFG.COMPRESS_URL || "";   // la planificación (misma sesión) sube sus adjuntos con este cliente
 
-const ROLE_LABEL = { direccion: "Dirección", docente: "Docente", consulta: "Consulta", impresion: "Impresión" };
+const ROLE_LABEL = { direccion: "Dirección", docente: "Docente", consulta: "Consulta", impresion: "Impresión", preceptoria: "Preceptoría" };
 const S = {
   user: null, profile: null, access: [], courses: [], subjects: [],
   course: null, term: 1, tab: "general", students: [],
@@ -129,7 +129,7 @@ const subjectName = (id) => S.subjects.find((s) => s.id === id)?.name ?? id;
 const avgSubjects = () => S.subjects.filter((s) => s.in_official_avg);
 
 function show(view) {
-  for (const v of ["login", "password", "pending", "hub", "plan", "admin", "app"]) $("#view-" + v).hidden = v !== view;
+  for (const v of ["login", "password", "pending", "hub", "plan", "admin", "app", "fam"]) $("#view-" + v).hidden = v !== view;
 }
 
 // ---------- autenticación ----------
@@ -234,8 +234,8 @@ async function start() {
     S.course = S.courses.some((c) => c.id === saved) ? saved : S.courses[0]?.id ?? null;
     S.term = Number(localGet("term")) || 1;
     sel.value = S.course ?? ""; $("#sel-term").value = S.term;
-    // Impresión entra directo a su lista (no ve Evaluaciones).
-    if (S.profile.role === "impresion") enterPlan(); else enterHub();
+    // Impresión entra directo a su lista y Preceptoría a Families & Attendance (no ven Evaluaciones).
+    if (S.profile.role === "impresion") enterPlan(); else if (S.profile.role === "preceptoria") enterFam(); else enterHub();
   });
 }
 
@@ -254,7 +254,7 @@ function showViewAsBar() {
 function paintWho() {
   const name = S.profile?.full_name || S.profile?.email || "";
   const role = ROLE_LABEL[S.profile?.role] ?? "";
-  for (const p of ["", "hub-", "plan-", "admin-"]) {
+  for (const p of ["", "hub-", "plan-", "admin-", "fam-"]) {
     $("#" + p + "who-name").textContent = name;
     $("#" + p + "who-role").textContent = role;
   }
@@ -322,10 +322,12 @@ document.addEventListener("click", async (e) => {
   const g = e.target.closest("[data-enter],[data-go]"); if (!g) return;
   const target = g.dataset.enter || g.dataset.go;
   await flushPlan();
-  if (target === "evaluaciones" && S.profile?.role !== "impresion") enterEvaluaciones();
-  else if (target === "planificacion") enterPlan();
+  const role = S.profile?.role;
+  if (target === "evaluaciones" && !["impresion", "preceptoria"].includes(role)) enterEvaluaciones();
+  else if (target === "planificacion" && role !== "preceptoria") enterPlan();
+  else if (target === "familias" && role !== "impresion") enterFam();
   else if (target === "admin") enterAdmin();
-  else if (target === "hub" && S.profile?.role !== "impresion") enterHub();
+  else if (target === "hub" && !["impresion", "preceptoria"].includes(role)) enterHub();
 });
 function localGet(k) { try { return localStorage.getItem("fd_" + k); } catch { return null; } }
 function localSet(k, v) { try { localStorage.setItem("fd_" + k, v); } catch { /* sin almacenamiento */ } }
@@ -1407,7 +1409,7 @@ async function renderAdmin() {
       <div class="row">
         <label>Email <input id="i-email" type="email"></label>
         <label>Nombre <input id="i-name"></label>
-        <label>Rol <select id="i-role"><option value="docente">Docente</option><option value="consulta">Consulta (solo lectura)</option><option value="impresion">Impresión (solo lista de impresión)</option><option value="direccion">Dirección</option></select></label>
+        <label>Rol <select id="i-role"><option value="docente">Docente</option><option value="consulta">Consulta (solo lectura)</option><option value="impresion">Impresión (solo lista de impresión)</option><option value="preceptoria">Preceptoría (asistencia y familias)</option><option value="direccion">Dirección</option></select></label>
       </div>
       <button class="primary" id="i-send">Enviar invitación</button>
     </div>
@@ -1417,7 +1419,7 @@ async function renderAdmin() {
       <tbody>${users.map((u) => `<tr class="${u.active ? "" : "inactive"}">
         <td>${esc(u.full_name || "—")}<br><span class="hint">${esc(u.email)}</span></td>
         <td>${u.role ? ROLE_LABEL[u.role] : '<span class="hint">sin rol</span>'}${u.active ? "" : " · inactivo"}</td>
-        <td>${u.role === "direccion" ? '<span class="chip edit">Todos (edición)</span>' :
+        <td>${u.role === "direccion" ? '<span class="chip edit">Todos (edición)</span>' : u.role === "preceptoria" ? '<span class="chip">Todos (asistencia y familias)</span>' :
           (accBy[u.id] ?? []).sort((a, b) => a.course_id.localeCompare(b.course_id)).map((a) => `<span class="chip ${a.can_edit ? "edit" : ""}">${esc(a.course_id)}${a.can_edit ? " ✎" : ""}</span>`).join("") || '<span class="hint">ninguno</span>'}</td>
         <td class="num"><div class="row-actions">${u.active && u.role && u.role !== "direccion"
           ? `<button data-view-as="${u.id}" title="Abre en una pestaña nueva la sesión de este usuario">Ver como</button>`
@@ -1466,7 +1468,7 @@ function editUser(u, acc) {
     <div class="row">
       <label>Nombre <input id="u-name" value="${esc(u.full_name)}"></label>
       <label>Rol <select id="u-role" ${self ? "disabled" : ""}>
-        ${["docente", "consulta", "impresion", "direccion"].map((r) => `<option value="${r}" ${u.role === r ? "selected" : ""}>${ROLE_LABEL[r]}</option>`).join("")}</select></label>
+        ${["docente", "consulta", "impresion", "preceptoria", "direccion"].map((r) => `<option value="${r}" ${u.role === r ? "selected" : ""}>${ROLE_LABEL[r]}</option>`).join("")}</select></label>
     </div>
     <div id="u-courses">
       <div class="hint">Cursos (Dirección ve y edita todos; no hace falta asignarle).</div>
@@ -1483,8 +1485,8 @@ function editUser(u, acc) {
     <p class="hint">Cambiar asignaciones o desactivar un usuario no borra ninguna nota.</p>
   </div>`;
   box.scrollIntoView({ behavior: "smooth" });
-  // Dirección ve todo e Impresión no usa cursos: a ninguno de los dos se le asignan cursos.
-  const syncRole = () => ($("#u-courses").hidden = ["direccion", "impresion"].includes($("#u-role").value));
+  // Dirección y Preceptoría ven todos los cursos e Impresión no usa cursos: a ninguno se le asignan cursos.
+  const syncRole = () => ($("#u-courses").hidden = ["direccion", "impresion", "preceptoria"].includes($("#u-role").value));
   $("#u-role").onchange = () => {
     // Un usuario de consulta nunca edita: se fuerzan sus cursos a solo lectura.
     if ($("#u-role").value === "consulta") $$("[data-course]", box).forEach((s) => s.value === "edit" && (s.value = "read"));
@@ -1502,7 +1504,7 @@ function editUser(u, acc) {
   $("#u-save").onclick = () => run(async () => {
     const role = $("#u-role").value;
     check(await sb.from("profiles").update({ full_name: $("#u-name").value.trim() || null, ...(self ? {} : { role }) }).eq("id", u.id));
-    const want = ["direccion", "impresion"].includes(role) ? [] : $$("[data-course]", box).filter((s) => s.value).map((s) => ({ user_id: u.id, course_id: s.dataset.course, can_edit: role === "docente" && s.value === "edit" }));
+    const want = ["direccion", "impresion", "preceptoria"].includes(role) ? [] : $$("[data-course]", box).filter((s) => s.value).map((s) => ({ user_id: u.id, course_id: s.dataset.course, can_edit: role === "docente" && s.value === "edit" }));
     const wantIds = want.map((w) => w.course_id);
     const remove = acc.map((a) => a.course_id).filter((c) => !wantIds.includes(c));
     if (remove.length) check(await sb.from("course_access").delete().eq("user_id", u.id).in("course_id", remove));
@@ -1522,7 +1524,8 @@ function editUser(u, acc) {
 
 async function loadLog() {
   const log = check(await sb.from("audit_log").select("*").order("at", { ascending: false }).limit(200));
-  const TABLE = { assessments: "Evaluación", assessment_scores: "Nota de evaluación", term_grades: "Nota trimestral", profiles: "Usuario", course_access: "Asignación", students: "Alumno" };
+  const TABLE = { assessments: "Evaluación", assessment_scores: "Nota de evaluación", term_grades: "Nota trimestral", profiles: "Usuario", course_access: "Asignación", students: "Alumno",
+    attendance: "Asistencia", families: "Familia", guardians: "Tutor", family_students: "Alumno en familia", monthly_reports: "Informe mensual", days_off: "Día sin clase", settings: "Cómputo de faltas" };
   const ACTION = { INSERT: "creó", UPDATE: "modificó", DELETE: "eliminó", INVITE: "invitó", VIEW_AS: "abrió la sesión de" };
   const detail = (r) => {
     const d = r.new_data ?? r.old_data ?? {};
