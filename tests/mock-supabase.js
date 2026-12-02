@@ -63,8 +63,11 @@
       });
     }
     const withItems = new Set(T.assessment_items.map((i) => i.assessment_id));
-    for (const a of T.assessments) if (!withItems.has(a.id)) for (const st of T.students) if (st.course_id === a.course_id)
-      T.assessment_scores.push({ assessment_id: a.id, student_id: st.id, score: 4 + Math.floor(Math.random() * 6), observation: null, ...meta });
+    for (const a of T.assessments) if (!withItems.has(a.id)) for (const st of T.students) if (st.course_id === a.course_id) {
+      const sc0 = 4 + Math.floor(Math.random() * 6);
+      // Demo: a algunos de los que sacaron menos de 7 ya se les tomó recuperatorio.
+      T.assessment_scores.push({ assessment_id: a.id, student_id: st.id, score: sc0, recovery_score: sc0 < 7 && Math.random() < 0.4 ? Math.min(10, sc0 + 2 + Math.floor(Math.random() * 3)) : null, observation: null, ...meta });
+    }
     recalcPractice(); recalcTermGrades();
     const pick = () => ["C", "C", "U", "U", "U", "S", "S", "N"][Math.floor(Math.random() * 8)];
     for (const st of T.students) for (const d of T.report_descriptors) for (const term of [1, 2])
@@ -112,7 +115,7 @@
       if (sc.score == null) continue;
       const a = T.assessments.find((x) => x.id === sc.assessment_id);
       const k = [sc.student_id, a.subject_id, a.term].join("|");
-      (m[k] ??= { student_id: sc.student_id, course_id: a.course_id, subject_id: a.subject_id, term: a.term, sum: 0, n: 0 }); m[k].sum += sc.score; m[k].n++;
+      (m[k] ??= { student_id: sc.student_id, course_id: a.course_id, subject_id: a.subject_id, term: a.term, sum: 0, n: 0 }); m[k].sum += Number(sc.recovery_score ?? sc.score); m[k].n++;
     }
     return Object.values(m).map((x) => ({ ...x, avg_score: Math.round(x.sum / x.n * 100) / 100 }));
   }
@@ -157,13 +160,17 @@
     }
     T.assessment_scores = T.assessment_scores.filter((x) => !byA[x.assessment_id] || x.score != null || x.observation);
   }
+  // Igual que la migración 012: recuperatorio solo con nota original menor que 7.
+  const recErr = (r) => r.recovery_score == null ? null
+    : r.recovery_score < 1 || r.recovery_score > 10 ? { data: null, error: { message: "recovery_score_check" } }
+    : r.score == null || r.score >= 7 ? { data: null, error: { message: `El recuperatorio es solo para notas menores que 7 (la nota del alumno es ${r.score ?? "vacía"}). Borrá primero la nota del recuperatorio.` } } : null;
   function recalcTermGrades() {
     const aById = Object.fromEntries(T.assessments.map((a) => [a.id, a]));
     const acc = {};
     for (const sc of T.assessment_scores) {
       const a = aById[sc.assessment_id]; if (!a || sc.score == null) continue;
       const k = [sc.student_id, a.subject_id, a.term].join("|");
-      (acc[k] ??= { student_id: sc.student_id, subject_id: a.subject_id, term: a.term, sum: 0, n: 0 }); acc[k].sum += sc.score; acc[k].n++;
+      (acc[k] ??= { student_id: sc.student_id, subject_id: a.subject_id, term: a.term, sum: 0, n: 0 }); acc[k].sum += Number(sc.recovery_score ?? sc.score); acc[k].n++;
     }
     const key = (g) => [g.student_id, g.subject_id, g.term].join("|");
     const seen = new Set();
@@ -283,6 +290,7 @@
           if (r.score != null && (r.score < 1 || r.score > 10)) return { data: null, error: { message: "score_check" } };
           if (t === "item_scores") { const it = T.assessment_items.find((i) => i.id === r.item_id); if (r.points < 0 || r.points > it.max_points) return { data: null, error: { message: `El puntaje (${r.points}) supera el máximo del ítem (${it.max_points})` } }; }
           const k = PK[t], ex = k && all.find((x) => k.every((c) => x[c] === r[c]));
+          if (t === "assessment_scores") { const e = recErr(this.op === "upsert" && ex ? { ...ex, ...r } : r); if (e) return e; }
           if (ex && this.op === "upsert") { const o = { ...ex }; Object.assign(ex, stamp(r)); log("UPDATE", o, ex); out.push(ex); }
           else if (t === "planificacion.week_plans" && all.some((x) => x.unit_id === r.unit_id && x.week === r.week)) return { data: null, error: { message: "duplicate key value violates unique constraint" } };
           else { r = stamp({ id: r.id ?? uuid(), ...r }, true);
@@ -291,6 +299,7 @@
         }
       } else if (this.op === "update") {
         out = match.filter((r) => writable(t, r));
+        if (t === "assessment_scores") for (const r of out) { const e = recErr({ ...r, ...this.v }); if (e) return e; }
         out.forEach((r) => { const o = { ...r }; Object.assign(r, stamp(this.v));
           if (t === "planificacion.week_plans") {   // como el disparador de 011: versión y revisión
             r.version = JSON.stringify(o.data) !== JSON.stringify(r.data) ? o.version + 1 : o.version;

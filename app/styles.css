@@ -432,3 +432,13 @@ select.acc-sel.acc-none { background: #fff; }
 /* Administrator · Usuarios: "Ver como" y "Editar" alineados en columnas (lugar vacío si no hay "Ver como") */
 .row-actions { display: flex; gap: .4rem; justify-content: flex-end; white-space: nowrap; }
 .row-actions .slot { visibility: hidden; }
+
+/* Recuperatorio: la nota original tachada y la del recuperatorio, que es la que cuenta */
+.orig { text-decoration: line-through; color: var(--muted); font-size: .85em; margin-right: .15rem; }
+.rec-tag { display: inline-block; margin-left: .25rem; padding: 0 .3rem; border-radius: 4px; font-size: .68rem; font-weight: 700; line-height: 1.4; background: #e8eef8; color: #1f5fa8; vertical-align: middle; }
+th.rec-col, td.rec-col { background: #f5f8fc; }
+input.rec:disabled { background: transparent; border-color: transparent; }
+tr.has-rec input.score { text-decoration: line-through; color: var(--muted); }
+input.rec { width: 4.5rem; text-align: center; font-weight: 700; color: #1f5fa8; }
+input.rec.low { color: var(--accent); }
+input.rec.bad { border-color: var(--accent); background: rgb(255, 240, 242); }
