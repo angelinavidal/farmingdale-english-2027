@@ -27,7 +27,7 @@ const sb = VIEW_AS.on
 window.FD_SB = sb;
 window.FD_COMPRESS_URL = CFG.COMPRESS_URL || "";   // la planificación (misma sesión) sube sus adjuntos con este cliente
 
-const ROLE_LABEL = { direccion: "Dirección", docente: "Docente", consulta: "Consulta", impresion: "Impresión", preceptoria: "Preceptoría" };
+const ROLE_LABEL = { direccion: "Dirección", docente: "Docente", consulta: "Consulta", impresion: "Impresión", preceptoria: "Preceptoría", familia: "Familia" };
 const S = {
   user: null, profile: null, access: [], courses: [], subjects: [],
   course: null, term: 1, tab: "general", students: [],
@@ -129,7 +129,7 @@ const subjectName = (id) => S.subjects.find((s) => s.id === id)?.name ?? id;
 const avgSubjects = () => S.subjects.filter((s) => s.in_official_avg);
 
 function show(view) {
-  for (const v of ["login", "password", "pending", "hub", "plan", "admin", "app", "fam"]) $("#view-" + v).hidden = v !== view;
+  for (const v of ["login", "password", "pending", "hub", "plan", "admin", "app", "fam", "portal"]) $("#view-" + v).hidden = v !== view;
 }
 
 // ---------- autenticación ----------
@@ -235,7 +235,7 @@ async function start() {
     S.term = Number(localGet("term")) || 1;
     sel.value = S.course ?? ""; $("#sel-term").value = S.term;
     // Impresión entra directo a su lista y Preceptoría a Families & Attendance (no ven Evaluaciones).
-    if (S.profile.role === "impresion") enterPlan(); else if (S.profile.role === "preceptoria") enterFam(); else enterHub();
+    if (S.profile.role === "impresion") enterPlan(); else if (S.profile.role === "preceptoria") enterFam(); else if (S.profile.role === "familia") enterPortal(); else enterHub();
   });
 }
 
@@ -323,6 +323,7 @@ document.addEventListener("click", async (e) => {
   const target = g.dataset.enter || g.dataset.go;
   await flushPlan();
   const role = S.profile?.role;
+  if (role === "familia") return;   // las familias solo usan su portal
   if (target === "evaluaciones" && !["impresion", "preceptoria"].includes(role)) enterEvaluaciones();
   else if (target === "planificacion" && role !== "preceptoria") enterPlan();
   else if (target === "familias" && role !== "impresion") enterFam();
@@ -1396,11 +1397,14 @@ async function renderAlertas() {
 // ---------- Administración (solo Dirección) ----------
 async function renderAdmin() {
   if (!isDir()) return (main().innerHTML = `<div class="empty">Solo Dirección.</div>`);
-  const [users, access] = await Promise.all([
+  const [allUsers, access] = await Promise.all([
     fetchAll(() => sb.from("profiles").select("*").order("role").order("email")),
     fetchAll(() => sb.from("course_access").select("*")),
   ]);
   const accBy = {}; access.forEach((a) => (accBy[a.user_id] ??= []).push(a));
+  // Las cuentas de familias se administran desde Families & Attendance (no se listan acá).
+  const famCount = allUsers.filter((u) => u.role === "familia").length;
+  const users = allUsers.filter((u) => u.role !== "familia");
 
   main().innerHTML = `
     <div class="panel">
@@ -1425,7 +1429,7 @@ async function renderAdmin() {
           ? `<button data-view-as="${u.id}" title="Abre en una pestaña nueva la sesión de este usuario">Ver como</button>`
           : `<button class="slot" tabindex="-1" aria-hidden="true">Ver como</button>`}<button data-edit="${u.id}">Editar</button></div></td></tr>`).join("")}</tbody>
     </table></div>
-    <p class="hint">✎ = puede cargar y modificar notas. Sin ✎ = solo lectura.</p>
+    <p class="hint">✎ = puede cargar y modificar notas. Sin ✎ = solo lectura.${famCount ? ` · Además hay ${famCount} cuentas de familias: se administran desde Families &amp; Attendance → App familias.` : ""}</p>
     <div id="user-editor"></div>
     <h2 style="margin-top:1.5rem">Registro de cambios</h2>
     <div class="toolbar"><button id="load-log">Ver últimos 200 cambios</button></div>

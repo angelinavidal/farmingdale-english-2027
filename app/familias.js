@@ -3,7 +3,7 @@
  * nunca al cargar. Los permisos reales los aplica la base; acá solo se arma la pantalla coherente con el rol. */
 "use strict";
 (function () {
-  const F = { tab: "asis", view: "lista", course: null, date: null, calMonth: null, calWho: "curso",
+  const F = { tab: "msg", view: "lista", course: null, date: null, calMonth: null, calWho: "curso",
     famCourse: null, famStudent: null, famQuery: "", repMonth: null, repOpen: null, imp: null };
   const fa = () => sb.schema("familias");
   const role = () => S.profile?.role;
@@ -28,6 +28,59 @@
   const ST_SHORT = { absent: "aus.", late: "tarde", early_leave: "ret." };
   const REP = { Draft: "Borrador", "Under review": "En revisión", "Changes requested": "Observado", Approved: "Aprobado" };
   const REP_CLS = { Draft: "", "Under review": "info", "Changes requested": "warn", Approved: "ok" };
+
+  // ---------- envío por mail (015/016) ----------
+  async function mailCall(body) {
+    const { data, error } = await sb.functions.invoke("send-report-emails", { body });
+    if (error) {
+      const detail = await error.context?.json?.().catch(() => null);
+      throw new Error(detail?.error || error.message);
+    }
+    if (data?.error) throw new Error(data.error);
+    return data;
+  }
+  // Encola y, si el proveedor está configurado, manda enseguida la primera tanda (el resto lo manda el cron).
+  async function queueAndSend(rpcName, args) {
+    const r = check(await fa().rpc(rpcName, args));
+    const parts = [`${r.queued} mails en la cola`];
+    if (r.already_sent) parts.push(`${r.already_sent} ya enviados (no se repiten)`);
+    if (r.already_pending) parts.push(`${r.already_pending} ya estaban en la cola`);
+    if (r.no_recipients?.length) parts.push(`${r.no_recipients.length} sin email de tutor: ${r.no_recipients.slice(0, 5).join("; ")}${r.no_recipients.length > 5 ? "…" : ""}`);
+    toast(parts.join(" · "), !!r.no_recipients?.length);
+    if (r.queued) {
+      try { const p = await mailCall({ action: "process" }); toast(`Enviados ${p.sent}${p.failed ? ` · ${p.failed} con error` : ""}${p.pending ? ` · ${p.pending} quedan en la cola (salen solos de a tandas)` : ""}`, !!p.failed); }
+      catch (e) { toast("Quedaron en la cola: " + e.message, true); }
+    }
+    return r;
+  }
+  // ---------- invitaciones al portal de familias (017/018) ----------
+  async function inviteCall() {
+    const { data, error } = await sb.functions.invoke("family-invites", { body: { action: "process" } });
+    if (error) { const d = await error.context?.json?.().catch(() => null); throw new Error(d?.error || error.message); }
+    if (data?.error) throw new Error(data.error);
+    return data;
+  }
+  async function queueInvites(ids, resend = false) {
+    const r = check(await fa().rpc("queue_invites", { p_guardian_ids: ids, p_resend: resend }));
+    const parts = [`${r.queued} invitaciones en la cola`];
+    if (r.already_active) parts.push(`${r.already_active} ya tenían cuenta`);
+    if (r.already_pending) parts.push(`${r.already_pending} ya estaban en la cola`);
+    if (r.no_email) parts.push(`${r.no_email} sin email`);
+    toast(parts.join(" · "));
+    if (r.queued) {
+      try { const p = await inviteCall(); toast(`Invitaciones enviadas: ${p.sent}${p.failed ? ` · ${p.failed} con error` : ""}${p.pending ? ` · ${p.pending} salen en las próximas tandas` : ""}${p.note ? " · " + p.note : ""}`, !!p.failed); }
+      catch (e) { toast("Quedaron en la cola: " + e.message, true); }
+    }
+  }
+  function accessChip(a) {
+    if (!a) return "";
+    if (a.user_id && a.last_sign_in_at) return `<span class="chip ok" title="Último ingreso ${fmtTs(a.last_sign_in_at)}">App: activa</span>`;
+    if (["pending", "sending"].includes(a.invite_status)) return `<span class="chip info">App: invitación en cola</span>`;
+    if (a.invite_status === "failed") return `<span class="chip alert" title="${esc(a.invite_error)}">App: error al invitar</span>`;
+    if (a.user_id) return `<span class="chip warn" title="Invitado ${a.invite_at ? fmtTs(a.invite_at) : ""}">App: invitado, no entró</span>`;
+    return `<span class="chip">App: sin invitar</span>`;
+  }
+  const MAIL = { pending: ["info", "En cola"], sending: ["info", "Enviando"], sent: ["ok", "Enviado"], failed: ["alert", "Falló"], cancelled: ["", "Cancelado"] };
 
   // ---------- datos compartidos ----------
   const cache = { settings: null, daysOff: null, students: {} };
@@ -65,9 +118,9 @@
     F.date ??= todayIso();
     F.calMonth ??= monthStart(F.date);
     F.repMonth ??= addMonths(todayIso(), -1);
-    const tabs = [["asis", "Asistencia"], ["fam", isStaff() ? "Familias" : "Contactos"], ["inf", "Informes mensuales"]];
-    if (isStaff()) tabs.push(["imp", "Importar Excel"], ["cfg", "Ajustes"]);
-    if (!tabs.some(([k]) => k === F.tab)) F.tab = "asis";
+    const tabs = [["msg", "Mensajes"], ["cal", "Calendario"], ["asis", "Asistencia"], ["fam", isStaff() ? "Familias" : "Contactos"], ["inf", "Informes mensuales"]];
+    if (isStaff()) tabs.push(["app", "App familias"], ["imp", "Importar Excel"], ["cfg", "Ajustes"]);
+    if (!tabs.some(([k]) => k === F.tab)) F.tab = "msg";
     $("#fam-tabs").innerHTML = tabs.map(([k, l]) => `<button data-fam-tab="${k}" class="${F.tab === k ? "active" : ""}">${l}</button>`).join("");
     renderFam();
   };
@@ -78,7 +131,7 @@
     renderFam();
   });
   function renderFam() {
-    const v = { asis: renderAsis, fam: isStaff() ? renderFamilias : renderContactos, inf: renderInformes, imp: renderImport, cfg: renderAjustes }[F.tab];
+    const v = { msg: () => window.MSG.inbox(box()), cal: () => window.MSG.calendar(box()), asis: renderAsis, fam: isStaff() ? renderFamilias : renderContactos, inf: renderInformes, app: renderAppFamilias, imp: renderImport, cfg: renderAjustes }[F.tab];
     run(v);
   }
   const courseSelect = (id, val) => `<label>Curso <select id="${id}">${S.courses.map((c) => `<option value="${c.id}" ${c.id === val ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>`;
@@ -270,10 +323,12 @@
     $("#ff-course").onchange = (e) => { F.famCourse = e.target.value; F.famQuery = ""; F.famStudent = null; renderFam(); };
     let t; $("#ff-q").oninput = (e) => { clearTimeout(t); t = setTimeout(() => { F.famQuery = e.target.value; F.famStudent = null; renderFam(); setTimeout(() => { const i = $("#ff-q"); i?.focus(); i?.setSelectionRange(i.value.length, i.value.length); }); }, 350); };
     $$("[data-fs]").forEach((b) => (b.onclick = () => { F.famStudent = b.dataset.fs; renderFam(); }));
-    if (F.famStudent) renderFamilyDetail(F.famStudent);
+    if (F.famStudent) await renderFamilyDetail(F.famStudent);
   }
 
-  function renderFamilyDetail(sid) {
+  async function renderFamilyDetail(sid) {
+    const gids = famData.guardians.filter((g) => famData.links.some((l) => l.student_id === sid && l.family_id === g.family_id)).map((g) => g.id);
+    famData.access = Object.fromEntries((gids.length ? check(await fa().rpc("guardian_access", { p_guardian_ids: gids })) : []).map((a) => [a.guardian_id, a]));
     const s = famData.all.find((x) => x.id === sid);
     const fams = famData.links.filter((l) => l.student_id === sid).map((l) => famData.families.find((f) => f.id === l.family_id)).filter(Boolean);
     const el = $("#ff-detail");
@@ -318,6 +373,11 @@
       }));
       $("[data-addg]", card).onclick = () => editGuardian({ family_id: fid, receives_reports: true });
       $$("[data-editg]", card).forEach((b) => (b.onclick = () => editGuardian(famData.guardians.find((g) => g.id === b.dataset.editg))));
+      $$("[data-invite]", card).forEach((b) => (b.onclick = () => run(async () => {
+        const resend = b.dataset.resend === "1";
+        if (resend && !confirm("Se le manda un mail para que vuelva a elegir su contraseña. ¿Seguir?")) return;
+        await queueInvites([b.dataset.invite], resend); renderFam();
+      })));
     });
   }
   function guardianCard(g) {
@@ -325,8 +385,11 @@
       g.emergency ? '<span class="chip alert">Emergencia</span>' : "", g.can_pick_up ? '<span class="chip info">Puede retirar</span>' : ""].join("");
     const dl = [["Teléfono", g.phone], ["Otro teléfono", g.phone2], ["Email", g.email], ["DNI", g.dni], ["Dirección", g.address], ["Notas", g.notes]]
       .filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("");
+    const a = famData.access?.[g.id];
+    const inv = !g.email ? "" : a?.user_id ? `<button class="link" data-invite="${g.id}" data-resend="1">Reenviar acceso</button>`
+      : ["pending", "sending"].includes(a?.invite_status) ? "" : `<button class="link" data-invite="${g.id}">Invitar a la app</button>`;
     return `<div class="fam-guardian"><div class="toolbar" style="margin:0"><b>${esc(g.last_name)}, ${esc(g.first_name)}</b><span class="muted">${esc(g.relation)}</span><div class="spacer"></div><button class="link" data-editg="${g.id}">Editar</button></div>
-      <div>${tags}</div>${dl ? `<dl>${dl}</dl>` : ""}</div>`;
+      <div>${tags}${g.email ? accessChip(a) : '<span class="chip" title="Sin email no se puede invitar a la app">App: sin email</span>'} ${inv}</div>${dl ? `<dl>${dl}</dl>` : ""}</div>`;
   }
   function editGuardian(g) {
     const el = $("#ff-editor");
@@ -378,6 +441,56 @@
     };
     $("#pf-cancel").onclick = () => (el.innerHTML = "");
     $("#pf-q").focus();
+  }
+
+  // ============================================================
+  // App familias: quién tiene cuenta, invitaciones (Dirección y Preceptoría)
+  // ============================================================
+  async function renderAppFamilias() {
+    await Promise.all([loadFamilies(), allStudents()]);
+    cache.settings = null;
+    const [acc, queue, cfg] = await Promise.all([
+      fa().rpc("guardian_access", { p_guardian_ids: null }).then(check),
+      fetchAll(() => fa().from("invites").select("*").in("status", ["pending", "sending", "failed"]).order("queued_at")),
+      settings(),
+    ]);
+    const A = Object.fromEntries((acc ?? []).map((a) => [a.guardian_id, a]));
+    const state = (g) => { const a = A[g.id]; if (!g.email) return "noemail"; if (a?.user_id && a.last_sign_in_at) return "active";
+      if (["pending", "sending"].includes(a?.invite_status)) return "queued"; if (a?.invite_status === "failed") return "failed"; if (a?.user_id) return "invited"; return "none"; };
+    const coursesOf = (g) => [...new Set(famData.links.filter((l) => l.family_id === g.family_id).map((l) => famData.all.find((s) => s.id === l.student_id)?.course_id).filter(Boolean))];
+    const count = (list, k) => list.filter((g) => state(g) === k).length;
+    const G = famData.guardians;
+    const missing = (list) => list.filter((g) => state(g) === "none");
+    const pend = queue.filter((q) => q.status !== "failed"), fail = queue.filter((q) => q.status === "failed");
+    box().innerHTML = `
+      <div class="panel"><h2>App de familias</h2>
+        <p class="hint">Cada padre o tutor con email recibe una invitación para entrar con su usuario y ver a sus hijos: asistencia e informes aprobados. Las invitaciones salen de a tandas (máximo ${cfg.invite_hourly_limit} por hora, por el límite del mail del login).</p>
+        <div class="stats"><span><b>${count(G, "active")}</b> ya entraron</span><span><b>${count(G, "invited")}</b> invitados que todavía no entraron</span>
+          <span><b>${count(G, "queued")}</b> en la cola</span><span><b>${count(G, "none")}</b> sin invitar</span><span><b>${count(G, "noemail")}</b> sin email</span><span><b class="${fail.length ? "low" : ""}">${count(G, "failed")}</b> con error</span></div>
+        <div class="toolbar"><button class="primary" id="ap-all" ${missing(G).length ? "" : "disabled"}>Invitar a todos los que faltan (${missing(G).length})</button>
+          <button id="ap-process" ${pend.length ? "" : "disabled"}>Enviar la cola ahora (${pend.length})</button>
+          ${isDir() ? `<label>Máximo por hora <input type="number" id="ap-limit" min="1" max="1000" value="${cfg.invite_hourly_limit}" style="width:6rem"></label><button id="ap-limit-save">Guardar</button>` : ""}</div>
+      </div>
+      <div class="table-wrap"><table><thead><tr><th>Curso</th><th class="num">Tutores con email</th><th class="num">Entraron</th><th class="num">Invitados sin entrar</th><th class="num">Sin invitar</th><th class="num">Sin email</th><th></th></tr></thead>
+        <tbody>${S.courses.map((c) => { const list = G.filter((g) => coursesOf(g).includes(c.id)); const m = missing(list);
+          return `<tr><td class="name">${esc(c.name)}</td><td class="num">${list.filter((g) => g.email).length}</td><td class="num">${count(list, "active")}</td><td class="num">${count(list, "invited")}</td>
+            <td class="num">${m.length}</td><td class="num">${count(list, "noemail")}</td><td class="num">${m.length ? `<button data-inv-course="${c.id}">Invitar (${m.length})</button>` : ""}</td></tr>`; }).join("")}</tbody></table></div>
+      <p class="hint">Un tutor puede figurar en más de un curso (hermanos): se lo invita una sola vez.</p>
+      ${fail.length ? `<div class="panel" style="margin-top:1rem"><h2>Invitaciones con error</h2><div class="table-wrap"><table><tbody>${fail.map((q) => `<tr><td>${esc(q.email)}</td><td class="hint">${esc(q.last_error)}</td></tr>`).join("")}</tbody></table></div>
+        <div class="toolbar" style="margin-top:.5rem"><button id="ap-retry">Reintentar</button><button id="ap-cancel">Descartar</button><span class="hint">Si el error es por el email, corregilo en la ficha de la familia y volvé a invitar.</span></div></div>` : ""}`;
+    $("#ap-all").onclick = () => run(async () => {
+      const ids = missing(G).map((g) => g.id);
+      if (!confirm(`Se invita a ${ids.length} tutores a la app. Salen de a ${cfg.invite_hourly_limit} por hora. ¿Seguir?`)) return;
+      await queueInvites(ids); renderFam();
+    });
+    $$("[data-inv-course]").forEach((b) => (b.onclick = () => run(async () => {
+      const ids = missing(G.filter((g) => coursesOf(g).includes(b.dataset.invCourse))).map((g) => g.id);
+      await queueInvites(ids); renderFam();
+    })));
+    $("#ap-process").onclick = () => run(async () => { const p = await inviteCall(); toast(`Enviadas ${p.sent}${p.failed ? ` · ${p.failed} con error` : ""} · ${p.pending} en la cola${p.note ? " · " + p.note : ""}`, !!p.failed); renderFam(); });
+    $("#ap-limit-save")?.addEventListener("click", () => run(async () => { check(await fa().from("settings").update({ invite_hourly_limit: Number($("#ap-limit").value) }).eq("id", 1)); toast("Guardado"); renderFam(); }));
+    $("#ap-retry")?.addEventListener("click", () => run(async () => { const n = check(await fa().rpc("retry_invites", { p_ids: fail.map((q) => q.id) })); toast(`${n} vuelven a la cola`); renderFam(); }));
+    $("#ap-cancel")?.addEventListener("click", () => run(async () => { const n = check(await fa().rpc("cancel_invites", { p_ids: fail.map((q) => q.id) })); toast(`${n} descartadas`); renderFam(); }));
   }
 
   // Docentes y Consulta: contactos de sus cursos (nombre, vínculo y teléfono).
@@ -511,6 +624,33 @@
       settings(), yearAttendance(st.map((s) => s.id), m),
     ]);
     const R = Object.fromEntries(reps.map((r) => [r.student_id, r]));
+    const mailOn = staff && !!cfg.mail_enabled;   // el envío por mail se prende en Ajustes (etapa 2)
+    // Mails (solo Dirección y Preceptoría): estado por informe y si el alumno tiene a quién mandarle.
+    const Q = {}, RC = {};
+    if (mailOn && st.length) {
+      const ids = reps.map((r) => r.id);
+      const [queue, links] = await Promise.all([
+        ids.length ? fetchAll(() => fa().from("email_queue").select("*").in("report_id", ids)) : [],
+        fetchAll(() => fa().from("family_students").select("*").in("student_id", st.map((s) => s.id))),
+      ]);
+      queue.forEach((q) => (Q[q.report_id] ??= []).push(q));
+      const fams = [...new Set(links.map((l) => l.family_id))];
+      const gs = fams.length ? await fetchAll(() => fa().from("guardians").select("family_id, email, receives_reports").in("family_id", fams)) : [];
+      links.forEach((l) => { RC[l.student_id] = (RC[l.student_id] ?? 0) + gs.filter((g) => g.family_id === l.family_id && g.receives_reports && g.email).length; });
+    }
+    const mailCell = (s) => {
+      const r = R[s.id];
+      if (!r || r.status !== "Approved") return '<span class="muted">—</span>';
+      const q = Q[r.id] ?? [], last = (k) => q.filter((x) => x.status === k);
+      const sent = last("sent"), pend = [...last("pending"), ...last("sending")], fail = last("failed");
+      const bits = [];
+      if (sent.length) bits.push(`<span class="chip ok" title="${esc(sent.map((x) => x.email).join(", "))}">Enviado a ${new Set(sent.map((x) => x.email)).size} · ${fmtTs(sent.map((x) => x.sent_at).sort().pop())}</span>`);
+      if (pend.length) bits.push(`<span class="chip info">En cola (${pend.length})</span>`);
+      if (fail.length) bits.push(`<span class="chip alert" title="${esc(fail.map((x) => x.email + ": " + x.last_error).join("\n"))}">Falló (${fail.length})</span>`);
+      if (!RC[s.id]) bits.push('<span class="chip warn" title="Ningún tutor con email y Recibe informes">Sin email</span>');
+      return bits.join(" ") || '<span class="muted">No enviado</span>';
+    };
+    const unsent = st.filter((s) => R[s.id]?.status === "Approved" && RC[s.id] && !(Q[R[s.id].id] ?? []).some((q) => ["sent", "pending", "sending"].includes(q.status)));
     const mTot = (sid) => att.filter((r) => r.student_id === sid && r.date >= m && r.date <= monthEnd(m)).reduce((a, r) => a + weight(cfg, r.status), 0);
     const count = (k) => st.filter((s) => (R[s.id]?.status ?? "Draft") === k).length;
     const canWrite = dir || teacher;
@@ -519,23 +659,26 @@
         <label>Mes <input type="month" id="fr-month" value="${m.slice(0, 7)}"></label><div class="spacer"></div>
         ${teacher ? `<button class="primary" id="fr-present">Presentar todos los que tienen comentario</button>` : ""}
         ${dir ? `<button class="primary" id="fr-approve" ${count("Under review") ? "" : "disabled"}>Aprobar todos los en revisión (${count("Under review")})</button>` : ""}
-        ${count("Approved") ? `<button id="fr-print">Imprimir aprobados del curso</button>` : ""}</div>
+        ${count("Approved") ? `<button id="fr-print">Imprimir aprobados del curso</button>` : ""}
+        ${mailOn && unsent.length ? `<button class="primary" id="fr-mail">Enviar por mail los aprobados (${unsent.length})</button>` : ""}</div>
       <div class="stats"><span><b>${monthName(m)}</b> · ${esc(courseName(F.course))}</span>${Object.entries(REP).map(([k, l]) => `<span class="chip ${REP_CLS[k]}">${count(k)} ${l.toLowerCase()}</span>`).join("")}</div>
       <p class="hint">${dir ? "Revisá cada informe y aprobalo u observalo, igual que el Daily Plan. Al aprobar se guarda una foto de notas y asistencia."
         : teacher ? "Escribí el comentario de cada alumno (se guarda solo) y presentalo. Si cambiás un informe aprobado, vuelve a revisión."
         : staff ? "Preceptoría ve los informes aprobados para imprimirlos y marcarlos como entregados." : "Solo lectura."}</p>
-      <div class="table-wrap"><table class="fam-rep"><thead><tr><th>Alumno</th><th>Estado</th><th>Comentario de la docente</th><th class="num">Faltas mes</th><th></th></tr></thead>
+      <div class="table-wrap"><table class="fam-rep"><thead><tr><th>Alumno</th><th>Estado</th><th>Comentario de la docente</th><th class="num">Faltas mes</th>${mailOn ? "<th>Mail a la familia</th>" : ""}<th></th></tr></thead>
       <tbody>${st.map((s) => { const r = R[s.id], status = r?.status ?? "Draft"; return `<tr data-sid="${s.id}">
         <td class="name">${esc(s.full_name)}</td>
         <td><span class="chip ${REP_CLS[status]}">${REP[status]}</span>${r?.review_comment && status === "Changes requested" ? `<div class="hint">Dirección: “${esc(r.review_comment)}”</div>` : ""}
           ${r?.delivered_at ? `<div class="hint">Entregado ${fmtTs(r.delivered_at)}</div>` : ""}</td>
         <td>${canWrite ? `<textarea data-comment rows="2" maxlength="3000" placeholder="Comentario del mes…">${esc(r?.comment)}</textarea>` : esc(r?.comment) || '<span class="muted">—</span>'}</td>
         <td class="num">${num(mTot(s.id))}</td>
+        ${mailOn ? `<td>${mailCell(s)}</td>` : ""}
         <td class="row-actions">
           ${staff && !dir && status !== "Approved" ? "" : `<button data-view>Ver</button>`}
           ${teacher && ["Draft", "Changes requested"].includes(status) ? `<button data-present>Presentar</button>` : ""}
           ${dir && status === "Under review" ? `<button class="primary" data-approve>Aprobar</button><button data-observe>Observar</button>` : ""}
           ${dir && status === "Approved" ? `<button data-observe>Observar</button>` : ""}
+          ${mailOn && status === "Approved" && RC[s.id] ? ((Q[r.id] ?? []).some((q) => q.status === "sent") ? `<button data-mail="resend">Reenviar mail</button>` : (Q[r.id] ?? []).some((q) => ["pending", "sending"].includes(q.status)) ? "" : `<button data-mail="send">Enviar mail</button>`) : ""}
           ${staff && status === "Approved" ? `<label class="check"><input type="checkbox" data-delivered ${r.delivered_at ? "checked" : ""}> Entregado</label>` : ""}
         </td></tr>`; }).join("")}</tbody></table></div>`;
     $("#fr-course").onchange = (e) => { F.course = e.target.value; renderFam(); };
@@ -563,6 +706,11 @@
         const c = prompt("Observación para la docente:", r?.review_comment ?? ""); if (c === null) return;
         await save(sid, { status: "Changes requested", review_comment: c.trim() || null }); toast("Informe observado"); renderFam();
       }));
+      $("[data-mail]", tr)?.addEventListener("click", (e) => run(async () => {
+        const resend = e.target.dataset.mail === "resend";
+        if (resend && !confirm(`¿Volver a mandar el informe de ${st.find((x) => x.id === sid)?.full_name} a su familia?`)) return;
+        await queueAndSend("queue_reports", { p_report_ids: [r.id], p_resend: resend }); renderFam();
+      }));
       $("[data-delivered]", tr)?.addEventListener("change", (e) => run(async () => {
         check(await fa().from("monthly_reports").update({ delivered_at: e.target.checked ? new Date().toISOString() : null }).eq("id", r.id)); toast("Guardado"); renderFam();
       }));
@@ -580,6 +728,10 @@
       if (!confirm(`¿Aprobar ${todo.length} informes de ${courseName(F.course)}?`)) return;
       for (const s of todo) await save(s.id, { status: "Approved" });
       toast(`${todo.length} informes aprobados`); renderFam();
+    }));
+    $("#fr-mail")?.addEventListener("click", () => run(async () => {
+      if (!confirm(`Se manda por mail el informe de ${monthName(m)} a las familias de ${unsent.length} alumnos de ${courseName(F.course)}. ¿Seguir?`)) return;
+      await queueAndSend("queue_reports", { p_report_ids: unsent.map((s) => R[s.id].id), p_resend: false }); renderFam();
     }));
     $("#fr-print")?.addEventListener("click", () => run(async () => {
       const ok = st.filter((s) => R[s.id]?.status === "Approved");
@@ -599,12 +751,13 @@
       <button id="rv-prev" ${prev ? "" : "disabled"}>‹ Anterior</button><button id="rv-next" ${next ? "" : "disabled"}>Siguiente ›</button>
       <span class="chip ${REP_CLS[rep?.status ?? "Draft"]}">${REP[rep?.status ?? "Draft"]}${rep?.status === "Approved" && rep.reviewed_at ? " · " + fmtTs(rep.reviewed_at) : ""}</span>
       ${rep?.status === "Approved" ? "" : `<span class="hint">Vista previa con los datos de hoy: la versión final se guarda al aprobar.</span>`}
-      <div class="spacer"></div><button id="rv-print">Imprimir</button>${isStaff() && rep?.status === "Approved" ? `<button id="rv-family">Imprimir familia (todos los hermanos)</button>` : ""}</div>
+      <div class="spacer"></div><button id="rv-print">Imprimir</button>${isStaff() && rep?.status === "Approved" ? `<button id="rv-family">Imprimir familia (todos los hermanos)</button>${(await settings()).mail_enabled ? `<button id="rv-test" title="Te llega a vos el mail tal como lo van a recibir las familias">Enviarme una prueba por mail</button>` : ""}` : ""}</div>
       ${reportHTML(data, rep)}`;
     $("#rv-back").onclick = () => { F.repOpen = null; renderFam(); };
     $("#rv-prev").onclick = () => { F.repOpen = prev.id; renderFam(); };
     $("#rv-next").onclick = () => { F.repOpen = next.id; renderFam(); };
     $("#rv-print").onclick = () => printReports([{ data, rep }]);
+    $("#rv-test")?.addEventListener("click", () => run(async () => { const r = await mailCall({ action: "test", report_id: rep.id }); toast("Prueba enviada a " + r.sent_to); }));
     $("#rv-family")?.addEventListener("click", () => run(async () => {
       const fams = (await fetchAll(() => fa().from("family_students").select("*").eq("student_id", sid))).map((l) => l.family_id);
       if (!fams.length) return toast("Este alumno no tiene familia cargada: se imprime solo su informe.", true), printReports([{ data, rep }]);
@@ -637,7 +790,7 @@
       <h4>Asistencia</h4>
       <div class="mr-stats">
         <div><b>${a.school_days ?? 0}</b><span>días de clase</span></div>
-        <div><b>${a.absent ?? 0}</b><span>ausencias${a.absent_justified ? ` (${a.absent_justified} justificadas)` : ""}</span></div>
+        <div><b>${a.absent ?? 0}</b><span>ausencias${a.absent_justified ? ` (${a.absent_justified} justificada${a.absent_justified > 1 ? "s" : ""})` : ""}</span></div>
         <div><b>${a.late ?? 0}</b><span>llegadas tarde</span></div>
         <div><b>${a.early_leave ?? 0}</b><span>retiros anticipados</span></div>
         <div><b>${num(a.year_total)} / ${num(a.yearly_limit)}</b><span>faltas en el año</span></div>
@@ -648,6 +801,9 @@
     </article>`;
   }
 
+  // El portal de familias usa el mismo informe e impresión.
+  window.famReportHTML = (d, rep) => reportHTML(d, rep);
+  window.famPrintReports = (list) => printReports(list);
   async function printReports(list) {
     if (!list.length) return toast("No hay informes aprobados para imprimir.", true);
     let pb = $("#print-all");
@@ -663,6 +819,63 @@
   // ============================================================
   // Ajustes: días sin clase (Dirección y Preceptoría) y cómputo de faltas (Dirección)
   // ============================================================
+  async function renderMailPanel(cfg, dir) {
+    const el = $("#mail-panel");
+    const [status, queue] = await Promise.all([
+      mailCall({ action: "status" }).catch((e) => ({ error: e.message })),
+      fetchAll(() => fa().from("email_queue").select("*").in("status", ["pending", "sending", "failed"]).order("queued_at")),
+    ]);
+    const sent24 = check(await fa().from("email_queue").select("id").eq("status", "sent").gte("sent_at", new Date(Date.now() - 864e5).toISOString())).length;
+    const pend = queue.filter((q) => q.status !== "failed"), fail = queue.filter((q) => q.status === "failed");
+    const v = (k) => esc(cfg[k] ?? "");
+    el.innerHTML = `<h2>Envío por mail (informes y avisos)</h2>
+      <div class="toolbar"><label class="check"><input type="checkbox" id="ml-on" ${cfg.mail_enabled ? "checked" : ""} ${dir ? "" : "disabled"}> <b>Envío por mail activado</b></label>
+        ${dir ? `<button id="ml-on-save">Guardar</button>` : ""}<span class="hint">Apagado: no se mandan informes ni avisos por mail (las familias igual ven todo en la app).</span></div>
+      ${!cfg.mail_enabled ? `<p class="banner-info">El envío por mail está apagado. Se prende cuando esté configurado el proveedor de mail del colegio (etapa 2).</p>` : status.configured ? `<p class="banner-info">Proveedor: <b>${esc(status.provider)}</b> · remitente <b>${esc(status.from_email)}</b>.</p>`
+        : `<p class="banner-info" style="background:#fff4dc;color:#9a6700">${status.error ? "No se pudo consultar la función de envío: " + esc(status.error) : "Todavía no hay proveedor de mail configurado: los mails se pueden poner en la cola, pero no salen hasta configurarlo."}</p>`}
+      <p class="hint">Solo se mandan informes aprobados, a los tutores con email y "Recibe informes". Salen de a tandas cada 10 minutos sin pasar el límite diario; si uno falla se reintenta hasta 3 veces.</p>
+      <div class="fam-grid two">
+        <div>
+          <div class="row"><label>Nombre del remitente <input id="ml-from" maxlength="80" value="${v("mail_from_name")}" ${dir ? "" : "disabled"}></label>
+            <label>Responder a (email del colegio) <input id="ml-reply" type="email" value="${v("mail_reply_to")}" placeholder="secretaria@…" ${dir ? "" : "disabled"}></label></div>
+          <div class="row"><label class="check"><input type="checkbox" id="ml-auto" ${cfg.auto_send ? "checked" : ""} ${dir ? "" : "disabled"}> Envío automático cada mes</label>
+            <label>Día del mes <input id="ml-day" type="number" min="1" max="28" value="${cfg.auto_send_day}" ${dir ? "" : "disabled"}></label>
+            <label>Máximo de mails por día <input id="ml-limit" type="number" min="1" max="5000" value="${cfg.daily_limit}" ${dir ? "" : "disabled"}></label></div>
+          <p class="hint">Automático: ese día, a las 9, se mandan los informes <b>aprobados</b> del mes anterior que todavía no se enviaron. Los que se aprueben después se mandan desde Informes.</p>
+          ${dir ? `<button class="primary" id="ml-save">Guardar</button>` : ""}
+        </div>
+        <div>
+          <div class="stats"><span><b>${pend.length}</b> en la cola</span><span><b>${sent24}</b> enviados en 24 h (máx. ${cfg.daily_limit})</span><span><b class="${fail.length ? "low" : ""}">${fail.length}</b> con error</span></div>
+          <div class="toolbar"><button id="ml-process" ${pend.length && status.configured ? "" : "disabled"}>Enviar la cola ahora</button>
+            ${pend.length ? `<button id="ml-cancel">Cancelar los pendientes</button>` : ""}</div>
+          <div class="toolbar"><label>Mandar todos los aprobados del mes <input type="month" id="ml-month" value="${F.repMonth.slice(0, 7)}"></label><button id="ml-queue-month">Enviar el mes (todos los cursos)</button></div>
+          ${fail.length ? `<div class="table-wrap"><table><thead><tr><th>Email</th><th>Error</th></tr></thead><tbody>${fail.slice(0, 50).map((q) => `<tr><td>${esc(q.email)}</td><td class="hint">${esc(q.last_error)}</td></tr>`).join("")}</tbody></table></div>
+            <div class="toolbar" style="margin-top:.5rem"><button id="ml-retry">Reintentar los que fallaron</button></div>` : ""}
+        </div>
+      </div>`;
+    $("#ml-on-save")?.addEventListener("click", () => run(async () => {
+      const on = $("#ml-on").checked;
+      if (on && !status.configured && !confirm("Todavía no hay proveedor de mail configurado: los mails van a quedar en la cola sin salir. ¿Activar igual?")) return;
+      check(await fa().from("settings").update({ mail_enabled: on }).eq("id", 1)); cache.settings = null; toast(on ? "Envío por mail activado" : "Envío por mail apagado"); renderFam();
+    }));
+    $("#ml-save")?.addEventListener("click", () => run(async () => {
+      check(await fa().from("settings").update({ mail_from_name: $("#ml-from").value.trim() || "Farmingdale College", mail_reply_to: $("#ml-reply").value.trim() || null,
+        auto_send: $("#ml-auto").checked, auto_send_day: Number($("#ml-day").value), daily_limit: Number($("#ml-limit").value) }).eq("id", 1));
+      cache.settings = null; toast("Guardado"); renderFam();
+    }));
+    $("#ml-process")?.addEventListener("click", () => run(async () => { const p = await mailCall({ action: "process" }); toast(`Enviados ${p.sent}${p.failed ? ` · ${p.failed} con error` : ""} · ${p.pending} en la cola`, !!p.failed); renderFam(); }));
+    $("#ml-cancel")?.addEventListener("click", () => run(async () => {
+      if (!confirm(`¿Cancelar ${pend.length} mails que todavía no salieron?`)) return;
+      const n = check(await fa().rpc("cancel_emails", { p_ids: pend.filter((q) => q.status === "pending").map((q) => q.id) })); toast(`${n} cancelados`); renderFam();
+    }));
+    $("#ml-retry")?.addEventListener("click", () => run(async () => { const n = check(await fa().rpc("retry_emails", { p_ids: fail.map((q) => q.id) })); toast(`${n} vuelven a la cola`); renderFam(); }));
+    $("#ml-queue-month").onclick = () => run(async () => {
+      const mv = $("#ml-month").value; if (!mv) return;
+      if (!confirm(`Se mandan por mail todos los informes aprobados de ${monthName(mv + "-01")} que todavía no se enviaron, de todos los cursos. ¿Seguir?`)) return;
+      await queueAndSend("queue_month", { p_month: mv + "-01", p_course: null, p_resend: false }); renderFam();
+    });
+  }
+
   async function renderAjustes() {
     cache.settings = null; cache.daysOff = null;
     const [cfg, off] = await Promise.all([settings(), daysOff()]);
@@ -685,7 +898,9 @@
             <label>Avisar al llegar al (%) <input id="st-warn" type="number" step="5" min="1" max="100" value="${cfg.warn_pct}" ${dir ? "" : "disabled"}></label></div>
           ${dir ? `<button class="primary" id="st-save">Guardar</button>` : ""}
         </div>
-      </div>`;
+      </div>
+      <div class="panel" id="mail-panel"><h2>Envío de informes por mail</h2><p class="hint">Cargando…</p></div>`;
+    renderMailPanel(cfg, dir);
     $("#do-add").onclick = () => run(async () => {
       const from = $("#do-from").value, to = $("#do-to").value || from, reason = $("#do-reason").value.trim();
       if (!from || !reason) return toast("Elegí la fecha y escribí el motivo.", true);

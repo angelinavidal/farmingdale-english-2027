@@ -21,6 +21,7 @@
       { id: "u-consulta", email: "consulta@farmingdale.test", full_name: "Consulta Prueba", role: "consulta", active: true },
       { id: "u-impresion", email: "impresion@farmingdale.test", full_name: "Impresión Prueba", role: "impresion", active: true },
       { id: "u-preceptoria", email: "preceptoria@farmingdale.test", full_name: "Preceptoría Prueba", role: "preceptoria", active: true },
+      { id: "u-familia", email: "familia@farmingdale.test", full_name: "Familia Prueba", role: "familia", active: true },
     ],
     course_access: [{ user_id: "u-docente", course_id: "J1A", can_edit: true }, { user_id: "u-docente", course_id: "J1B", can_edit: true }, { user_id: "u-consulta", course_id: "J1A", can_edit: false }],
     assessments: [], assessment_scores: [], term_grades: [], audit_log: [], alert_reviews: [], assessment_items: [], item_scores: [], report_marks: [], report_comments: [],
@@ -136,6 +137,7 @@
     if (table === "planificacion.print_jobs" && ["impresion", "direccion"].includes(me().role)) return true;
     if (table.startsWith("planificacion.")) return viewGrade(gradeOf(table, r));
     if (table === "subjects" || table === "report_descriptors") return true;
+    if (me().role === "familia" && table !== "profiles" && table !== "course_access") return !!window.MOCK_FAM?.famVisible(table, r, CTX);
     if (me().role === "preceptoria" && ["courses", "students"].includes(table)) return true;
     if (table === "profiles") return r.id === uid || me().role === "direccion";
     if (table === "course_access") return r.user_id === uid || me().role === "direccion";
@@ -270,6 +272,7 @@
     eq(c, v) { this.f.push((r) => r[c] == v); return this; }
     in(c, v) { this.f.push((r) => v.includes(r[c])); return this; }
     lte(c, v) { this.f.push((r) => r[c] != null && (typeof v === "string" ? String(r[c]) <= v : Number(r[c]) <= v)); return this; }
+    lt(c, v) { this.f.push((r) => r[c] != null && (typeof v === "string" ? String(r[c]) < v : Number(r[c]) < v)); return this; }
     gte(c, v) { this.f.push((r) => r[c] != null && (typeof v === "string" ? String(r[c]) >= v : Number(r[c]) >= v)); return this; }
     order(c, o = {}) { this.ord.push([c, o.ascending !== false]); return this; }
     range(a, b) { this.rg = [a, b]; return this; }
@@ -374,6 +377,8 @@
         verifyOtp: async () => ({ data: { session: fullSession }, error: null }),
       },
       functions: { invoke: async (n, { body }) => {
+        if (n === "send-report-emails" && window.MOCK_FAM) return window.MOCK_FAM.mail(body, CTX);
+        if (n === "family-invites" && window.MOCK_FAM) return window.MOCK_FAM.invites(body, CTX);
         if (body.action === "invite") { T.profiles.push({ id: uuid(), email: body.email, full_name: body.full_name, role: body.role, active: true }); }
         if (body.action === "set_active") T.profiles.find((p) => p.id === body.user_id).active = body.active;
         if (body.action === "view_as") {

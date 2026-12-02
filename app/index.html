@@ -84,8 +84,8 @@
         <button class="hub-card" data-enter="familias" style="--c:#2f5d8a;--c-soft:#e8eff7">
           <span class="hub-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="7" r="3" /><circle cx="17" cy="9" r="2.4" /><path d="M2.5 19.5c.5-3.4 2.7-5.3 5.5-5.3s5 1.9 5.5 5.3" /><path d="M13.5 15.2c1-.9 2.2-1.4 3.5-1.4 2.3 0 4 1.6 4.5 4.6" /></svg></span>
           <span class="hub-card-title">Families &amp; Attendance</span>
-          <span class="hub-card-text">Asistencia, padres y tutores e informes mensuales para las familias.</span>
-          <span class="hub-tags"><span>Asistencia</span><span>Familias</span><span>Informes</span></span>
+          <span class="hub-card-text">Mensajes y comunicados con las familias, calendario, asistencia e informes mensuales.</span>
+          <span class="hub-tags"><span>Mensajes</span><span>Calendario</span><span>Asistencia</span><span>Informes</span></span>
           <span class="hub-card-go">Entrar <span class="hub-arrow">→</span></span>
         </button>
         <button class="hub-card only-dir" data-enter="admin" hidden style="--c:#7a1f2b;--c-soft:#f6e9eb">
@@ -137,6 +137,24 @@
     <main id="fam-main"></main>
   </div>
 
+  <!-- Portal de familias (017): lo ven los padres y tutores (rol Familia) -->
+  <div id="view-portal" hidden>
+    <header class="topbar pt-top">
+      <div class="brand-sm"><span class="crest-badge"><img src="img/escudo.png" alt=""></span><span class="brand-name">Farmingdale College</span></div>
+      <div class="spacer"></div>
+      <div class="who"><span id="portal-who"></span></div>
+      <button class="logout ghost">Exit</button>
+    </header>
+    <main id="portal-main"></main>
+    <nav class="pt-nav">
+      <button data-ptab="inicio" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v9H5v-9" /></svg>Inicio</button>
+      <button data-ptab="mensajes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z" /></svg>Mensajes<span class="pt-badge" id="pt-unread" hidden></span></button>
+      <button data-ptab="calendario"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4M8 14h2M14 14h2" /></svg>Calendario</button>
+      <button data-ptab="informes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM14 3v5h5" /></svg>Informes</button>
+      <button data-ptab="asistencia"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l4 4 10-10" /></svg>Asistencia</button>
+    </nav>
+  </div>
+
   <!-- App: Student Assessment & Progress (Evaluaciones) -->
   <div id="view-app" hidden>
     <header class="topbar">
@@ -170,6 +188,8 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
   <script src="config.js"></script>
   <script src="familias.js"></script>
+  <script src="portal.js"></script>
+  <script src="mensajes.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
