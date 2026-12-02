@@ -585,12 +585,22 @@ async function editEvaluacion(a) {
   const byStudent = Object.fromEntries(existing.map((r) => [r.student_id, r]));
   const st = S.students.filter((s) => s.active || byStudent[s.id]);
 
-  // Modelo editable de la planilla por ítems.
-  let items = dbItems.map((i) => ({ id: i.id, name: i.name ?? "", max: Number(i.max_points), origMax: Number(i.max_points), origName: i.name ?? "" }));
-  const posOf = Object.fromEntries(dbItems.map((i, k) => [i.id, k]));
-  const pts = {};   // pts[student][k] = texto
-  dbPoints.forEach((p) => ((pts[p.student_id] ??= [])[posOf[p.item_id]] = fmt(p.points)));
+  // Modelo editable de la planilla por ítems: Tema 1 y Tema 2, cada uno con sus ítems.
+  // Cada ítem tiene una clave propia (key) y los puntos se guardan por clave: pts[alumno][key] = texto.
+  let seq = 0;
+  const newItem = (theme) => ({ key: "n" + seq++, theme, name: "", max: 0 });
+  let items = dbItems.map((i) => ({ key: i.id, id: i.id, theme: i.theme ?? 1, name: i.name ?? "", max: Number(i.max_points), origMax: Number(i.max_points), origName: i.name ?? "" }))
+    .sort((x, y) => x.theme - y.theme);
+  const pts = {};
+  dbPoints.forEach((p) => ((pts[p.student_id] ??= {})[p.item_id] = fmt(p.points)));
   let itemMode = dbItems.length > 0;
+  if (itemMode && !items.some((it) => it.theme === 2)) items.push(newItem(2));   // prácticas viejas: falta el Tema 2
+  // Tema de cada alumno. En una práctica vieja (sin tema guardado) quien tiene puntos del tema 1 queda en el tema 1.
+  const themeOf = Object.fromEntries(st.map((s) => [s.id, byStudent[s.id]?.theme
+    ?? (dbItems.some((i) => (i.theme ?? 1) === 1 && pts[s.id]?.[i.id] !== undefined) ? 1 : null)]));
+  const THEMES = [1, 2];
+  const themeItems = (th) => items.filter((it) => it.theme === th);
+  const hasPts = (sid, its) => its.some((it) => (pts[sid]?.[it.key] ?? "") !== "");
 
   main().innerHTML = `
     <div class="toolbar"><button id="back">← Volver</button><div class="spacer"></div>
@@ -610,43 +620,52 @@ async function editEvaluacion(a) {
     <div id="e-grid"></div>
     ${editable ? `<div class="toolbar" style="margin-top:1rem"><div class="spacer"></div><button class="primary" id="save">Guardar evaluación</button></div>` : ""}`;
 
-  // --- Panel de ítems (cantidad, nombre y puntaje de cada uno) ---
-  const totalMax = () => items.reduce((t, it) => t + (it.max > 0 ? it.max : 0), 0);
+  // --- Panel de ítems: por tema, cantidad, nombre y puntaje de cada uno ---
+  const totalMax = (th) => themeItems(th).reduce((t, it) => t + (it.max > 0 ? it.max : 0), 0);
   function renderItemsPanel() {
     const box = $("#e-items-panel");
     if (!itemMode) return (box.innerHTML = "");
     box.innerHTML = `<div class="panel">
       <h3>Planilla de la práctica</h3>
-      <div class="row" style="align-items:end">
-        <label style="max-width:180px">Cantidad de ítems <input type="number" id="i-count" min="1" max="30" ${dis} value="${items.length}"></label>
-        <div class="hint" style="margin-bottom:.8rem">Total: <b>/${fmt(totalMax())}</b> puntos. Nota = puntos obtenidos ÷ ${fmt(totalMax()) || "total"} × 10.</div>
-      </div>
-      <div class="items-def">${items.map((it, k) => `<div class="item-def" data-k="${k}">
-        <span class="item-num">${k + 1}</span>
-        <input class="i-name" ${dis} maxlength="80" placeholder="Nombre (ej.: Vocabulary)" value="${esc(it.name)}">
-        <span class="hint">/</span><input class="i-max" ${dis} inputmode="decimal" placeholder="pts" value="${it.max > 0 ? esc(fmt(it.max)) : ""}">
-      </div>`).join("")}</div>
+      <p class="hint">La práctica tiene dos temas, cada uno con sus ítems y puntajes. A cada alumno se le asigna el tema que hizo y su nota sale de los ítems de ese tema: puntos obtenidos ÷ total del tema × 10.</p>
+      ${THEMES.map((th) => `<div class="theme-def theme-${th}" data-th="${th}">
+        <div class="row" style="align-items:end">
+          <h4 class="theme-title">Tema ${th}</h4>
+          <label style="max-width:180px">Cantidad de ítems <input type="number" class="i-count" min="1" max="30" ${dis} value="${themeItems(th).length}"></label>
+          <div class="hint theme-total" style="margin-bottom:.8rem">Total: <b>/${fmt(totalMax(th))}</b> puntos</div>
+        </div>
+        <div class="items-def">${themeItems(th).map((it, k) => `<div class="item-def" data-key="${it.key}">
+          <span class="item-num">${k + 1}</span>
+          <input class="i-name" ${dis} maxlength="80" placeholder="Nombre (ej.: Vocabulary)" value="${esc(it.name)}">
+          <span class="hint">/</span><input class="i-max" ${dis} inputmode="decimal" placeholder="pts" value="${it.max > 0 ? esc(fmt(it.max)) : ""}">
+        </div>`).join("")}</div>
+      </div>`).join("")}
     </div>`;
-    $("#i-count")?.addEventListener("change", (e) => {
-      const n = Math.max(1, Math.min(30, Math.floor(Number(e.target.value) || 1)));
-      if (n < items.length) {
-        const lost = st.some((s) => (pts[s.id] ?? []).slice(n).some((v) => v !== undefined && v !== ""));
-        if (lost && !confirm(`Se van a quitar los ítems ${n + 1} a ${items.length} con los puntajes ya cargados. ¿Seguir?`)) { e.target.value = items.length; return; }
-        items = items.slice(0, n);
-        st.forEach((s) => pts[s.id] && (pts[s.id] = pts[s.id].slice(0, n)));
-      }
-      while (items.length < n) items.push({ name: "", max: 0 });
-      renderItemsPanel(); renderGrid();
-    });
-    $$(".item-def", box).forEach((row) => {
-      const k = Number(row.dataset.k);
-      $(".i-name", row).addEventListener("input", (e) => { items[k].name = e.target.value; renderGridHead(); });
-      $(".i-max", row).addEventListener("input", (e) => {
-        const v = Number(e.target.value.replace(",", "."));
-        items[k].max = v > 0 ? v : 0;
-        e.target.classList.toggle("bad", e.target.value.trim() !== "" && !(v > 0));
-        $(".hint b", box).textContent = "/" + fmt(totalMax());
-        renderGridHead(); refreshAllFinals();
+    $$(".theme-def", box).forEach((blk) => {
+      const th = Number(blk.dataset.th);
+      $(".i-count", blk).addEventListener("change", (e) => {
+        const cur = themeItems(th), n = Math.max(1, Math.min(30, Math.floor(Number(e.target.value) || 1)));
+        if (n < cur.length) {
+          const gone = cur.slice(n);
+          if (st.some((s) => hasPts(s.id, gone)) && !confirm(`Se van a quitar los ítems ${n + 1} a ${cur.length} del Tema ${th} con los puntajes ya cargados. ¿Seguir?`)) { e.target.value = cur.length; return; }
+          const keys = new Set(gone.map((it) => it.key));
+          items = items.filter((it) => !keys.has(it.key));
+          st.forEach((s) => keys.forEach((k) => pts[s.id] && delete pts[s.id][k]));
+        }
+        for (let i = cur.length; i < n; i++) items.push(newItem(th));
+        items.sort((x, y) => x.theme - y.theme);
+        renderItemsPanel(); renderGrid();
+      });
+      $$(".item-def", blk).forEach((row) => {
+        const it = items.find((x) => x.key === row.dataset.key);
+        $(".i-name", row).addEventListener("input", (e) => { it.name = e.target.value; renderGridHead(); });
+        $(".i-max", row).addEventListener("input", (e) => {
+          const v = Number(e.target.value.replace(",", "."));
+          it.max = v > 0 ? v : 0;
+          e.target.classList.toggle("bad", e.target.value.trim() !== "" && !(v > 0));
+          $(".theme-total b", blk).textContent = "/" + fmt(totalMax(th));
+          renderGridHead(); refreshAllFinals();
+        });
       });
     });
   }
@@ -656,11 +675,13 @@ async function editEvaluacion(a) {
     const head = $("#e-grid thead"); if (!head || !itemMode) return;
     head.innerHTML = gridHead();
   }
+  const recHead = (rs = "") => `<th class="num rec-col" ${rs} title="Solo para notas menores que ${REC_MAX}. Reemplaza a la nota en el promedio.">Recuperatorio<div class="item-max">si la nota es &lt; ${REC_MAX}</div></th>`;
   const gridHead = () => itemMode
-    ? `<tr><th>#</th><th>Alumno</th>${items.map((it, k) => `<th class="num item-col" title="${esc(it.name)}">${k + 1}<div class="item-max">/${it.max > 0 ? fmt(it.max) : "?"}</div>${it.name ? `<div class="item-name">${esc(it.name)}</div>` : ""}</th>`).join("")}
-       <th class="num official">Final<div class="item-max">/${fmt(totalMax())}</div></th><th class="num official">Nota</th>${recHead}<th>Observación</th></tr>`
-    : `<tr><th>#</th><th>Alumno</th><th class="num">Nota (1–10)</th>${recHead}<th>Observación</th></tr>`;
-  const recHead = `<th class="num rec-col" title="Solo para notas menores que ${REC_MAX}. Reemplaza a la nota en el promedio.">Recuperatorio<div class="item-max">si la nota es &lt; ${REC_MAX}</div></th>`;
+    ? `<tr><th rowspan="2">#</th><th rowspan="2">Alumno</th><th rowspan="2" class="num theme-col">Tema</th>
+         ${THEMES.map((th) => `<th class="num theme-head theme-${th}" colspan="${themeItems(th).length}">Tema ${th} <span class="item-max">/${fmt(totalMax(th))}</span></th>`).join("")}
+         <th rowspan="2" class="num official">Final</th><th rowspan="2" class="num official">Nota</th>${recHead('rowspan="2"')}<th rowspan="2">Observación</th></tr>
+       <tr>${items.map((it) => `<th class="num item-col theme-${it.theme}" title="${esc(it.name)}">${themeItems(it.theme).indexOf(it) + 1}<div class="item-max">/${it.max > 0 ? fmt(it.max) : "?"}</div>${it.name ? `<div class="item-name">${esc(it.name)}</div>` : ""}</th>`).join("")}</tr>`
+    : `<tr><th>#</th><th>Alumno</th><th class="num">Nota (1–10)</th>${recHead()}<th>Observación</th></tr>`;
   // Nota original de la fila (la escrita o la calculada por ítems) y si admite recuperatorio.
   const baseOf = (tr) => itemMode ? finalFor(tr.dataset.sid).nota : parseScore($(".score", tr).value);
   function refreshRec(tr) {
@@ -674,14 +695,23 @@ async function editEvaluacion(a) {
     tr.classList.toggle("has-rec", v !== null && !Number.isNaN(v));
   }
   function finalFor(sid) {
-    const raw = items.map((it, k) => parsePoints(pts[sid]?.[k], it.max > 0 ? it.max : Infinity));
+    const th = themeOf[sid];
+    if (!th) return { sum: 0, any: false, nota: null };
+    const its = themeItems(th);
+    const raw = its.map((it) => parsePoints(pts[sid]?.[it.key], it.max > 0 ? it.max : Infinity));
     const sum = raw.reduce((t, p) => t + (p > 0 ? p : 0), 0);
-    return { sum, any: raw.some((p) => p !== null), nota: items.every((it) => it.max > 0) ? practicePreview(raw, items) : null };
+    return { sum, any: raw.some((p) => p !== null), nota: its.every((it) => it.max > 0) ? practicePreview(raw, its) : null };
   }
   function refreshFinal(tr) {
-    const f = finalFor(tr.dataset.sid);
+    const sid = tr.dataset.sid, th = themeOf[sid], f = finalFor(sid);
+    // Solo se cargan puntos en los ítems del tema del alumno.
+    $$("input.pts", tr).forEach((inp) => {
+      const on = th === Number(inp.dataset.th);
+      inp.disabled = !editable || !on;
+      inp.closest("td").classList.toggle("off", !on);
+    });
     $(".f-sum", tr).textContent = f.any ? fmt(f.sum) : "";
-    $(".f-nota", tr).innerHTML = f.nota != null ? grade(f.nota) : (f.any ? '<span class="hint">incompleta</span>' : "");
+    $(".f-nota", tr).innerHTML = f.nota != null ? grade(f.nota) : (f.any ? '<span class="hint">incompleta</span>' : (th ? "" : '<span class="hint">elegí el tema</span>'));
     refreshRec(tr);
   }
   const refreshAllFinals = () => $$("#e-grid tr[data-sid]").forEach(refreshFinal);
@@ -691,20 +721,28 @@ async function editEvaluacion(a) {
       <tbody>${st.map((s, i) => `<tr data-sid="${s.id}">
         <td class="idx">${i + 1}</td><td class="name">${esc(s.full_name)}${s.active ? "" : ' <span class="chip">inactivo</span>'}</td>
         ${itemMode
-          ? items.map((it, k) => `<td class="num"><input class="pts" data-k="${k}" inputmode="decimal" ${dis} value="${esc(pts[s.id]?.[k] ?? "")}"></td>`).join("") +
+          ? `<td class="num theme-col"><select class="theme" ${dis} aria-label="Tema">${["", 1, 2].map((t) => `<option value="${t}" ${(themeOf[s.id] ?? "") === t ? "selected" : ""}>${t ? "Tema " + t : "—"}</option>`).join("")}</select></td>` +
+            items.map((it) => `<td class="num theme-${it.theme}"><input class="pts" data-key="${it.key}" data-th="${it.theme}" inputmode="decimal" ${dis} value="${esc(pts[s.id]?.[it.key] ?? "")}"></td>`).join("") +
             `<td class="num official f-sum"></td><td class="num official f-nota"></td>`
           : `<td class="num"><input class="score ${isLow(byStudent[s.id]?.score) ? "low" : ""}" inputmode="decimal" ${dis} value="${esc(fmt(byStudent[s.id]?.score))}"></td>`}
         <td class="num rec-col"><input class="rec" inputmode="decimal" ${dis} value="${esc(fmt(byStudent[s.id]?.recovery_score))}"></td>
         <td><input class="obs" ${dis} maxlength="500" value="${esc(byStudent[s.id]?.observation)}"></td></tr>`).join("")}</tbody>
     </table></div>
-    ${itemMode ? `<p class="hint">Cargá los puntos de cada ítem. La nota la calcula el sistema cuando están todos los ítems (mínimo 1). Si un alumno no hizo un ítem, poné 0.</p>` : ""}
+    ${itemMode ? `<p class="hint">Elegí el tema de cada alumno y cargá los puntos de los ítems de ese tema. La nota la calcula el sistema cuando están todos los ítems del tema (mínimo 1). Si un alumno no hizo un ítem, poné 0.</p>` : ""}
     <p class="hint">Recuperatorio: se habilita solo para quien sacó menos de ${REC_MAX}. La nota original queda guardada y a la vista; para el promedio cuenta solo la del recuperatorio.</p>`;
     if (itemMode) {
+      $$("#e-grid select.theme").forEach((sel) => sel.addEventListener("change", () => {
+        const tr = sel.closest("tr"), sid = tr.dataset.sid, prev = themeOf[sid], next = sel.value ? Number(sel.value) : null;
+        const lost = prev && prev !== next ? themeItems(prev).filter((it) => (pts[sid]?.[it.key] ?? "") !== "") : [];
+        if (lost.length && !confirm(`Se van a borrar los puntos que tiene cargados en el Tema ${prev}. ¿Seguir?`)) { sel.value = prev ?? ""; return; }
+        lost.forEach((it) => { delete pts[sid][it.key]; const inp = $(`input.pts[data-key="${it.key}"]`, tr); inp.value = ""; inp.classList.remove("bad"); });
+        themeOf[sid] = next;
+        refreshFinal(tr);
+      }));
       $$("#e-grid input.pts").forEach((inp) => inp.addEventListener("input", () => {
-        const tr = inp.closest("tr"), k = Number(inp.dataset.k);
-        (pts[tr.dataset.sid] ??= [])[k] = inp.value;
-        const max = items[k].max > 0 ? items[k].max : Infinity;
-        inp.classList.toggle("bad", Number.isNaN(parsePoints(inp.value, max)));
+        const tr = inp.closest("tr"), it = items.find((x) => x.key === inp.dataset.key);
+        (pts[tr.dataset.sid] ??= {})[it.key] = inp.value;
+        inp.classList.toggle("bad", Number.isNaN(parsePoints(inp.value, it.max > 0 ? it.max : Infinity)));
         refreshFinal(tr);
       }));
       refreshAllFinals();
@@ -720,7 +758,7 @@ async function editEvaluacion(a) {
   const setItemMode = (on) => {
     if (on === itemMode) return;
     itemMode = on;
-    if (on && !items.length) items = [{ name: "", max: 0 }];
+    if (on && !items.length) items = [newItem(1), newItem(2)];
     renderItemsPanel(); renderGrid(); updateQuick();
   };
   const updateQuick = async () => {
@@ -732,11 +770,11 @@ async function editEvaluacion(a) {
     const next = nums.length ? Math.max(...nums) + 1 : 1;
     box.innerHTML = `<div class="quick">
       ${a ? "" : `<button type="button" id="e-practice">+ Práctica autónoma ${next}</button>`}
-      <label class="check"><input type="checkbox" id="e-itemmode" ${itemMode ? "checked" : ""}> Planilla por ítems (puntaje por ejercicio)</label>
+      <label class="check"><input type="checkbox" id="e-itemmode" ${itemMode ? "checked" : ""}> Planilla por ítems con Tema 1 y Tema 2</label>
       <span class="hint">${nums.length ? `${a ? "Hay otras" : "Ya hay"} ${nums.length} práctica${nums.length > 1 ? "s" : ""} en este trimestre.` : ""}</span></div>`;
-    $("#e-practice")?.addEventListener("click", () => { $("#e-name").value = `Práctica autónoma ${next}`; setItemMode(true); $("#i-count")?.focus(); });
+    $("#e-practice")?.addEventListener("click", () => { $("#e-name").value = `Práctica autónoma ${next}`; setItemMode(true); $(".i-count")?.focus(); });
     $("#e-itemmode").onchange = (e) => {
-      if (!e.target.checked && items.length && st.some((s) => (pts[s.id] ?? []).some((v) => v))) {
+      if (!e.target.checked && items.length && st.some((s) => hasPts(s.id, items))) {
         if (!confirm("Se van a quitar los ítems y sus puntajes. ¿Seguir?")) { e.target.checked = true; return; }
       }
       setItemMode(e.target.checked);
@@ -772,11 +810,16 @@ async function editEvaluacion(a) {
 
     let simple = [], points = [];
     if (itemMode) {
-      if (!items.length || items.some((it) => !(it.max > 0))) return toast("Completá los puntos de cada ítem (deben ser mayores que 0).", true);
-      for (const s of st) items.forEach((it, k) => {
-        const p = parsePoints(pts[s.id]?.[k], it.max);
-        if (Number.isNaN(p)) points.bad = true; else points.push({ sid: s.id, k, p });
-      });
+      for (const th of THEMES) {
+        if (!themeItems(th).length || themeItems(th).some((it) => !(it.max > 0))) return toast(`Completá los puntos de cada ítem del Tema ${th} (deben ser mayores que 0).`, true);
+      }
+      const noTheme = st.filter((s) => !themeOf[s.id] && hasPts(s.id, items));
+      if (noTheme.length) return toast(`Elegí el tema de ${noTheme.map((s) => s.full_name).join(", ")}: tiene puntos cargados.`, true);
+      for (const s of st) for (const it of items) {
+        const mine = themeOf[s.id] === it.theme;
+        const p = mine ? parsePoints(pts[s.id]?.[it.key], it.max) : null;
+        if (Number.isNaN(p)) points.bad = true; else points.push({ sid: s.id, it, p });
+      }
       if (points.bad) return toast("Hay puntajes inválidos (en rojo): deben estar entre 0 y el máximo del ítem.", true);
     } else {
       simple = $$("#e-grid tr[data-sid]").map((tr) => ({ student_id: tr.dataset.sid, score: parseScore($(".score", tr).value), recovery_score: rec[tr.dataset.sid], observation: obs[tr.dataset.sid] }));
@@ -791,32 +834,33 @@ async function editEvaluacion(a) {
         : check(await sb.from("assessments").insert(fields).select().single());
 
       if (itemMode) {
-        // 1) Ítems nuevos y los que suben de máximo o cambian de nombre (antes de los puntajes).
-        const ids = [];
-        for (const [k, it] of items.entries()) {
+        // 1) Ítems que se quitaron (primero, así sus lugares quedan libres), nuevos, y los que suben de máximo o cambian de nombre.
+        const removed = dbItems.filter((d) => !items.some((it) => it.id === d.id)).map((d) => d.id);
+        if (removed.length) check(await sb.from("assessment_items").delete().in("id", removed));
+        for (const th of THEMES) for (const [k, it] of themeItems(th).entries()) {
           if (!it.id) {
-            ids[k] = check(await sb.from("assessment_items").insert({ assessment_id: saved.id, position: k + 1, name: it.name.trim() || null, max_points: it.max }).select().single()).id;
-          } else {
-            ids[k] = it.id;
-            if (it.max > it.origMax || it.name !== it.origName)
-              check(await sb.from("assessment_items").update({ name: it.name.trim() || null, ...(it.max > it.origMax ? { max_points: it.max } : {}) }).eq("id", it.id));
+            it.id = check(await sb.from("assessment_items").insert({ assessment_id: saved.id, theme: th, position: k + 1, name: it.name.trim() || null, max_points: it.max }).select().single()).id;
+          } else if (it.max > it.origMax || it.name !== it.origName) {
+            check(await sb.from("assessment_items").update({ name: it.name.trim() || null, ...(it.max > it.origMax ? { max_points: it.max } : {}) }).eq("id", it.id));
           }
         }
         // Recuperatorios que se borran: antes de los puntajes (si no, la base no deja subir la nota a 7 o más).
         const recOff = st.filter((s) => byStudent[s.id]?.recovery_score != null && rec[s.id] === null).map((s) => s.id);
         if (recOff.length) check(await sb.from("assessment_scores").update({ recovery_score: null }).eq("assessment_id", saved.id).in("student_id", recOff));
-        // 2) Puntajes.
+        // 2) Tema de cada alumno (antes de los puntajes: la nota se calcula con los ítems de su tema).
+        const themeRows = st.filter((s) => (themeOf[s.id] ?? null) !== (byStudent[s.id]?.theme ?? null))
+          .map((s) => ({ assessment_id: saved.id, student_id: s.id, theme: themeOf[s.id] ?? null }));
+        if (themeRows.length) check(await sb.from("assessment_scores").upsert(themeRows));
+        // 3) Puntajes. Se borran los vacíos y los del otro tema.
         const prev = new Set(dbPoints.map((p) => p.item_id + "|" + p.student_id));
-        const up = points.filter((x) => x.p !== null).map((x) => ({ item_id: ids[x.k], student_id: x.sid, points: x.p }));
-        const del = points.filter((x) => x.p === null && prev.has(ids[x.k] + "|" + x.sid));
+        const up = points.filter((x) => x.p !== null).map((x) => ({ item_id: x.it.id, student_id: x.sid, points: x.p }));
+        const del = points.filter((x) => x.p === null && prev.has(x.it.id + "|" + x.sid));
         if (up.length) check(await sb.from("item_scores").upsert(up));
-        for (const k of new Set(del.map((x) => x.k)))
-          check(await sb.from("item_scores").delete().eq("item_id", ids[k]).in("student_id", del.filter((x) => x.k === k).map((x) => x.sid)));
-        // 3) Ítems que bajan de máximo, y los que se quitaron.
-        for (const it of items) if (it.id && it.max < it.origMax) check(await sb.from("assessment_items").update({ max_points: it.max }).eq("id", it.id));
-        const removed = dbItems.filter((d) => !items.some((it) => it.id === d.id)).map((d) => d.id);
-        if (removed.length) check(await sb.from("assessment_items").delete().in("id", removed));
-        // 4) Observaciones y recuperatorios (la nota la pone la base).
+        for (const id of new Set(del.map((x) => x.it.id)))
+          check(await sb.from("item_scores").delete().eq("item_id", id).in("student_id", del.filter((x) => x.it.id === id).map((x) => x.sid)));
+        // 4) Ítems que bajan de máximo.
+        for (const it of items) if (it.origMax !== undefined && it.max < it.origMax) check(await sb.from("assessment_items").update({ max_points: it.max }).eq("id", it.id));
+        // 5) Observaciones y recuperatorios (la nota la pone la base).
         const obsRows = st.filter((s) => (obs[s.id] ?? null) !== (byStudent[s.id]?.observation ?? null)
             || (rec[s.id] !== null && rec[s.id] !== Number(byStudent[s.id]?.recovery_score ?? NaN)))
           .map((s) => ({ assessment_id: saved.id, student_id: s.id, observation: obs[s.id], recovery_score: rec[s.id] }));

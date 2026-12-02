@@ -442,3 +442,14 @@ tr.has-rec input.score { text-decoration: line-through; color: var(--muted); }
 input.rec { width: 4.5rem; text-align: center; font-weight: 700; color: #1f5fa8; }
 input.rec.low { color: var(--accent); }
 input.rec.bad { border-color: var(--accent); background: rgb(255, 240, 242); }
+
+/* Prácticas autónomas con Tema 1 y Tema 2 */
+.theme-def { border-left: 4px solid var(--th); padding: .2rem 0 .6rem .8rem; margin-top: .8rem; }
+.theme-1 { --th: #1f7a4d; --th-soft: #eef7f1; }
+.theme-2 { --th: #9a5b1f; --th-soft: #fbf3ea; }
+.theme-title { margin: 0 0 .8rem; color: var(--th); min-width: 5rem; }
+th.theme-head { background: var(--th-soft); color: var(--th); border-bottom: 2px solid var(--th); }
+th.item-col.theme-1, th.item-col.theme-2 { background: var(--th-soft); }
+td.off input.pts { background: #f3f3f3; border-color: transparent; color: transparent; }
+td.off { background: #fafafa; }
+select.theme { padding: .25rem .3rem; }
