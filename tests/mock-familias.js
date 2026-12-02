@@ -2,12 +2,12 @@
 // copia en JavaScript las reglas de la base (permisos, flujo de informes, importación). ?role=preceptoria
 (function () {
   const T = window.MOCK_DB;
-  const TABLES = ["settings", "days_off", "attendance", "attendance_days", "families", "guardians", "family_students", "monthly_reports"];
+  const TABLES = ["settings", "days_off", "attendance", "attendance_days", "families", "guardians", "family_students", "monthly_reports", "email_queue", "invites", "conversations", "conv_staff", "messages", "conv_reads", "events"];
   for (const t of TABLES) T["familias." + t] ??= [];
   const F = (t) => T["familias." + t];
-  F("settings").push({ id: 1, late_weight: 0.5, early_weight: 0.5, yearly_limit: 20, warn_pct: 80 });
+  F("settings").push({ id: 1, late_weight: 0.5, early_weight: 0.5, yearly_limit: 20, warn_pct: 80, mail_from_name: "Farmingdale College", mail_reply_to: null, auto_send: false, auto_send_day: 5, daily_limit: 280, invite_hourly_limit: 25, mail_enabled: new URLSearchParams(location.search).get("mail") !== "0" });
   const KEY = { settings: ["id"], days_off: ["date"], attendance: ["student_id", "date"], attendance_days: ["course_id", "date"],
-    families: ["id"], guardians: ["id"], family_students: ["family_id", "student_id"], monthly_reports: ["id"] };
+    families: ["id"], guardians: ["id"], family_students: ["family_id", "student_id"], monthly_reports: ["id"], email_queue: ["id"], invites: ["id"], conversations: ["id"], messages: ["id"], events: ["id"], conv_staff: ["conversation_id", "user_id"], conv_reads: ["conversation_id", "user_id"] };
   const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const weekend = (s) => { const [y, m, d] = s.split("-").map(Number); return [0, 6].includes(new Date(y, m - 1, d).getDay()); };
   const norm = (t) => String(t ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
@@ -59,6 +59,135 @@
     });
   }
 
+  // ---------- familias con cuenta (017) ----------
+  function myKids(ctx) {
+    const fams = F("guardians").filter((g) => g.user_id === ctx.uid).map((g) => g.family_id);
+    return [...new Set(F("family_students").filter((l) => fams.includes(l.family_id)).map((l) => l.student_id))];
+  }
+  let FAMCTX = null;
+  const kidCourses = (ctx) => [...new Set(T.students.filter((s) => myKids(ctx).includes(s.id)).map((s) => s.course_id))];
+  const myFams = (ctx) => [...new Set(F("guardians").filter((g) => g.user_id === ctx.uid).map((g) => g.family_id))];
+  const name = (uid) => { const p = T.profiles.find((x) => x.id === uid); if (p) return p.full_name || p.email; const g = F("guardians").find((x) => x.user_id === uid); return g ? g.first_name + " " + g.last_name : "—"; };
+  const isFamUser = (uid) => uid === "u-familia" || F("guardians").some((g) => g.user_id === uid && !T.profiles.some((p) => p.id === uid && p.role !== "familia"));
+  const teach = (ctx, edit) => T.course_access.filter((a) => a.user_id === ctx.uid && (a.can_edit || !edit)).map((a) => a.course_id);
+  function canSee(ctx, c) {
+    const role = ctx.me().role;
+    if (role === "direccion") return true;
+    if (role === "familia") {
+      if (c.kind === "direct") return myFams(ctx).includes(c.family_id);
+      return (!c.audience || c.audience.some((x) => kidCourses(ctx).includes(x))) && F("messages").some((m) => m.conversation_id === c.id && m.status !== "draft" && m.send_at <= new Date().toISOString());
+    }
+    if (F("conv_staff").some((s) => s.conversation_id === c.id && s.user_id === ctx.uid)) return true;
+    if (role === "preceptoria") return c.to_school || c.kind === "announcement";
+    if (["docente", "consulta"].includes(role) && c.kind === "announcement") return !!c.audience?.some((x) => teach(ctx, false).includes(x));
+    return false;
+  }
+  const canPost = (ctx, c) => canSee(ctx, c) && ctx.me().role !== "consulta" && (c.kind === "direct" || ["direccion", "preceptoria"].includes(ctx.me().role) || c.created_by === ctx.uid);
+  const visMsg = (ctx, m) => (m.status !== "draft" && m.send_at <= new Date().toISOString()) || m.author_id === ctx.uid || (m.status === "scheduled" && ctx.me().role === "direccion");
+  function addMsg(ctx, conv, body, att, sendAt, draft) {
+    const now = new Date().toISOString(), sched = !draft && sendAt && sendAt > new Date(Date.now() + 60e3).toISOString();
+    const m = { id: crypto.randomUUID(), conversation_id: conv, author_id: ctx.uid, body: body ?? "", attachments: att ?? [], status: draft ? "draft" : sched ? "scheduled" : "sent", send_at: sched ? sendAt : now, created_at: now };
+    F("messages").push(m); markRead(ctx, conv); return m.id;
+  }
+  function markRead(ctx, conv) { const r = F("conv_reads").find((x) => x.conversation_id === conv && x.user_id === ctx.uid); if (r) r.read_at = new Date().toISOString(); else F("conv_reads").push({ conversation_id: conv, user_id: ctx.uid, read_at: new Date().toISOString() }); }
+  const famUsersOf = (aud) => [...new Set(F("guardians").filter((g) => g.user_id && F("family_students").some((l) => l.family_id === g.family_id && (!aud || aud.includes(T.students.find((s) => s.id === l.student_id)?.course_id)))).map((g) => g.user_id))];
+  const audLabel = (a) => !a ? "Todo el colegio" : a.map((x) => T.courses.find((c) => c.id === x)?.name ?? x).join(", ");
+  function msgRpc(f, args, ctx) {
+    const role = ctx.me().role, now = new Date().toISOString(), conv = (id) => F("conversations").find((c) => c.id === id);
+    const fail = (m) => ({ data: null, error: { message: m } });
+    if (f === "inbox") {
+      const box = args.p_box;
+      const out = F("conversations").filter((c) => canSee(ctx, c)).map((c) => {
+        const vis = F("messages").filter((m) => m.conversation_id === c.id && visMsg(ctx, m)).sort((a, b) => (a.send_at < b.send_at ? -1 : 1));
+        const live = vis.filter((m) => m.status !== "draft" && m.send_at <= now), last = (["scheduled", "drafts"].includes(box) ? vis : live).at(-1);
+        const pend = vis.find((m) => m.status === (box === "drafts" ? "draft" : "scheduled") && (m.author_id === ctx.uid || (box === "scheduled" && role === "direccion")));
+        const read = F("conv_reads").find((r) => r.conversation_id === c.id && r.user_id === ctx.uid)?.read_at ?? "";
+        const title = c.kind === "announcement" ? "Comunicado · " + audLabel(c.audience) : role === "familia" ? (c.to_school ? "Dirección y Preceptoría" : F("conv_staff").filter((s) => s.conversation_id === c.id).map((s) => name(s.user_id)).join(", ") || "Colegio") : "Familia " + (F("families").find((x) => x.id === c.family_id)?.name ?? "");
+        return { c, live, id: c.id, kind: c.kind, subject: c.subject, title, student_name: T.students.find((s) => s.id === c.student_id)?.full_name ?? null, last_at: last?.send_at ?? c.created_at,
+          last_body: (last?.body ?? "").slice(0, 160), last_author: last ? name(last.author_id) : null, unread: live.filter((m) => m.author_id !== ctx.uid && m.send_at > read).length,
+          has_attachments: vis.some((m) => m.attachments.length), pending_id: pend?.id ?? null, pending_at: pend?.send_at ?? null };
+      }).filter((x) => box === "inbox" ? x.kind === "direct" && x.live.length : box === "announcements" ? x.kind === "announcement" && x.live.length : !!x.pending_id)
+        .sort((a, b) => (a.last_at < b.last_at ? 1 : -1)).map(({ c, live, ...rest }) => rest);
+      return { data: out, error: null };
+    }
+    if (f === "thread") {
+      const c = conv(args.p_conv); if (!c || !canSee(ctx, c)) return fail("No podés ver esta conversación.");
+      const famU = c.kind === "direct" ? [...new Set(F("guardians").filter((g) => g.family_id === c.family_id && g.user_id).map((g) => g.user_id))] : famUsersOf(c.audience);
+      const reads = F("conv_reads").filter((r) => r.conversation_id === c.id);
+      return { data: { id: c.id, kind: c.kind, subject: c.subject, created_by: c.created_by, created_by_name: name(c.created_by), to_school: c.to_school, audience: c.audience, audience_label: audLabel(c.audience),
+        family_id: c.family_id, family_name: F("families").find((x) => x.id === c.family_id)?.name ?? null, student_id: c.student_id ?? null, student_name: T.students.find((s) => s.id === c.student_id)?.full_name ?? null,
+        staff: F("conv_staff").filter((s) => s.conversation_id === c.id).map((s) => name(s.user_id)), can_post: canPost(ctx, c),
+        messages: F("messages").filter((m) => m.conversation_id === c.id && visMsg(ctx, m)).sort((a, b) => (a.send_at < b.send_at ? -1 : 1)).map((m) => ({ id: m.id, author: name(m.author_id), mine: m.author_id === ctx.uid,
+          from_family: isFamUser(m.author_id), body: m.body, attachments: m.attachments, status: m.status, send_at: m.send_at })),
+        reads: role === "familia" ? { school_read_at: reads.filter((r) => !isFamUser(r.user_id)).map((r) => r.read_at).sort().pop() ?? null }
+          : { total: famU.length, read: reads.filter((r) => famU.includes(r.user_id)).length, readers: reads.filter((r) => famU.includes(r.user_id)).map((r) => ({ name: name(r.user_id), at: r.read_at })) } }, error: null };
+    }
+    if (f === "mark_read") { const c = conv(args.p_conv); if (c && canSee(ctx, c)) markRead(ctx, c.id); return { data: null, error: null }; }
+    if (f === "start_conversation") {
+      let fam = args.p_family, school = false, staffU = null;
+      if (role === "familia") { fam ??= myFams(ctx)[0]; if (!myFams(ctx).includes(fam)) return fail("Familia inválida."); if (args.p_to_user) staffU = args.p_to_user; else school = true; }
+      else if (["direccion", "preceptoria"].includes(role)) { school = true; staffU = ctx.uid; }
+      else if (role === "docente") { const fc = F("family_students").filter((l) => l.family_id === fam).map((l) => T.students.find((s) => s.id === l.student_id)?.course_id); if (!fc.some((c) => teach(ctx, false).includes(c))) return fail("Solo podés escribirle a las familias de tus cursos."); staffU = ctx.uid; }
+      else return fail("No tenés permiso para escribir mensajes.");
+      const id = crypto.randomUUID();
+      F("conversations").push({ id, kind: "direct", subject: args.p_subject, family_id: fam, student_id: args.p_student ?? null, to_school: school, audience: null, created_by: ctx.uid, created_at: now });
+      if (staffU) F("conv_staff").push({ conversation_id: id, user_id: staffU });
+      addMsg(ctx, id, args.p_body, args.p_attachments, args.p_send_at, args.p_draft);
+      return { data: id, error: null };
+    }
+    if (f === "send_announcement") {
+      if (role === "docente" && (!args.p_courses?.length || !args.p_courses.every((c) => teach(ctx, true).includes(c)))) return fail("Solo podés mandar comunicados a tus cursos.");
+      if (!["direccion", "preceptoria", "docente"].includes(role)) return fail("No tenés permiso.");
+      const id = crypto.randomUUID();
+      F("conversations").push({ id, kind: "announcement", subject: args.p_subject, family_id: null, student_id: null, to_school: false, audience: args.p_courses?.length ? args.p_courses : null, created_by: ctx.uid, created_at: now });
+      F("conv_staff").push({ conversation_id: id, user_id: ctx.uid });
+      addMsg(ctx, id, args.p_body, args.p_attachments, args.p_send_at, args.p_draft);
+      return { data: id, error: null };
+    }
+    if (f === "post_message") {
+      const c = conv(args.p_conv); if (!c || !canPost(ctx, c)) return fail("No podés escribir en esta conversación.");
+      if (role !== "familia" && !F("conv_staff").some((s) => s.conversation_id === c.id && s.user_id === ctx.uid)) F("conv_staff").push({ conversation_id: c.id, user_id: ctx.uid });
+      return { data: addMsg(ctx, c.id, args.p_body, args.p_attachments, args.p_send_at, args.p_draft), error: null };
+    }
+    if (f === "publish_message" || f === "delete_message") {
+      const m = F("messages").find((x) => x.id === args.p_msg);
+      if (!m || m.author_id !== ctx.uid || m.status === "sent") return fail("No se puede.");
+      if (f === "publish_message") Object.assign(m, { status: "sent", send_at: now });
+      else { T["familias.messages"] = F("messages").filter((x) => x !== m); if (!F("messages").some((x) => x.conversation_id === m.conversation_id)) T["familias.conversations"] = F("conversations").filter((c) => c.id !== m.conversation_id); }
+      return { data: null, error: null };
+    }
+    if (f === "my_contacts") {
+      const courses = kidCourses(ctx);
+      const teachers = T.profiles.filter((p) => p.role === "docente" && p.active && T.course_access.some((a) => a.user_id === p.id && courses.includes(a.course_id)))
+        .map((p) => ({ user_id: p.id, name: p.full_name || p.email, courses: T.course_access.filter((a) => a.user_id === p.id && courses.includes(a.course_id)).map((a) => T.courses.find((c) => c.id === a.course_id).name).join(", ") }));
+      return { data: { families: myFams(ctx).map((id) => ({ id, name: F("families").find((x) => x.id === id)?.name })), teachers }, error: null };
+    }
+    if (f === "families_of_course") {
+      if (!["direccion", "preceptoria"].includes(role) && !teach(ctx, false).includes(args.p_course)) return { data: [], error: null };
+      const out = [];
+      for (const s of T.students.filter((x) => x.course_id === args.p_course && x.active).sort((a, b) => a.full_name.localeCompare(b.full_name)))
+        for (const l of F("family_students").filter((x) => x.student_id === s.id)) {
+          const gs = F("guardians").filter((g) => g.family_id === l.family_id);
+          out.push({ student_id: s.id, student_name: s.full_name, family_id: l.family_id, family_name: F("families").find((x) => x.id === l.family_id)?.name, guardians: gs.map((g) => `${g.first_name} ${g.last_name} (${g.relation})`).join(", "), with_app: gs.filter((g) => g.user_id).length });
+        }
+      return { data: out, error: null };
+    }
+    return null;
+  }
+  function famVisible(table, r, ctx) {
+    const kids = myKids(ctx ?? FAMCTX);
+    if (table === "students") return kids.includes(r.id);
+    if (table === "courses") return T.students.some((s) => kids.includes(s.id) && s.course_id === r.id);
+    return false;
+  }
+  // La cuenta de prueba "u-familia" es la madre de una familia con dos hijos, con informes aprobados.
+  if (new URLSearchParams(location.search).get("demo") !== "0") {
+    const two = F("families").find((f) => F("family_students").filter((l) => l.family_id === f.id).length >= 2) ?? F("families")[0];
+    const mom = F("guardians").find((g) => g.family_id === two.id);
+    if (mom) Object.assign(mom, { user_id: "u-familia", email: "familia@farmingdale.test" });
+    T.__famKids = F("family_students").filter((l) => l.family_id === two.id).map((l) => l.student_id);
+  }
+
   // ---------- permisos (como las políticas de 014) ----------
   function rules(ctx) {
     const role = ctx.me().role, staff = ["direccion", "preceptoria"].includes(role);
@@ -68,12 +197,17 @@
       role, staff, courseOf,
       visible(t, r) {
         if (["settings", "days_off"].includes(t)) return true;
+        if (t === "attendance" && role === "familia") return myKids(ctx).includes(r.student_id);
+        if (t === "events") return role !== "familia" || !r.audience || r.audience.some((c) => kidCourses(ctx).includes(c));
+        if (["conversations", "conv_staff", "messages", "conv_reads"].includes(t)) return false;
         if (["attendance", "monthly_reports"].includes(t)) return viewSt(r.student_id);
         if (t === "attendance_days") return staff || ctx.canView(r.course_id);
         return staff;   // families, guardians, family_students
       },
       writable(t, r) {
         if (t === "settings") return role === "direccion";
+        if (t === "email_queue" || t === "invites") return false;   // solo con las funciones
+        if (t === "events") return staff || (role === "docente" && r.audience?.length && r.audience.every((c) => ctx.canEdit(c)) && (!r.created_by || r.created_by === ctx.uid));
         if (t === "monthly_reports") return role === "direccion" || ctx.canEdit(courseOf(r.student_id)) || role === "preceptoria";
         return staff;
       },
@@ -243,11 +377,150 @@
       if (!(R.role === "direccion" || ctx.canView(R.courseOf(args.p_student)))) return err("No tenés permiso para ver este informe.");
       return { data: reportData(args.p_student, args.p_month), error: null };
     }
+    FAMCTX = ctx;
+    const mr = msgRpc(f, args, ctx); if (mr) return mr;
+    if (f === "my_home") {
+      if (R.role !== "familia") return err("Solo para familias.");
+      const kids = myKids(ctx), cfg = F("settings")[0], today = iso(new Date()), m0 = today.slice(0, 8) + "01", y0 = today.slice(0, 4) + "-01-01";
+      const w = (st) => (st === "absent" ? 1 : st === "late" ? cfg.late_weight : cfg.early_weight);
+      const att = (sid, from) => F("attendance").filter((a) => a.student_id === sid && a.date >= from && a.date <= today);
+      return { data: {
+        today, settings: { yearly_limit: cfg.yearly_limit, warn_pct: cfg.warn_pct, late_weight: cfg.late_weight, early_weight: cfg.early_weight },
+        guardians: F("guardians").filter((g) => g.user_id === ctx.uid).map((g) => ({ id: g.id, name: g.first_name + " " + g.last_name, relation: g.relation, family: F("families").find((f) => f.id === g.family_id)?.name, email: g.email, phone: g.phone })),
+        children: T.students.filter((s) => kids.includes(s.id) && s.active).sort((a, b) => a.full_name.localeCompare(b.full_name)).map((s) => ({
+          id: s.id, full_name: s.full_name, first_name: s.first_name, course_id: s.course_id, course: T.courses.find((c) => c.id === s.course_id).name,
+          month_total: att(s.id, m0).reduce((a, x) => a + w(x.status), 0), month_absent: att(s.id, m0).filter((x) => x.status === "absent").length,
+          year_total: att(s.id, y0).reduce((a, x) => a + w(x.status), 0),
+          reports: F("monthly_reports").filter((r) => r.student_id === s.id && r.status === "Approved").map((r) => r.month).sort().reverse() })),
+      }, error: null };
+    }
+    if (f === "my_reports") {
+      if (!myKids(ctx).includes(args.p_student)) return { data: [], error: null };
+      return { data: F("monthly_reports").filter((r) => r.student_id === args.p_student && r.status === "Approved").sort((a, b) => (a.month < b.month ? 1 : -1))
+        .map((r) => ({ id: r.id, month: r.month, comment: r.comment, snapshot: r.snapshot, reviewed_at: r.reviewed_at })), error: null };
+    }
+    if (["queue_invites", "cancel_invites", "retry_invites", "guardian_access"].includes(f) && !R.staff) return f === "guardian_access" ? { data: [], error: null } : err("Solo Dirección o Preceptoría.");
+    if (f === "guardian_access") {
+      return { data: F("guardians").filter((g) => !args.p_guardian_ids || args.p_guardian_ids.includes(g.id)).map((g) => {
+        const i = F("invites").filter((x) => x.guardian_id === g.id).sort((a, b) => (a.queued_at < b.queued_at ? 1 : -1))[0];
+        return { guardian_id: g.id, user_id: g.user_id ?? null, last_sign_in_at: g.user_id === "u-familia" ? new Date().toISOString() : null,
+          invite_status: i?.status ?? null, invite_at: i?.sent_at ?? i?.queued_at ?? null, invite_error: i?.last_error ?? null };
+      }), error: null };
+    }
+    if (f === "queue_invites") {
+      const out = { queued: 0, no_email: 0, already_active: 0, already_pending: 0 };
+      for (const g of F("guardians").filter((x) => args.p_guardian_ids.includes(x.id))) {
+        if (!g.email) out.no_email++;
+        else if (g.user_id && !args.p_resend) out.already_active++;
+        else if (F("invites").some((i) => i.email === g.email.toLowerCase() && ["pending", "sending"].includes(i.status))) out.already_pending++;
+        else { F("invites").push({ id: crypto.randomUUID(), guardian_id: g.id, email: g.email.toLowerCase(), status: "pending", attempts: 0, last_error: null, queued_at: new Date().toISOString() }); out.queued++; }
+      }
+      return { data: out, error: null };
+    }
+    if (f === "cancel_invites" || f === "retry_invites") {
+      let n = 0;
+      for (const q of F("invites").filter((x) => args.p_ids.includes(x.id))) {
+        if (f === "cancel_invites" && ["pending", "failed"].includes(q.status)) { q.status = "cancelled"; n++; }
+        if (f === "retry_invites" && q.status === "failed") { Object.assign(q, { status: "pending", attempts: 0, last_error: null }); n++; }
+      }
+      return { data: n, error: null };
+    }
+    if (["queue_reports", "queue_month", "cancel_emails", "retry_emails"].includes(f) && !R.staff) return err("Solo Dirección o Preceptoría.");
+    if (f === "queue_month") {
+      const ids = F("monthly_reports").filter((r) => r.month === args.p_month.slice(0, 7) + "-01" && r.status === "Approved"
+        && (!args.p_course || R.courseOf(r.student_id) === args.p_course)).map((r) => r.id);
+      return rpc("queue_reports", { p_report_ids: ids, p_resend: args.p_resend }, ctx);
+    }
+    if (f === "queue_reports") {
+      const out = { queued: 0, already_sent: 0, already_pending: 0, not_approved: 0, no_recipients: [] };
+      for (const rep of F("monthly_reports").filter((r) => args.p_report_ids.includes(r.id))) {
+        if (rep.status !== "Approved") { out.not_approved++; continue; }
+        const fams = F("family_students").filter((l) => l.student_id === rep.student_id).map((l) => l.family_id);
+        const gs = F("guardians").filter((g) => fams.includes(g.family_id) && g.receives_reports && g.email);
+        if (!gs.length) out.no_recipients.push(T.students.find((s) => s.id === rep.student_id).full_name);
+        for (const g of gs) {
+          const q = F("email_queue").filter((x) => x.report_id === rep.id && x.email === g.email);
+          if (q.some((x) => ["pending", "sending"].includes(x.status))) out.already_pending++;
+          else if (!args.p_resend && q.some((x) => x.status === "sent")) out.already_sent++;
+          else { F("email_queue").push({ id: crypto.randomUUID(), report_id: rep.id, guardian_id: g.id, to_name: g.first_name + " " + g.last_name, email: g.email, status: "pending", attempts: 0, last_error: null, queued_by: ctx.uid, queued_at: new Date().toISOString(), sent_at: null }); out.queued++; }
+        }
+      }
+      return { data: out, error: null };
+    }
+    if (f === "cancel_emails" || f === "retry_emails") {
+      let n = 0;
+      for (const q of F("email_queue").filter((x) => args.p_ids.includes(x.id))) {
+        if (f === "cancel_emails" && ["pending", "failed"].includes(q.status)) { q.status = "cancelled"; n++; }
+        if (f === "retry_emails" && q.status === "failed") { Object.assign(q, { status: "pending", attempts: 0, last_error: null }); n++; }
+      }
+      return { data: n, error: null };
+    }
     if (f === "import_guardians") {
       if (!R.staff) return err("Solo Dirección o Preceptoría pueden importar familias.");
       return { data: importGuardians(args.p_rows, args.p_dry_run !== false), error: null };
     }
     return err("no rpc " + f);
   }
-  window.MOCK_FAM = { exec, rpc };
+  // Función send-report-emails simulada: "manda" la cola (un email de ejemplo falla para ver el error).
+  async function mail(body, ctx) {
+    if (!["direccion", "preceptoria"].includes(ctx.me().role)) return { data: { error: "Solo Dirección o Preceptoría" }, error: null };
+    if (body.action === "status") return { data: { configured: true, provider: "simulador", from_email: "informes@farmingdale.test" }, error: null };
+    if (body.action === "test") return { data: { ok: true, sent_to: ctx.me().email }, error: null };
+    let sent = 0, failed = 0;
+    for (const q of F("email_queue").filter((x) => x.status === "pending")) {
+      q.attempts++;
+      if (q.email.startsWith("padre12")) { q.last_error = "Simulador: buzón inexistente"; q.status = q.attempts >= 3 ? "failed" : "pending"; failed++; continue; }
+      Object.assign(q, { status: "sent", sent_at: new Date().toISOString() }); sent++;
+      const r = F("monthly_reports").find((x) => x.id === q.report_id); if (r && !r.delivered_at) r.delivered_at = q.sent_at;
+    }
+    return { data: { ok: true, sent, failed, pending: F("email_queue").filter((x) => x.status === "pending").length }, error: null };
+  }
+  // Informes aprobados de ejemplo para los hijos de la cuenta de familia.
+  if (T.__famKids) {
+    const today = new Date(), m = (k) => iso(new Date(today.getFullYear(), today.getMonth() - k, 1));
+    for (const sid of T.__famKids) for (const k of [1, 2]) {
+      const month = m(k);
+      F("monthly_reports").push({ id: crypto.randomUUID(), student_id: sid, month, status: "Approved", comment: "Muy buen mes: participa en clase con entusiasmo y avanza en lectura. Seguimos trabajando la escritura.",
+        review_comment: "Nota interna de Dirección (la familia no la ve)", reviewed_at: month.slice(0, 8) + "28T12:00:00Z", snapshot: reportData(sid, month), delivered_at: null });
+    }
+  }
+  // Mensajes, comunicados y eventos de ejemplo.
+  if (T.__famKids) {
+    const ago = (h) => new Date(Date.now() - h * 3600e3).toISOString();
+    const famF = F("family_students").find((l) => l.student_id === T.__famKids[0]).family_id;
+    const kid = T.students.find((s) => s.id === T.__famKids.find((k) => T.students.find((s) => s.id === k)?.course_id === "J1A") ?? T.__famKids[0]);
+    const kidCourse = kid.course_id;
+    const conv = (o) => { F("conversations").push({ to_school: false, audience: null, family_id: null, student_id: null, created_at: ago(50), ...o }); return o.id; };
+    const msg = (c, author, body, h, att = []) => F("messages").push({ id: crypto.randomUUID(), conversation_id: c, author_id: author, body, attachments: att, status: "sent", send_at: ago(h), created_at: ago(h) });
+    const c1 = conv({ id: crypto.randomUUID(), kind: "direct", subject: "Reunión con la docente", family_id: famF, student_id: kid.id, to_school: true, created_by: "u-preceptoria" });
+    F("conv_staff").push({ conversation_id: c1, user_id: "u-preceptoria" });
+    msg(c1, "u-preceptoria", "Hola familia, ¿pueden venir el jueves a las 17 a una reunión con la docente?", 30, [{ kind: "attendance", student_id: kid.id, student_name: kid.full_name, month: iso(new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1)) }]);
+    msg(c1, "u-familia", "¡Sí! El jueves vamos. Gracias.", 26);
+    F("conv_reads").push({ conversation_id: c1, user_id: "u-preceptoria", read_at: ago(25) });
+    F("conv_reads").push({ conversation_id: c1, user_id: "u-familia", read_at: ago(26) });
+    const c2 = conv({ id: crypto.randomUUID(), kind: "announcement", subject: "Acto de fin de año", audience: null, created_by: "u-direccion" });
+    F("conv_staff").push({ conversation_id: c2, user_id: "u-direccion" });
+    msg(c2, "u-direccion", "Les recordamos que el acto de fin de año es el viernes a las 10 en el SUM. Los chicos vienen con remera blanca.", 5);
+    const c3 = conv({ id: crypto.randomUUID(), kind: "announcement", subject: "Salida educativa", audience: [kidCourse], created_by: "u-docente" });
+    F("conv_staff").push({ conversation_id: c3, user_id: "u-docente" });
+    msg(c3, "u-docente", "El jueves salimos al museo. Por favor firmen la autorización.", 2);
+    const d = (n, h = 12) => { const x = new Date(); x.setDate(x.getDate() + n); x.setHours(h, 0, 0, 0); return x.toISOString(); };
+    F("events").push(
+      { id: crypto.randomUUID(), title: "Acto de fin de año", starts_at: d(3, 10), ends_at: null, all_day: false, location: "SUM", description: "Remera blanca.", attachments: [], audience: null, remind: true, created_by: "u-direccion" },
+      { id: crypto.randomUUID(), title: "Salida al museo · " + kidCourse, starts_at: d(1, 9), ends_at: d(1, 12), all_day: false, location: "Museo de Ciencias Naturales", description: "Traer vianda.", attachments: [], audience: [kidCourse], remind: true, created_by: "u-docente" },
+      { id: crypto.randomUUID(), title: "Entrega de boletines", starts_at: d(8), ends_at: null, all_day: true, location: null, description: null, attachments: [], audience: null, remind: true, created_by: "u-direccion" });
+  }
+  async function invites(body, ctx) {
+    if (!["direccion", "preceptoria"].includes(ctx.me().role)) return { data: { error: "Solo Dirección o Preceptoría" }, error: null };
+    let sent = 0, failed = 0;
+    for (const q of F("invites").filter((x) => x.status === "pending")) {
+      q.attempts++;
+      if (q.email.startsWith("padre12")) { Object.assign(q, { status: q.attempts >= 3 ? "failed" : "pending", last_error: "Simulador: email rechazado" }); failed++; continue; }
+      const uid = crypto.randomUUID();
+      F("guardians").filter((g) => (g.email ?? "").toLowerCase() === q.email).forEach((g) => (g.user_id ??= uid));
+      Object.assign(q, { status: "sent", sent_at: new Date().toISOString() }); sent++;
+    }
+    return { data: { ok: true, sent, failed, pending: F("invites").filter((x) => x.status === "pending").length, note: null }, error: null };
+  }
+  window.MOCK_FAM = { exec, rpc, mail, invites, famVisible };
 })();

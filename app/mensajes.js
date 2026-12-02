@@ -1,0 +1,397 @@
+/* Farmingdale – Mensajes, comunicados y calendario (migración 019).
+ * Lo usan el colegio (Families & Attendance → Mensajes / Calendario) y las familias (portal).
+ * Se carga ANTES que app.js y usa sus utilidades (sb, S, $, esc, check, run, toast…) solo al ejecutarse.
+ * Quién ve y escribe qué lo decide la base (funciones de 019); acá solo se arma la pantalla. */
+"use strict";
+(function () {
+  const M = { box: "inbox", conv: null, q: "", calMonth: null, calCourse: "" };
+  const fa = () => sb.schema("familias");
+  const BUCKET = "familias-adjuntos";
+  const role = () => S.profile?.role;
+  const isFamily = () => role() === "familia";
+  const isStaffRole = () => ["direccion", "preceptoria"].includes(role());
+  const canWrite = () => ["direccion", "preceptoria", "docente", "familia"].includes(role());
+  const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const parse = (s) => { const [y, m, d] = s.slice(0, 10).split("-").map(Number); return new Date(y, m - 1, d); };
+  const monthName = (s) => { const t = parse(s.slice(0, 7) + "-01").toLocaleDateString("es-AR", { month: "long", year: "numeric" }); return t[0].toUpperCase() + t.slice(1); };
+  const when = (t) => {
+    const d = new Date(t), now = new Date();
+    if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" });
+    return d.toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit", ...(d.getFullYear() !== now.getFullYear() ? { year: "2-digit" } : {}) });
+  };
+  const full = (t) => new Date(t).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" });
+  const initials = (n) => String(n ?? "?").split(/[ ,]+/).filter(Boolean).slice(0, 2).map((x) => x[0]).join("").toUpperCase();
+  const COLORS = ["#2f5d8a", "#1f7a4d", "#7a1f2b", "#9a7438", "#5b4a8a", "#2b6f8f"];
+  const color = (s) => COLORS[[...String(s)].reduce((a, c) => a + c.charCodeAt(0), 0) % COLORS.length];
+  const lastMonth = () => { const d = new Date(); return iso(new Date(d.getFullYear(), d.getMonth() - 1, 1)); };
+
+  function modal(html) {
+    const m = document.createElement("div");
+    m.className = "msg-modal";
+    m.innerHTML = `<div class="msg-modal-box">${html}</div>`;
+    m.addEventListener("click", (e) => { if (e.target === m) m.remove(); });
+    document.body.appendChild(m);
+    return m;
+  }
+
+  // ---------- adjuntos ----------
+  const OK_TYPES = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png" };
+  async function uploadFiles(files) {
+    const out = [];
+    for (const f of files) {
+      if (!OK_TYPES[f.type]) throw new Error(`${f.name}: solo se pueden adjuntar PDF, JPG o PNG.`);
+      if (f.size > 10 * 1024 * 1024) throw new Error(`${f.name}: el máximo es 10 MB.`);
+      const safe = f.name.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^\w.\-]+/g, "_").slice(-80);
+      const path = `u/${S.user.id}/${crypto.randomUUID()}-${safe.replace(/\.[^.]*$/, "")}.${OK_TYPES[f.type]}`;
+      const { error } = await sb.storage.from(BUCKET).upload(path, f, { contentType: f.type });
+      if (error) throw new Error(`${f.name}: ${error.message}`);
+      out.push({ path, name: f.name, type: f.type, size: f.size });
+    }
+    return out;
+  }
+  function attHTML(a) {
+    if (a.path) return `<button class="msg-att" data-file="${esc(a.path)}"><span class="msg-att-ic">${a.type === "application/pdf" ? "PDF" : "IMG"}</span>${esc(a.name)}</button>`;
+    if (a.kind === "report") return `<button class="msg-att" data-report="${esc(a.student_id)}|${esc(a.month)}"><span class="msg-att-ic rep">INF</span>Informe de ${esc(monthName(a.month).toLowerCase())}${a.student_name ? " · " + esc(a.student_name) : ""}</button>`;
+    if (a.kind === "attendance") return `<button class="msg-att" data-attendance="${esc(a.student_id)}|${esc(a.month)}"><span class="msg-att-ic att">AS</span>Asistencia de ${esc(monthName(a.month).toLowerCase())}${a.student_name ? " · " + esc(a.student_name) : ""}</button>`;
+    return "";
+  }
+  function bindAtts(root) {
+    $$("[data-file]", root).forEach((b) => (b.onclick = () => run(async () => {
+      const { data, error } = await sb.storage.from(BUCKET).createSignedUrl(b.dataset.file, 300);
+      if (error) throw new Error("No se pudo abrir el archivo.");
+      window.open(data.signedUrl, "_blank");
+    })));
+    $$("[data-report]", root).forEach((b) => (b.onclick = () => run(() => openReport(...b.dataset.report.split("|")))));
+    $$("[data-attendance]", root).forEach((b) => (b.onclick = () => run(() => openAttendance(...b.dataset.attendance.split("|")))));
+  }
+  async function openReport(student, month) {
+    let data, rep;
+    if (isFamily()) {
+      const r = (check(await fa().rpc("my_reports", { p_student: student })) ?? []).find((x) => x.month === month);
+      if (!r) throw new Error("Ese informe todavía no está publicado.");
+      data = r.snapshot; rep = { comment: r.comment, status: "Approved", reviewed_at: r.reviewed_at };
+    } else {
+      rep = check(await fa().from("monthly_reports").select("*").eq("student_id", student).eq("month", month).maybeSingle());
+      data = rep?.status === "Approved" ? rep.snapshot : check(await fa().rpc("report_data", { p_student: student, p_month: month }));
+    }
+    const m = modal(`<div class="toolbar no-print"><span class="spacer"></span><button data-print>Imprimir</button><button data-close>Cerrar</button></div>${window.famReportHTML(data, rep)}`);
+    $("[data-close]", m).onclick = () => m.remove();
+    $("[data-print]", m).onclick = () => { m.remove(); window.famPrintReports([{ data, rep }]); };
+  }
+  async function openAttendance(student, month) {
+    const d0 = parse(month), m1 = iso(new Date(d0.getFullYear(), d0.getMonth() + 1, 0));
+    const rows = await fetchAll(() => fa().from("attendance").select("date, status, justified, reason").eq("student_id", student).gte("date", month).lte("date", m1));
+    const st = check(await sb.from("students").select("full_name").eq("id", student).maybeSingle());
+    const L = { absent: "Ausente", late: "Llegó tarde", early_leave: "Se retiró antes" };
+    const m = modal(`<h3>Asistencia de ${esc(monthName(month).toLowerCase())}</h3><p class="hint">${esc(st?.full_name ?? "")}</p>
+      <div class="stats"><span><b>${rows.filter((r) => r.status === "absent").length}</b> ausencias</span><span><b>${rows.filter((r) => r.status === "late").length}</b> llegadas tarde</span><span><b>${rows.filter((r) => r.status === "early_leave").length}</b> retiros</span></div>
+      ${rows.length ? `<ul>${rows.sort((a, b) => (a.date < b.date ? -1 : 1)).map((r) => `<li>${fmtDate(r.date)} · ${L[r.status]}${r.justified ? " (justificada)" : ""}${r.reason ? " — " + esc(r.reason) : ""}</li>`).join("")}</ul>` : "<p>Asistencia perfecta en el mes.</p>"}
+      <div class="toolbar"><span class="spacer"></span><button data-close>Cerrar</button></div>`);
+    $("[data-close]", m).onclick = () => m.remove();
+  }
+
+  // ============================================================
+  // Bandeja y conversación
+  // ============================================================
+  const BOXES = () => isFamily() ? [["inbox", "Mensajes"], ["announcements", "Comunicados"]]
+    : [["inbox", "Mensajes"], ["announcements", "Comunicados"], ["scheduled", "Programados"], ["drafts", "Borradores"]];
+
+  window.MSG = {
+    async inbox(el) {
+      const list = check(await fa().rpc("inbox", { p_box: M.box })) ?? [];
+      const q = M.q.trim().toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+      const norm = (t) => String(t ?? "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+      const shown = q ? list.filter((c) => norm(`${c.subject} ${c.title} ${c.student_name} ${c.last_body}`).includes(q)) : list;
+      if (M.conv && !list.some((c) => c.id === M.conv)) M.conv = null;
+      const narrow = isFamily() || window.innerWidth < 800;
+      el.innerHTML = `<div class="msg-wrap ${narrow ? "narrow" : ""} ${M.conv ? "has-conv" : ""}">
+        <aside class="msg-side">
+          <div class="msg-tabs">${BOXES().map(([k, l]) => `<button data-box="${k}" class="${M.box === k ? "on" : ""}">${l}</button>`).join("")}</div>
+          <div class="msg-tools"><input id="msg-q" placeholder="Buscar…" value="${esc(M.q)}">${canWrite() ? `<button class="primary" id="msg-new">+ Nuevo</button>` : ""}</div>
+          <div class="msg-list">${shown.length ? shown.map((c) => `<button class="msg-item ${c.id === M.conv ? "on" : ""}" data-conv="${c.id}">
+              <span class="msg-av" style="background:${color(c.title)}">${c.kind === "announcement" ? "📣" : esc(initials(c.title.replace(/^Familia /, "")))}</span>
+              <span class="msg-item-main"><span class="msg-item-top"><span class="msg-who">${esc(c.title)}</span><span class="msg-when">${when(c.pending_at ?? c.last_at)}</span></span>
+                <span class="msg-subj">${esc(c.subject)}${c.has_attachments ? " 📎" : ""}</span>
+                <span class="msg-prev">${c.student_name ? esc(c.student_name) + " · " : ""}${esc(c.last_body ?? "")}</span></span>
+              ${c.unread ? `<span class="msg-unread">${c.unread}</span>` : ""}</button>`).join("")
+            : `<p class="hint" style="padding:1rem">${M.box === "inbox" ? "No hay mensajes." : M.box === "announcements" ? "No hay comunicados." : M.box === "scheduled" ? "No hay mensajes programados." : "No hay borradores."}</p>`}</div>
+        </aside>
+        <section class="msg-main" id="msg-main">${M.conv ? `<p class="hint" style="padding:1rem">Cargando…</p>` : `<div class="msg-empty">Elegí una conversación${canWrite() ? " o escribí un mensaje nuevo" : ""}.</div>`}</section>
+      </div>`;
+      $$("[data-box]", el).forEach((b) => (b.onclick = () => { M.box = b.dataset.box; M.conv = null; MSG.inbox(el); }));
+      $$("[data-conv]", el).forEach((b) => (b.onclick = () => { M.conv = b.dataset.conv; MSG.inbox(el); }));
+      let t; $("#msg-q", el).oninput = (e) => { clearTimeout(t); t = setTimeout(() => { M.q = e.target.value; MSG.inbox(el).then(() => { const i = $("#msg-q", el); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }); }, 300); };
+      $("#msg-new", el)?.addEventListener("click", () => (isFamily() ? composeFamily(el) : composeStaff(el)));
+      if (M.conv) await renderThread(el, $("#msg-main", el));
+      window.dispatchEvent(new CustomEvent("msg-unread"));
+    },
+    async unread() {
+      const list = check(await fa().rpc("inbox", { p_box: "inbox" })) ?? [], ann = check(await fa().rpc("inbox", { p_box: "announcements" })) ?? [];
+      return [...list, ...ann].reduce((a, c) => a + (c.unread || 0), 0);
+    },
+    calendar: (el) => renderCalendar(el),
+  };
+
+  async function renderThread(root, el) {
+    const th = check(await fa().rpc("thread", { p_conv: M.conv }));
+    await fa().rpc("mark_read", { p_conv: M.conv });
+    const fam = isFamily();
+    const head = th.kind === "announcement" ? `Comunicado · ${esc(th.audience_label)} · de ${esc(th.created_by_name)}`
+      : fam ? (th.to_school ? "Con Dirección y Preceptoría" : "Con " + esc(th.staff.join(", ")))
+      : `Familia ${esc(th.family_name)}${th.staff.length ? " · " + esc(th.staff.join(", ")) : ""}${th.to_school ? " · bandeja del colegio" : ""}`;
+    const reads = fam ? (th.reads?.school_read_at ? `✓✓ Leído por el colegio · ${full(th.reads.school_read_at)}` : "")
+      : th.kind === "announcement" ? `Leído por ${th.reads.read} de ${th.reads.total} cuentas de familias`
+      : th.reads.total ? (th.reads.read ? `✓✓ Leído por ${th.reads.readers.map((r) => esc(r.name)).join(", ")}` : "Todavía no lo leyó la familia")
+      : "La familia todavía no tiene cuenta en la app (no lo va a ver hasta que la invites)";
+    const pickMonth = lastMonth();
+    el.innerHTML = `
+      <div class="msg-head">${root.querySelector(".msg-wrap.narrow") ? `<button class="link" id="msg-back">← Volver</button>` : ""}
+        <h2>${esc(th.subject)}</h2><div class="hint">${head}${th.student_name ? ` · Alumno: <b>${esc(th.student_name)}</b>` : ""}</div>
+        ${reads ? `<div class="msg-reads ${!fam && th.reads.readers?.length ? "click" : ""}" id="msg-reads">${reads}</div>` : ""}</div>
+      <div class="msg-body" id="msg-body">${th.messages.map((m) => `<div class="msg-bubble ${m.mine ? "mine" : m.from_family ? "fam" : ""} ${m.status !== "sent" ? "pend" : ""}">
+          <div class="msg-meta"><b>${esc(m.author ?? "")}</b><span>${full(m.send_at)}</span>
+            ${m.status === "scheduled" ? `<span class="chip info">Programado</span>` : m.status === "draft" ? `<span class="chip warn">Borrador</span>` : ""}</div>
+          ${m.body ? `<div class="msg-text">${esc(m.body).replace(/\n/g, "<br>")}</div>` : ""}
+          ${(m.attachments ?? []).length ? `<div class="msg-atts">${m.attachments.map(attHTML).join("")}</div>` : ""}
+          ${m.mine && m.status !== "sent" ? `<div class="toolbar" style="margin:.4rem 0 0"><button data-pub="${m.id}">Enviar ahora</button><button class="danger" data-del="${m.id}">Borrar</button></div>` : ""}
+        </div>`).join("")}</div>
+      ${th.can_post ? `<div class="msg-reply">
+          <textarea id="msg-txt" rows="2" placeholder="${th.kind === "announcement" ? "Agregar un mensaje al comunicado…" : "Escribir una respuesta…"}"></textarea>
+          <div class="msg-reply-tools">
+            <label class="msg-file">📎 Archivo<input type="file" id="msg-files" multiple accept=".pdf,.jpg,.jpeg,.png" hidden></label>
+            ${!fam && th.student_id ? `<button id="msg-addrep" title="Informe mensual aprobado de ${esc(th.student_name)}">📎 Informe</button><button id="msg-addatt">📎 Asistencia</button>
+              <input type="month" id="msg-month" value="${pickMonth.slice(0, 7)}" title="Mes del informe o la asistencia">` : ""}
+            <span class="hint" id="msg-pending"></span><span class="spacer"></span><button class="primary" id="msg-send">Enviar</button></div></div>`
+        : fam && th.kind === "announcement" ? `<div class="msg-reply"><span class="hint">Los comunicados no se responden en grupo.</span><button id="msg-private">Responder en privado</button></div>`
+        : `<div class="msg-reply"><span class="hint">Solo lectura.</span></div>`}`;
+    const body = $("#msg-body", el); body.scrollTop = body.scrollHeight;
+    bindAtts(el);
+    $("#msg-back", el)?.addEventListener("click", () => { M.conv = null; MSG.inbox(root); });
+    $("#msg-reads", el)?.addEventListener("click", () => {
+      if (fam || !th.reads.readers?.length) return;
+      const m = modal(`<h3>Quién lo leyó</h3><ul>${th.reads.readers.map((r) => `<li>${esc(r.name)} · ${full(r.at)}</li>`).join("")}</ul>
+        <p class="hint">${th.reads.read} de ${th.reads.total}.</p><div class="toolbar"><span class="spacer"></span><button data-close>Cerrar</button></div>`);
+      $("[data-close]", m).onclick = () => m.remove();
+    });
+    $$("[data-pub]", el).forEach((b) => (b.onclick = () => run(async () => { check(await fa().rpc("publish_message", { p_msg: b.dataset.pub })); toast("Enviado"); MSG.inbox(root); })));
+    $$("[data-del]", el).forEach((b) => (b.onclick = () => run(async () => { if (!confirm("¿Borrar este mensaje?")) return; check(await fa().rpc("delete_message", { p_msg: b.dataset.del })); toast("Borrado"); M.conv = null; MSG.inbox(root); })));
+    $("#msg-private", el)?.addEventListener("click", () => composeFamily(root, { subject: "Re: " + th.subject, creator: th.created_by }));
+    if (!th.can_post) return;
+    const extra = [];
+    const paint = () => {
+      const names = [...extra.map((a) => (a.kind === "report" ? "informe " : "asistencia ") + monthName(a.month).toLowerCase()), ...[...$("#msg-files", el).files].map((f) => f.name)];
+      $("#msg-pending", el).textContent = names.length ? "Adjunto: " + names.join(", ") : "";
+    };
+    $("#msg-addrep", el)?.addEventListener("click", () => { extra.push({ kind: "report", student_id: th.student_id, student_name: th.student_name, month: $("#msg-month", el).value + "-01" }); paint(); });
+    $("#msg-addatt", el)?.addEventListener("click", () => { extra.push({ kind: "attendance", student_id: th.student_id, student_name: th.student_name, month: $("#msg-month", el).value + "-01" }); paint(); });
+    $("#msg-files", el).onchange = paint;
+    $("#msg-send", el).onclick = () => run(async () => {
+      const text = $("#msg-txt", el).value.trim(), files = [...$("#msg-files", el).files];
+      if (!text && !files.length && !extra.length) return toast("Escribí un mensaje.", true);
+      $("#msg-send", el).disabled = true;
+      try {
+        const atts = [...extra, ...(await uploadFiles(files))];
+        check(await fa().rpc("post_message", { p_conv: th.id, p_body: text, p_attachments: atts }));
+        MSG.inbox(root);
+      } finally { const b = $("#msg-send", el); if (b) b.disabled = false; }
+    });
+  }
+
+  // ---------- mensaje nuevo: colegio ----------
+  function audienceField(id) {
+    const mine = role() === "docente" ? S.courses.filter((c) => S.access.some((a) => a.course_id === c.id && a.can_edit)) : S.courses;
+    return `<div id="${id}">${isStaffRole() ? `<label class="check"><input type="radio" name="${id}-all" value="all" checked> Todo el colegio</label>
+      <label class="check"><input type="radio" name="${id}-all" value="some"> Algunos cursos:</label>` : `<p class="hint">Tus cursos:</p>`}
+      <div class="msg-courses">${mine.map((c) => `<label class="check"><input type="checkbox" value="${c.id}" ${isStaffRole() ? "disabled" : ""}> ${esc(c.name)}</label>`).join("")}</div></div>`;
+  }
+  function readAudience(m, id) {
+    const box = $("#" + id, m);
+    const all = isStaffRole() && $(`input[name="${id}-all"]:checked`, box)?.value === "all";
+    const list = $$(".msg-courses input:checked", box).map((x) => x.value);
+    if (!all && !list.length) throw new Error("Elegí al menos un curso.");
+    return all ? null : list;
+  }
+  function bindAudience(m, id) {
+    $$(`input[name="${id}-all"]`, m).forEach((r) => (r.onchange = () => $$(`#${id} .msg-courses input`, m).forEach((x) => (x.disabled = r.value === "all" && r.checked))));
+  }
+  function composeStaff(root) {
+    const courses = role() === "docente" ? S.courses.filter((c) => S.access.some((a) => a.course_id === c.id)) : S.courses;
+    const m = modal(`<h3>Mensaje nuevo</h3>
+      <div class="seg" id="cm-kind"><button data-k="direct" class="on">A una familia</button><button data-k="ann">Comunicado</button></div>
+      <div id="cm-direct">
+        <div class="row"><label>Curso <select id="cm-course">${courses.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select></label>
+          <label>Alumno · familia <select id="cm-fam"><option>Cargando…</option></select></label></div>
+        <p class="hint" id="cm-famhint"></p>
+      </div>
+      <div id="cm-ann" hidden><label>Para</label>${audienceField("cm-aud")}</div>
+      <label>Asunto <input id="cm-subj" maxlength="150"></label>
+      <label>Mensaje <textarea id="cm-body" rows="6"></textarea></label>
+      <label>Adjuntos (PDF, JPG o PNG, hasta 10 MB) <input type="file" id="cm-files" multiple accept=".pdf,.jpg,.jpeg,.png"></label>
+      <div class="row"><label class="check"><input type="checkbox" id="cm-sched"> Programar para</label><input type="datetime-local" id="cm-when" style="max-width:15rem" disabled></div>
+      <p class="hint">Les llega en la app y un aviso por mail (solo el asunto). Los comunicados no se responden en grupo.</p>
+      <div class="toolbar"><span class="spacer"></span><button data-close>Cancelar</button><button id="cm-draft">Guardar borrador</button><button class="primary" id="cm-send">Enviar</button></div>`);
+    bindAudience(m, "cm-aud");
+    let kind = "direct", fams = [];
+    $$("#cm-kind button", m).forEach((b) => (b.onclick = () => { kind = b.dataset.k; $$("#cm-kind button", m).forEach((x) => x.classList.toggle("on", x === b)); $("#cm-direct", m).hidden = kind !== "direct"; $("#cm-ann", m).hidden = kind === "direct"; }));
+    const loadFams = () => run(async () => {
+      fams = check(await fa().rpc("families_of_course", { p_course: $("#cm-course", m).value })) ?? [];
+      $("#cm-fam", m).innerHTML = fams.length ? fams.map((f, i) => `<option value="${i}">${esc(f.student_name)} · Familia ${esc(f.family_name)}${f.with_app ? "" : " (sin app)"}</option>`).join("") : `<option value="">Sin familias cargadas</option>`;
+      showHint();
+    });
+    const showHint = () => { const f = fams[$("#cm-fam", m).value]; $("#cm-famhint", m).textContent = f ? `Tutores: ${f.guardians ?? "—"}${f.with_app ? "" : ". Todavía no tienen cuenta en la app: invitalos desde App familias."}` : ""; };
+    $("#cm-course", m).onchange = loadFams; $("#cm-fam", m).onchange = showHint; loadFams();
+    $("#cm-sched", m).onchange = (e) => ($("#cm-when", m).disabled = !e.target.checked);
+    $("[data-close]", m).onclick = () => m.remove();
+    const send = (draft) => run(async () => {
+      const subject = $("#cm-subj", m).value.trim(), body = $("#cm-body", m).value.trim();
+      if (!subject) return toast("Escribí el asunto.", true);
+      if (!body && !$("#cm-files", m).files.length) return toast("Escribí el mensaje.", true);
+      const sendAt = $("#cm-sched", m).checked && $("#cm-when", m).value ? new Date($("#cm-when", m).value).toISOString() : null;
+      const aud = kind === "ann" ? readAudience(m, "cm-aud") : null;
+      const f = fams[$("#cm-fam", m).value];
+      if (kind === "direct" && !f) return toast("Elegí la familia.", true);
+      $("#cm-send", m).disabled = true;
+      try {
+        const atts = await uploadFiles([...$("#cm-files", m).files]);
+        const id = kind === "direct"
+          ? check(await fa().rpc("start_conversation", { p_subject: subject, p_body: body, p_family: f.family_id, p_student: f.student_id, p_attachments: atts, p_send_at: sendAt, p_draft: draft }))
+          : check(await fa().rpc("send_announcement", { p_subject: subject, p_body: body, p_courses: aud, p_attachments: atts, p_send_at: sendAt, p_draft: draft }));
+        m.remove();
+        toast(draft ? "Borrador guardado" : sendAt ? "Mensaje programado" : "Enviado");
+        M.box = draft ? "drafts" : sendAt ? "scheduled" : kind === "ann" ? "announcements" : "inbox"; M.conv = id; MSG.inbox(root);
+      } finally { const b = $("#cm-send", m); if (b) b.disabled = false; }
+    });
+    $("#cm-send", m).onclick = () => send(false); $("#cm-draft", m).onclick = () => send(true);
+  }
+
+  // ---------- mensaje nuevo: familia ----------
+  async function composeFamily(root, pre = {}) {
+    const c = check(await fa().rpc("my_contacts"));
+    const teacher = pre.creator && c.teachers.find((t) => t.user_id === pre.creator);
+    const m = modal(`<h3>Escribir al colegio</h3>
+      <label>Para <select id="cf-to"><option value="">Dirección y Preceptoría</option>${c.teachers.map((t) => `<option value="${t.user_id}" ${teacher?.user_id === t.user_id ? "selected" : ""}>${esc(t.name)} · ${esc(t.courses)}</option>`).join("")}</select></label>
+      ${c.families.length > 1 ? `<label>Familia <select id="cf-fam">${c.families.map((f) => `<option value="${f.id}">${esc(f.name)}</option>`).join("")}</select></label>` : ""}
+      <label>Asunto <input id="cf-subj" maxlength="150" value="${esc(pre.subject ?? "")}"></label>
+      <label>Mensaje <textarea id="cf-body" rows="6"></textarea></label>
+      <label>Adjuntos (PDF, JPG o PNG, hasta 10 MB) <input type="file" id="cf-files" multiple accept=".pdf,.jpg,.jpeg,.png"></label>
+      <div class="toolbar"><span class="spacer"></span><button data-close>Cancelar</button><button class="primary" id="cf-send">Enviar</button></div>`);
+    $("[data-close]", m).onclick = () => m.remove();
+    $("#cf-send", m).onclick = () => run(async () => {
+      const subject = $("#cf-subj", m).value.trim(), body = $("#cf-body", m).value.trim();
+      if (!subject || (!body && !$("#cf-files", m).files.length)) return toast("Completá el asunto y el mensaje.", true);
+      $("#cf-send", m).disabled = true;
+      try {
+        const atts = await uploadFiles([...$("#cf-files", m).files]);
+        const to = $("#cf-to", m).value || null;
+        const id = check(await fa().rpc("start_conversation", { p_subject: subject, p_body: body, p_family: $("#cf-fam", m)?.value ?? null,
+          p_to_user: to, p_to_school: !to, p_attachments: atts }));
+        m.remove(); toast("Mensaje enviado"); M.box = "inbox"; M.conv = id; MSG.inbox(root);
+      } finally { const b = $("#cf-send", m); if (b) b.disabled = false; }
+    });
+  }
+
+  // ============================================================
+  // Calendario
+  // ============================================================
+  const canCreateEvent = () => ["direccion", "preceptoria"].includes(role()) || (role() === "docente" && S.access.some((a) => a.can_edit));
+  const evDate = (e) => new Date(e.starts_at);
+  const evTime = (e) => e.all_day ? "Todo el día" : evDate(e).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" }) + (e.ends_at ? " a " + new Date(e.ends_at).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" }) : "");
+  const audLabel = (a) => !a ? "Todo el colegio" : a.map((id) => S.courses.find((c) => c.id === id)?.name ?? id).join(", ");
+
+  async function renderCalendar(el) {
+    M.calMonth ??= iso(new Date()).slice(0, 8) + "01";
+    const d0 = parse(M.calMonth), from = new Date(d0.getFullYear(), d0.getMonth(), 1), to = new Date(d0.getFullYear(), d0.getMonth() + 1, 1);
+    const [events, off] = await Promise.all([
+      fetchAll(() => fa().from("events").select("*").gte("starts_at", from.toISOString()).lt("starts_at", to.toISOString()).order("starts_at")),
+      fetchAll(() => fa().from("days_off").select("date, reason").gte("date", iso(from)).lt("date", iso(to))),
+    ]);
+    const shown = M.calCourse ? events.filter((e) => !e.audience || e.audience.includes(M.calCourse)) : events;
+    const byDay = {}; shown.forEach((e) => (byDay[iso(evDate(e))] ??= []).push(e));
+    const O = Object.fromEntries(off.map((o) => [o.date, o.reason]));
+    const fam = isFamily(), narrow = fam || window.innerWidth < 700;
+    const lead = (from.getDay() + 6) % 7, days = new Date(d0.getFullYear(), d0.getMonth() + 1, 0).getDate(), today = iso(new Date());
+    const cells = Array.from({ length: lead }, () => `<div class="cal-day empty"></div>`);
+    for (let n = 1; n <= days; n++) {
+      const ds = iso(new Date(d0.getFullYear(), d0.getMonth(), n)), wk = [0, 6].includes(new Date(d0.getFullYear(), d0.getMonth(), n).getDay());
+      cells.push(`<div class="cal-day ${wk || O[ds] ? "off" : ""} ${ds === today ? "today" : ""}"><b>${n}</b>${O[ds] ? `<small>${esc(O[ds])}</small>` : ""}
+        ${(byDay[ds] ?? []).map((e) => `<span class="ev-pill ${e.audience ? "c" : "all"}" data-ev="${e.id}" title="${esc(e.title)}">${e.all_day ? "" : evDate(e).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" }) + " "}${esc(e.title)}</span>`).join("")}</div>`);
+    }
+    const list = [...shown, ...off.map((o) => ({ off: true, starts_at: o.date + "T12:00:00", title: o.reason }))].sort((a, b) => (a.starts_at < b.starts_at ? -1 : 1));
+    el.innerHTML = `
+      <div class="toolbar"><button id="cal-prev">‹</button><b class="fam-month">${monthName(M.calMonth)}</b><button id="cal-next">›</button>
+        ${!fam ? `<label>Curso <select id="cal-course"><option value="">Todos</option>${S.courses.map((c) => `<option value="${c.id}" ${M.calCourse === c.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>` : ""}
+        <div class="spacer"></div>${canCreateEvent() ? `<button class="primary" id="cal-new">+ Nuevo evento</button>` : ""}</div>
+      ${narrow ? `<div class="ev-list">${list.length ? list.map((e) => `<button class="ev-row ${e.off ? "off" : ""}" ${e.off ? "" : `data-ev="${e.id}"`}>
+          <span class="ev-date"><b>${evDate(e).getDate()}</b><small>${evDate(e).toLocaleDateString("es-AR", { weekday: "short" })}</small></span>
+          <span><b>${esc(e.title)}</b><br><span class="hint">${e.off ? "Sin clases" : `${evTime(e)}${e.location ? " · " + esc(e.location) : ""}${fam ? "" : " · " + esc(audLabel(e.audience))}`}</span></span>
+          ${(e.attachments ?? []).length ? "<span>📎</span>" : ""}</button>`).join("") : `<p class="hint">No hay eventos este mes.</p>`}</div>`
+        : `<div class="panel"><div class="cal-grid">${["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"].map((x) => `<div class="cal-head">${x}</div>`).join("")}${cells.join("")}</div>
+          <p class="hint" style="margin-top:.6rem"><span class="ev-pill all" style="display:inline-block">Todo el colegio</span> <span class="ev-pill c" style="display:inline-block">Cursos</span> · Gris: sin clases (se cargan en Ajustes). Tocá un evento para verlo.</p></div>`}`;
+    $("#cal-prev", el).onclick = () => { M.calMonth = iso(new Date(d0.getFullYear(), d0.getMonth() - 1, 1)); renderCalendar(el); };
+    $("#cal-next", el).onclick = () => { M.calMonth = iso(new Date(d0.getFullYear(), d0.getMonth() + 1, 1)); renderCalendar(el); };
+    $("#cal-course", el)?.addEventListener("change", (e) => { M.calCourse = e.target.value; renderCalendar(el); });
+    $("#cal-new", el)?.addEventListener("click", () => eventForm(el, null));
+    $$("[data-ev]", el).forEach((b) => (b.onclick = () => eventDetail(el, shown.find((e) => e.id === b.dataset.ev))));
+  }
+
+  function ics(e) {
+    const f = (d) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");
+    const dd = (d) => iso(d).replace(/-/g, "");
+    const s = evDate(e), en = e.ends_at ? new Date(e.ends_at) : new Date(s.getTime() + 3600e3);
+    const txt = (t) => String(t ?? "").replace(/[\\,;]/g, (c) => "\\" + c).replace(/\n/g, "\\n");
+    const body = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Farmingdale//ES", "BEGIN:VEVENT", `UID:${e.id}@farmingdale`, `DTSTAMP:${f(new Date())}`,
+      e.all_day ? `DTSTART;VALUE=DATE:${dd(s)}` : `DTSTART:${f(s)}`, e.all_day ? `DTEND;VALUE=DATE:${dd(new Date(s.getTime() + 864e5))}` : `DTEND:${f(en)}`,
+      `SUMMARY:${txt(e.title)}`, e.location ? `LOCATION:${txt(e.location)}` : "", e.description ? `DESCRIPTION:${txt(e.description)}` : "", "END:VEVENT", "END:VCALENDAR"].filter(Boolean).join("\r\n");
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([body], { type: "text/calendar" })); a.download = "evento.ics"; a.click();
+  }
+  function eventDetail(root, e) {
+    const mineCanEdit = ["direccion", "preceptoria"].includes(role()) || (role() === "docente" && e.created_by === S.user.id);
+    const m = modal(`<h3>${esc(e.title)}</h3>
+      <p><b>${evDate(e).toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long" })}</b> · ${evTime(e)}${e.location ? " · " + esc(e.location) : ""}</p>
+      ${isFamily() ? "" : `<p class="hint">Para: ${esc(audLabel(e.audience))}</p>`}
+      ${e.description ? `<p>${esc(e.description).replace(/\n/g, "<br>")}</p>` : ""}
+      ${(e.attachments ?? []).length ? `<div class="msg-atts">${e.attachments.map(attHTML).join("")}</div>` : ""}
+      <div class="toolbar"><button id="ev-ics">＋ Agregar a mi calendario</button><span class="spacer"></span>
+        ${mineCanEdit ? `<button class="danger" id="ev-del">Borrar</button><button id="ev-edit">Editar</button>` : ""}<button data-close>Cerrar</button></div>`);
+    bindAtts(m);
+    $("[data-close]", m).onclick = () => m.remove();
+    $("#ev-ics", m).onclick = () => ics(e);
+    $("#ev-edit", m)?.addEventListener("click", () => { m.remove(); eventForm(root, e); });
+    $("#ev-del", m)?.addEventListener("click", () => run(async () => { if (!confirm("¿Borrar el evento?")) return; check(await fa().from("events").delete().eq("id", e.id)); m.remove(); toast("Evento borrado"); renderCalendar(root); }));
+  }
+  function eventForm(root, e) {
+    const s = e ? evDate(e) : null, en = e?.ends_at ? new Date(e.ends_at) : null;
+    const hm = (d) => d ? d.toTimeString().slice(0, 5) : "";
+    const m = modal(`<h3>${e ? "Editar evento" : "Nuevo evento"}</h3>
+      <label>Título <input id="ev-title" maxlength="150" value="${esc(e?.title ?? "")}"></label>
+      <div class="row"><label>Fecha <input type="date" id="ev-date" value="${s ? iso(s) : iso(new Date())}"></label>
+        <label class="check"><input type="checkbox" id="ev-all" ${!e || e.all_day ? "checked" : ""}> Todo el día</label>
+        <label>Desde <input type="time" id="ev-from" value="${hm(e && !e.all_day ? s : null) || "09:00"}"></label><label>Hasta <input type="time" id="ev-to" value="${hm(en)}"></label></div>
+      <label>Lugar <input id="ev-loc" maxlength="150" value="${esc(e?.location ?? "")}"></label>
+      <label>Descripción <textarea id="ev-desc" rows="4">${esc(e?.description ?? "")}</textarea></label>
+      <label>Para</label>${audienceField("ev-aud")}
+      <label>Adjuntos (PDF, JPG o PNG) <input type="file" id="ev-files" multiple accept=".pdf,.jpg,.jpeg,.png"></label>
+      ${e?.attachments?.length ? `<p class="hint">Ya tiene: ${e.attachments.map((a) => esc(a.name)).join(", ")}</p>` : ""}
+      ${e ? "" : `<label class="check"><input type="checkbox" id="ev-notify" checked> Avisar a las familias ahora</label>`}
+      <label class="check"><input type="checkbox" id="ev-remind" ${!e || e.remind ? "checked" : ""}> Recordatorio el día anterior</label>
+      <div class="toolbar"><span class="spacer"></span><button data-close>Cancelar</button><button class="primary" id="ev-save">${e ? "Guardar" : "Publicar"}</button></div>`);
+    bindAudience(m, "ev-aud");
+    if (e?.audience) { const r = $$(`input[name="ev-aud-all"]`, m)[1]; if (r) { r.checked = true; r.onchange(); } $$("#ev-aud .msg-courses input", m).forEach((x) => (x.checked = e.audience.includes(x.value))); }
+    const sync = () => { $("#ev-from", m).disabled = $("#ev-to", m).disabled = $("#ev-all", m).checked; };
+    $("#ev-all", m).onchange = sync; sync();
+    $("[data-close]", m).onclick = () => m.remove();
+    $("#ev-save", m).onclick = () => run(async () => {
+      const title = $("#ev-title", m).value.trim(), date = $("#ev-date", m).value, all = $("#ev-all", m).checked;
+      if (!title || !date) return toast("Completá el título y la fecha.", true);
+      const start = new Date(`${date}T${all ? "12:00" : $("#ev-from", m).value || "09:00"}`), endT = $("#ev-to", m).value;
+      const end = !all && endT ? new Date(`${date}T${endT}`) : null;
+      if (end && end < start) return toast("La hora de fin es anterior a la de inicio.", true);
+      const atts = [...(e?.attachments ?? []), ...(await uploadFiles([...$("#ev-files", m).files]))];
+      const row = { title, starts_at: start.toISOString(), ends_at: end?.toISOString() ?? null, all_day: all, location: $("#ev-loc", m).value.trim() || null,
+        description: $("#ev-desc", m).value.trim() || null, audience: readAudience(m, "ev-aud"), attachments: atts, remind: $("#ev-remind", m).checked,
+        ...(e ? {} : { notify: $("#ev-notify", m).checked }) };
+      check(e ? await fa().from("events").update(row).eq("id", e.id) : await fa().from("events").insert(row));
+      m.remove(); toast(e ? "Evento actualizado" : "Evento publicado"); M.calMonth = date.slice(0, 8) + "01"; renderCalendar(root);
+    });
+  }
+})();
