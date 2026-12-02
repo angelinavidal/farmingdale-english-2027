@@ -29,6 +29,7 @@ Pendiente: invitar al resto de las docentes y asignarles sus cursos desde Admini
 | `supabase/migrations/011_planificacion.sql` | Planificación (aplicada), en el esquema aparte `planificacion`: una planificación por grado (J1 compartida entre A y B), unidades, semanas, horario anual por grado, entregas con hora del servidor, revisión y aprobación por día de Dirección, impresión (la docente marca qué imágenes JPG y PDF se imprimen y cuántas copias; el rol nuevo **Impresión** ve solo esa lista de los días aprobados y marca lo impreso) y el bucket privado `planificacion-adjuntos` (solo JPG y PDF). Hay que volver a publicar la función `admin-users` para poder invitar usuarios con rol Impresión. Después de aplicarla: exponer el esquema `planificacion` en la API y subir la aplicación a `app-privada/planificacion/index.html`. |
 | `supabase/migrations/012_recuperatorio.sql` | Recuperatorio: columna `recovery_score` en las notas de evaluación. Solo se carga si la nota original es menor que 7; la original queda guardada y para la nota trimestral cuenta solo la del recuperatorio. |
 | `supabase/migrations/013_practicas_dos_temas.sql` | Prácticas autónomas con Tema 1 y Tema 2: cada tema tiene sus ítems y puntajes, a cada alumno se le asigna un tema (`assessment_scores.theme`) y su nota sale de los ítems de ese tema. Sin tema asignado no hay nota. |
+| `supabase/migrations/014_familias.sql` | **Families & Attendance**, en el esquema aparte `familias`: rol nuevo **Preceptoría** (ve todos los cursos y alumnos, no las notas), asistencia del día completo (solo excepciones: Ausente, Tarde, Retiro; días sin clase; cómputo de faltas y límite anual configurables por Dirección), familias con padres y tutores (importación desde Excel con vista previa, hermanos agrupados), contactos de urgencia para docentes (sin DNI, email ni dirección) e informes mensuales por alumno con flujo de aprobación de Dirección y foto de notas y asistencia al aprobar. Después de aplicarla: exponer el esquema `familias` en la API y volver a publicar `admin-users`. |
 | `supabase/functions/admin-users/` | Función para que Dirección invite, desactive usuarios y envíe cambio de contraseña |
 | `datos/` | **Privado, no se sube a GitHub.** `csv/` = los 12 CSV originales sin tocar · `carga_alumnos_2027.sql` |
 | `scripts/generar_carga_alumnos.py` | Regenera `datos/carga_alumnos_2027.sql` desde los CSV |
@@ -43,6 +44,7 @@ Pendiente: invitar al resto de las docentes y asignarles sus cursos desde Admini
 - **Report Cards**: por materia y trimestre, la docente marca cada descriptor del boletín con C / U / S / N (Consistently, Usually, Sometimes, Not yet), con "completar vacíos" para ir rápido. La fila de cada materia muestra su nota trimestral automática. Vista por alumno igual al formato del colegio, lista para imprimir. **Consolidado del curso**: todos los alumnos × todos los descriptores del trimestre con la nota de cada materia, faltantes por columna, exportación a Excel e impresión de todos los Report Cards (uno por hoja).
 - **Alumnos**: listado "Apellido, Nombre". Dirección puede agregar o dar de baja (las notas se conservan).
 - **Alertas** (solo Dirección): toda nota trimestral de 6 o menos, con contador en la pestaña. Dirección la marca como vista; si la nota cambia y sigue en 6 o menos, vuelve a pendiente.
+- **Families & Attendance** (`app/familias.js`): Asistencia en **Lista** (un día: Presente / Ausente / Tarde / Retiro, justificada y motivo, faltas del mes y del año contra el límite) o **Calendario** (un mes, del curso completo o de un alumno); Familias (ficha con tutores e hijos, editar, sumar hermanos); Importar Excel (plantilla, vista previa con errores, sin duplicar); Informes mensuales (comentario de la docente → Dirección aprueba u observa → Preceptoría imprime por alumno o por familia y marca entregado); Ajustes (días sin clase y cómputo de faltas). Preceptoría entra directo a este módulo.
 - **Administración** (solo Dirección): invitar usuarios, asignar rol y cursos (edición o solo lectura), desactivar, y ver el registro de cambios (quién, cuándo, valor anterior → nuevo).
 
 ### Roles
@@ -52,6 +54,7 @@ Pendiente: invitar al resto de las docentes y asignarles sus cursos desde Admini
 | Dirección | Todos los cursos | Todo, incluidos usuarios y asignaciones |
 | Docente | Solo los cursos asignados | Evaluaciones y notas de los cursos asignados con "Edición" |
 | Consulta | Solo los cursos asignados | Nada |
+| Preceptoría | Todos los cursos (asistencia, familias e informes aprobados; no ve notas ni planificación) | Asistencia, familias, días sin clase y marca de informe entregado |
 
 Un usuario nuevo nace **sin rol y desactivado**: no ve nada hasta que Dirección lo habilita.
 
@@ -59,7 +62,7 @@ Un usuario nuevo nace **sin rol y desactivado**: no ve nada hasta que Dirección
 
 ### 1. Supabase (cuenta de Farmingdale)
 1. Crear un proyecto (región sugerida: South America – São Paulo).
-2. En **SQL Editor**, ejecutar en orden: `supabase/migrations/001_esquema.sql`, `002_permisos.sql`, `003_alertas.sql`, `004_nota_trimestral_automatica.sql`, `005_practicas_por_items.sql`, `006_endurecer_permisos.sql`, `007_search_path.sql`, `008_report_cards.sql`, `009_report_comments.sql`, `010_reading_descriptor.sql`, `011_planificacion.sql`, `012_recuperatorio.sql`, `013_practicas_dos_temas.sql` y `datos/carga_alumnos_2027.sql` (331 alumnos).
+2. En **SQL Editor**, ejecutar en orden: `supabase/migrations/001_esquema.sql`, `002_permisos.sql`, `003_alertas.sql`, `004_nota_trimestral_automatica.sql`, `005_practicas_por_items.sql`, `006_endurecer_permisos.sql`, `007_search_path.sql`, `008_report_cards.sql`, `009_report_comments.sql`, `010_reading_descriptor.sql`, `011_planificacion.sql`, `012_recuperatorio.sql`, `013_practicas_dos_temas.sql`, `014_familias.sql` y `datos/carga_alumnos_2027.sql` (331 alumnos).
 3. Publicar la función `admin-users` (Edge Functions → Deploy, pegando `supabase/functions/admin-users/index.ts`, o con la CLI: `supabase functions deploy admin-users`).
 4. **Authentication → Sign In / Providers**: desactivar "Allow new users to sign up" (solo se entra por invitación).
 5. **Authentication → URL Configuration**: poner como Site URL y Redirect URL la dirección de GitHub Pages (paso 2).

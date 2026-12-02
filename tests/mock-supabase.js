@@ -20,6 +20,7 @@
       { id: "u-docente", email: "docente@farmingdale.test", full_name: "Docente Prueba", role: "docente", active: true },
       { id: "u-consulta", email: "consulta@farmingdale.test", full_name: "Consulta Prueba", role: "consulta", active: true },
       { id: "u-impresion", email: "impresion@farmingdale.test", full_name: "Impresión Prueba", role: "impresion", active: true },
+      { id: "u-preceptoria", email: "preceptoria@farmingdale.test", full_name: "Preceptoría Prueba", role: "preceptoria", active: true },
     ],
     course_access: [{ user_id: "u-docente", course_id: "J1A", can_edit: true }, { user_id: "u-docente", course_id: "J1B", can_edit: true }, { user_id: "u-consulta", course_id: "J1A", can_edit: false }],
     assessments: [], assessment_scores: [], term_grades: [], audit_log: [], alert_reviews: [], assessment_items: [], item_scores: [], report_marks: [], report_comments: [],
@@ -135,6 +136,7 @@
     if (table === "planificacion.print_jobs" && ["impresion", "direccion"].includes(me().role)) return true;
     if (table.startsWith("planificacion.")) return viewGrade(gradeOf(table, r));
     if (table === "subjects" || table === "report_descriptors") return true;
+    if (me().role === "preceptoria" && ["courses", "students"].includes(table)) return true;
     if (table === "profiles") return r.id === uid || me().role === "direccion";
     if (table === "course_access") return r.user_id === uid || me().role === "direccion";
     if (["audit_log", "low_grade_alerts", "alert_reviews"].includes(table)) return me().role === "direccion";
@@ -260,12 +262,15 @@
     return structuredClone(out.sort((a, b) => (a.day_date || "9") < (b.day_date || "9") ? -1 : 1));
   }
   const denied = { data: null, error: { message: "new row violates row-level security policy" } };
+  // Families & Attendance (014): la lógica vive en tests/mock-familias.js.
+  const CTX = { T, uid, me: () => me(), canView: (c) => canView(c), canEdit: (c) => canEdit(c), uuid };
   class Q {
     constructor(t) { this.t = t; this.f = []; this.op = "select"; this.ord = []; }
     select() { if (this.op === "select") this.op = "select"; this.ret = true; return this; }
     eq(c, v) { this.f.push((r) => r[c] == v); return this; }
     in(c, v) { this.f.push((r) => v.includes(r[c])); return this; }
-    lte(c, v) { this.f.push((r) => r[c] != null && Number(r[c]) <= v); return this; }
+    lte(c, v) { this.f.push((r) => r[c] != null && (typeof v === "string" ? String(r[c]) <= v : Number(r[c]) <= v)); return this; }
+    gte(c, v) { this.f.push((r) => r[c] != null && (typeof v === "string" ? String(r[c]) >= v : Number(r[c]) >= v)); return this; }
     order(c, o = {}) { this.ord.push([c, o.ascending !== false]); return this; }
     range(a, b) { this.rg = [a, b]; return this; }
     limit(n) { this.rg = [0, n - 1]; return this; }
@@ -278,6 +283,7 @@
     then(res, rej) { return Promise.resolve(this.exec()).then(res, rej); }
     rows() { return ["official_grades", "assessment_averages", "low_grade_alerts"].includes(this.t) ? view(this.t) : T[this.t]; }
     exec() {
+      if (this.t.startsWith("familias.") && window.MOCK_FAM) return window.MOCK_FAM.exec(this, CTX);
       const res = this.exec0();
       // Igual que la base (migración 004): la nota trimestral = promedio de las evaluaciones.
       if (this.op !== "select" && ["assessments", "assessment_scores", "term_grades", "assessment_items", "item_scores"].includes(this.t)) { recalcPractice(); recalcTermGrades(); }
@@ -346,7 +352,7 @@
   window.supabase = {
     createClient: () => ({
       from: (t) => new Q(t),
-      schema: (n) => ({ from: (t) => new Q(n + "." + t), rpc: async (f) => f === "print_queue" ? { data: printQueue(), error: null } : { data: null, error: { message: "no rpc" } } }),
+      schema: (n) => ({ from: (t) => new Q(n + "." + t), rpc: async (f, args) => n === "familias" && window.MOCK_FAM ? window.MOCK_FAM.rpc(f, args, CTX) : f === "print_queue" ? { data: printQueue(), error: null } : { data: null, error: { message: "no rpc" } } }),
       // Storage en memoria. La aplicación de planificación se toma de Planificacion/prototipo_privado/.
       storage: { from: () => ({
         upload: async (path, blob) => (FILES.set(path, blob), { data: { path }, error: null }),

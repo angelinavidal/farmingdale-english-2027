@@ -19,7 +19,7 @@ create table storage.objects (id uuid primary key default gen_random_uuid(), buc
 alter table storage.objects enable row level security;
 grant usage on schema storage to authenticated, anon; grant select, insert, update, delete on storage.objects to authenticated, anon;
 `);
-for (const f of ["supabase/migrations/001_esquema.sql", "supabase/migrations/002_permisos.sql", "supabase/migrations/003_alertas.sql", "supabase/migrations/004_nota_trimestral_automatica.sql", "supabase/migrations/005_practicas_por_items.sql", "supabase/migrations/006_endurecer_permisos.sql", "supabase/migrations/007_search_path.sql", "supabase/migrations/008_report_cards.sql", "supabase/migrations/009_report_comments.sql", "supabase/migrations/010_reading_descriptor.sql", "supabase/migrations/011_planificacion.sql", "supabase/migrations/012_recuperatorio.sql", "supabase/migrations/013_practicas_dos_temas.sql", "datos/carga_alumnos_2027.sql"])
+for (const f of ["supabase/migrations/001_esquema.sql", "supabase/migrations/002_permisos.sql", "supabase/migrations/003_alertas.sql", "supabase/migrations/004_nota_trimestral_automatica.sql", "supabase/migrations/005_practicas_por_items.sql", "supabase/migrations/006_endurecer_permisos.sql", "supabase/migrations/007_search_path.sql", "supabase/migrations/008_report_cards.sql", "supabase/migrations/009_report_comments.sql", "supabase/migrations/010_reading_descriptor.sql", "supabase/migrations/011_planificacion.sql", "supabase/migrations/012_recuperatorio.sql", "supabase/migrations/013_practicas_dos_temas.sql", "supabase/migrations/014_familias.sql", "datos/carga_alumnos_2027.sql"])
   await db.exec(readFileSync(`${P}/${f}`, "utf8"));
 
 const U = { dir: "00000000-0000-0000-0000-000000000001", doc: "00000000-0000-0000-0000-000000000002",
@@ -306,6 +306,95 @@ ok(JSON.stringify((await cur()).approved_days) === "[]" && (await q()).length ==
 await as(U.dir, `update planificacion.week_plans set review_status='Approved' where id=$1`, [WID]);
 ok(JSON.stringify((await cur()).approved_days) === "[0,1,2,3,4]", "aprobar la semana aprueba los cinco días");
 ok((await q(U.dir)).length === 2, "Dirección también ve la lista de impresión");
+
+// ============================================================
+// 014: Families & Attendance
+// ============================================================
+U.pre = "00000000-0000-0000-0000-000000000006";
+await db.query(`insert into auth.users values ($1, 'pre@x.com')`, [U.pre]);
+ok(!(await as(U.dir, `update profiles set role='preceptoria', active=true where id='${U.pre}' returning 1`)).error, "Dirección crea un usuario con perfil Preceptoría");
+ok((await as(U.pre, `select count(*)::int n from students`)).rows[0].n === 331 && (await as(U.pre, `select count(*)::int n from courses`)).rows[0].n === 12, "Preceptoría ve todos los cursos y alumnos");
+ok((await as(U.pre, `select count(*)::int n from assessments`)).rows[0].n === 0 && (await as(U.pre, `select count(*)::int n from term_grades`)).rows[0].n === 0, "Preceptoría NO ve notas");
+ok((await as(U.pre, `select count(*)::int n from planificacion.week_plans`)).rows[0].n === 0, "Preceptoría NO ve la planificación");
+
+// Asistencia (2027-04-01 es jueves, 2027-04-03 sábado)
+const j1 = (await db.query(`select id from students where course_id='J1A' order by full_name limit 3`)).rows.map((r) => r.id);
+const j2 = (await db.query(`select id from students where course_id='J2A' order by full_name limit 1`)).rows[0].id;
+ok(!(await as(U.pre, `insert into familias.attendance (student_id, date, status) values ($1,'2027-04-01','absent'), ($2,'2027-04-01','late'), ($3,'2027-04-02','early_leave')`, j1)).error, "Preceptoría carga ausente, tarde y retiro");
+const att = await as(U.pre, `insert into familias.attendance_days (course_id, date, taken_by) values ('J1A','2027-04-01','${U.doc}') returning taken_by`);
+ok(att.rows?.[0]?.taken_by === U.pre, "Preceptoría marca el día tomado (no se falsifica quién)");
+ok((await as(U.pre, `insert into familias.attendance (student_id, date, status) values ($1,'2027-04-03','absent')`, [j1[0]])).error, "no se carga asistencia un sábado");
+ok(!(await as(U.pre, `insert into familias.days_off (date, reason) values ('2027-04-05','Feriado de prueba')`)).error, "Preceptoría carga un día sin clases");
+ok((await as(U.pre, `insert into familias.attendance (student_id, date, status) values ($1,'2027-04-05','absent')`, [j1[0]])).error, "no se carga asistencia en un día sin clases");
+ok((await as(U.pre, `insert into familias.attendance (student_id, date, status) values ($1,'2027-04-06','sick')`, [j1[0]])).error, "estado inválido rechazado");
+ok((await as(U.doc, `insert into familias.attendance (student_id, date, status) values ($1,'2027-04-06','absent')`, [j1[0]])).error, "docente NO carga asistencia");
+ok((await as(U.doc, `select count(*)::int n from familias.attendance`)).rows[0].n === 3, "docente ve la asistencia de su curso");
+ok(!(await as(U.pre, `insert into familias.attendance (student_id, date, status) values ($1,'2027-04-06','absent')`, [j2])).error
+   && (await as(U.doc, `select count(*)::int n from familias.attendance where student_id=$1`, [j2])).rows[0].n === 0, "docente NO ve la asistencia de otro curso");
+ok((await as(U.con, `select count(*)::int n from familias.attendance`)).rows[0].n === 1, "consulta ve solo la asistencia de su curso");
+ok((await as(U.nad, `select count(*)::int n from familias.attendance`)).rows[0].n === 0, "usuario sin rol no ve asistencia");
+ok((await as(U.pre, `update familias.settings set yearly_limit=30 returning 1`)).rows?.length === 0, "Preceptoría NO cambia la configuración");
+ok((await as(U.dir, `update familias.settings set late_weight=0.25 returning 1`)).rows?.length === 1, "Dirección cambia cuánto vale una llegada tarde");
+
+// Importación desde Excel
+const stu = (await db.query(`select full_name, course_id from students where id = any($1) order by full_name`, [j1])).rows;
+const rows = [
+  { row: 2, student: stu[0].full_name.toUpperCase(), course: "j1a", relation: "Madre", last_name: "Pérez", first_name: "Ana", dni: "28.456.112", email: "ana@x.com", phone: "11 5555-0101", emergency: "sí" },
+  { row: 3, student: stu[1].full_name, course: "J1A", relation: "Madre", last_name: "Perez", first_name: "Ana", dni: "28456112" },
+  { row: 4, student: stu[0].full_name, course: "J1A", relation: "Padre", last_name: "Gómez", first_name: "Luis", email: "luis@x.com", receives_reports: "no" },
+  { row: 5, student: "Inventado, Nadie", course: "J1A", last_name: "X", first_name: "Y" },
+  { row: 6, student: stu[2].full_name, course: "J1A", last_name: "Z", first_name: "W", email: "mal@" },
+  { row: 7, student: stu[2].full_name, course: "J1A", last_name: "Otro", first_name: "Nombre", dni: "28456112" },
+];
+const imp = async (u, dry) => as(u, `select familias.import_guardians($1::jsonb, $2) r`, [JSON.stringify(rows), dry]);
+ok((await imp(U.doc, true)).error, "docente NO importa familias");
+const dry = (await imp(U.pre, true)).rows[0].r;
+ok(dry.new === 2 && dry.updated === 1 && dry.errors === 3, "vista previa: 2 nuevos, 1 hermano, 3 errores");
+ok((await db.query(`select count(*)::int n from familias.guardians`)).rows[0].n === 0, "la vista previa no guarda nada");
+ok(dry.rows.find((r) => r.row === 7).message.includes("ya es de"), "DNI repetido con otro nombre: error");
+const real = (await imp(U.pre, false)).rows[0].r;
+ok(real.new === 2 && real.new_families === 1, "importación real: 2 tutores en 1 familia");
+const fam = (await db.query(`select family_id, count(*)::int n from familias.family_students group by family_id`)).rows;
+ok(fam.length === 1 && fam[0].n === 2, "los hermanos quedan en la misma familia");
+ok((await db.query(`select dni from familias.guardians where first_name='Ana'`)).rows[0].dni === "28456112", "el DNI se guarda solo con números");
+ok((await db.query(`select receives_reports from familias.guardians where first_name='Luis'`)).rows[0].receives_reports === false, "'Recibe informes: no' se respeta");
+const again = (await imp(U.pre, false)).rows[0].r;
+ok(again.new === 0 && (await db.query(`select count(*)::int n from familias.guardians`)).rows[0].n === 2, "volver a importar actualiza, no duplica");
+ok((await as(U.doc, `select count(*)::int n from familias.guardians`)).rows[0].n === 0, "docente NO ve la tabla de tutores (DNI, email, dirección)");
+const cc = (await as(U.doc, `select * from familias.course_contacts('J1A')`)).rows;
+ok(cc.length === 4 && cc.every((r) => !("dni" in r) && !("email" in r)), "docente ve nombre, vínculo y teléfono de las familias de su curso");
+ok((await as(U.doc, `select * from familias.course_contacts('J2A')`)).rows.length === 0, "docente NO ve contactos de otro curso");
+
+// Informes mensuales (abril 2027)
+const rp = async (u, sql, p = []) => as(u, sql, p);
+const rid = (await rp(U.doc, `insert into familias.monthly_reports (student_id, month, comment, status, snapshot) values ($1,'2027-04-01','Muy buen mes','Approved','{"x":1}') returning id, status, snapshot`, [st])).rows?.[0];
+ok(rid && rid.status === "Draft" && rid.snapshot === null, "la docente no puede crear un informe aprobado ni falsificar la foto");
+ok((await rp(U.doc, `insert into familias.monthly_reports (student_id, month) values ($1,'2027-04-15')`, [st])).error, "el mes es siempre día 1");
+ok((await rp(U.doc, `insert into familias.monthly_reports (student_id, month) values ($1,'2027-04-01')`, [j2])).error, "docente NO crea informes de otro curso");
+const rd = (await rp(U.doc, `select familias.report_data($1,'2027-04-01') r`, [st])).rows[0].r;
+ok(rd.evaluations.length > 0 && rd.attendance.absent === 1 && rd.families.length === 1 && rd.families[0].guardians.length === 1, "datos del informe: evaluaciones del mes, faltas y tutores que reciben informes");
+ok((await rp(U.pre, `select familias.report_data($1,'2027-04-01') r`, [st])).error, "Preceptoría NO ve la vista previa con notas");
+ok((await rp(U.doc, `update familias.monthly_reports set status='Approved' where id=$1`, [rid.id])).error, "la docente NO aprueba");
+ok(!(await rp(U.doc, `update familias.monthly_reports set status='Under review' where id=$1`, [rid.id])).error, "la docente presenta el informe");
+ok((await rp(U.pre, `update familias.monthly_reports set delivered_at=now() where id=$1`, [rid.id])).error, "no se entrega un informe sin aprobar");
+await rp(U.dir, `update familias.monthly_reports set status='Changes requested', review_comment='Sumá Reading' where id=$1`, [rid.id]);
+ok((await db.query(`select status from familias.monthly_reports where id=$1`, [rid.id])).rows[0].status === "Changes requested", "Dirección observa con comentario");
+await rp(U.doc, `update familias.monthly_reports set comment='Muy buen mes. Mejoró en Reading.', status='Under review' where id=$1`, [rid.id]);
+await rp(U.dir, `update familias.monthly_reports set status='Approved' where id=$1`, [rid.id]);
+let rep = (await db.query(`select * from familias.monthly_reports where id=$1`, [rid.id])).rows[0];
+ok(rep.status === "Approved" && rep.snapshot?.attendance?.absent === 1 && rep.reviewed_by === U.dir, "al aprobar se guarda la foto de notas y faltas");
+await db.exec(`insert into familias.attendance (student_id, date, status) values ('${st}','2027-04-08','absent')`);
+ok((await db.query(`select snapshot from familias.monthly_reports where id=$1`, [rid.id])).rows[0].snapshot.attendance.absent === 1, "la foto aprobada no cambia si después se carga otra falta");
+ok((await rp(U.pre, `select snapshot from familias.monthly_reports where id=$1`, [rid.id])).rows[0].snapshot.evaluations.length > 0, "Preceptoría ve el informe aprobado para imprimirlo");
+ok((await rp(U.pre, `update familias.monthly_reports set comment='x' where id=$1`, [rid.id])).error, "Preceptoría NO cambia el comentario");
+const dl = await rp(U.pre, `update familias.monthly_reports set delivered_at='2000-01-01', delivered_by=$2 where id=$1 returning delivered_by, delivered_at`, [rid.id, U.doc]);
+ok(dl.rows?.[0]?.delivered_by === U.pre && new Date(dl.rows[0].delivered_at).getFullYear() > 2000, "Preceptoría marca entregado (quién y cuándo los pone la base)");
+await rp(U.doc, `update familias.monthly_reports set comment='Cambio después de aprobado' where id=$1`, [rid.id]);
+rep = (await db.query(`select * from familias.monthly_reports where id=$1`, [rid.id])).rows[0];
+ok(rep.status === "Under review" && rep.snapshot === null && rep.delivered_at === null, "si la docente cambia un informe aprobado, vuelve a revisión");
+ok((await rp(U.con, `update familias.monthly_reports set comment='x' returning 1`)).rows?.length === 0 || (await rp(U.con, `update familias.monthly_reports set comment='x' returning 1`)).error, "consulta NO modifica informes");
+ok((await rp(U.con, `select count(*)::int n from familias.monthly_reports`)).rows[0].n === 0, "consulta no ve informes de otros cursos");
+ok((await as(U.dir, `select count(*)::int n from audit_log where table_name in ('attendance','guardians','monthly_reports')`)).rows[0].n > 0, "asistencia, tutores e informes quedan en el registro de cambios");
 
 // Perfiles
 ok((await as(U.doc, `update profiles set role='direccion' where id='${U.doc}'`)).error || (await db.query(`select role from profiles where id='${U.doc}'`)).rows[0].role === "docente", "docente NO puede subirse de rol");
