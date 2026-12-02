@@ -29,6 +29,7 @@ create or replace function public.is_preceptoria() returns boolean
 language sql stable security definer set search_path = public as $$
   select coalesce(public.my_role() = 'preceptoria', false)
 $$;
+revoke execute on function public.is_preceptoria() from anon, public;   -- 014b en Supabase
 grant execute on function public.is_preceptoria() to authenticated;
 
 -- Preceptoría ve cursos y alumnos de todo el colegio (no notas: esas tablas siguen con can_view_course).
