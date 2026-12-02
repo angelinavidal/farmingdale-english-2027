@@ -20,7 +20,7 @@
     return d.toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit", ...(d.getFullYear() !== now.getFullYear() ? { year: "2-digit" } : {}) });
   };
   const full = (t) => new Date(t).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" });
-  const initials = (n) => String(n ?? "?").split(/[ ,]+/).filter(Boolean).slice(0, 2).map((x) => x[0]).join("").toUpperCase();
+  const initials = (n) => String(n ?? "?").split(/[\s,–-]+/).filter((x) => /\p{L}/u.test(x)).slice(0, 2).map((x) => x[0]).join("").toUpperCase();
   const COLORS = ["#2f5d8a", "#1f7a4d", "#7a1f2b", "#9a7438", "#5b4a8a", "#2b6f8f"];
   const color = (s) => COLORS[[...String(s)].reduce((a, c) => a + c.charCodeAt(0), 0) % COLORS.length];
   const lastMonth = () => { const d = new Date(); return iso(new Date(d.getFullYear(), d.getMonth() - 1, 1)); };

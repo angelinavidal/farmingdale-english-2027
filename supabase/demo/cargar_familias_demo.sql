@@ -27,10 +27,10 @@ begin
   perform setseed(0.2027);
 
   -- ============================================================
-  -- Familias: una por alumno, salvo ~30 grupos de hermanos (mismo primer apellido, cursos distintos)
+  -- Familias: una por alumno, salvo hasta 30 grupos de hermanos (mismo apellido, cursos distintos)
   -- ============================================================
   create temp table demo_st on commit drop as
-    select id, course_id, last_name, first_name, split_part(last_name, ' ', 1) as sur from public.students where active;
+    select id, course_id, last_name, first_name, last_name as sur from public.students where active;   -- apellido completo ("De Tullio", no "De")
   create temp table demo_grp on commit drop as
     with multi as (select sur from demo_st group by sur having count(distinct course_id) > 1 order by sur limit 30),
          pick as (select distinct on (d.sur, d.course_id) d.id, d.sur, d.course_id from demo_st d join multi m using (sur) order by d.sur, d.course_id, d.first_name)
