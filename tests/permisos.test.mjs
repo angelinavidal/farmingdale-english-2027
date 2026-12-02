@@ -19,7 +19,7 @@ create table storage.objects (id uuid primary key default gen_random_uuid(), buc
 alter table storage.objects enable row level security;
 grant usage on schema storage to authenticated, anon; grant select, insert, update, delete on storage.objects to authenticated, anon;
 `);
-for (const f of ["supabase/migrations/001_esquema.sql", "supabase/migrations/002_permisos.sql", "supabase/migrations/003_alertas.sql", "supabase/migrations/004_nota_trimestral_automatica.sql", "supabase/migrations/005_practicas_por_items.sql", "supabase/migrations/006_endurecer_permisos.sql", "supabase/migrations/007_search_path.sql", "supabase/migrations/008_report_cards.sql", "supabase/migrations/009_report_comments.sql", "supabase/migrations/010_reading_descriptor.sql", "supabase/migrations/011_planificacion.sql", "supabase/migrations/012_recuperatorio.sql", "datos/carga_alumnos_2027.sql"])
+for (const f of ["supabase/migrations/001_esquema.sql", "supabase/migrations/002_permisos.sql", "supabase/migrations/003_alertas.sql", "supabase/migrations/004_nota_trimestral_automatica.sql", "supabase/migrations/005_practicas_por_items.sql", "supabase/migrations/006_endurecer_permisos.sql", "supabase/migrations/007_search_path.sql", "supabase/migrations/008_report_cards.sql", "supabase/migrations/009_report_comments.sql", "supabase/migrations/010_reading_descriptor.sql", "supabase/migrations/011_planificacion.sql", "supabase/migrations/012_recuperatorio.sql", "supabase/migrations/013_practicas_dos_temas.sql", "datos/carga_alumnos_2027.sql"])
   await db.exec(readFileSync(`${P}/${f}`, "utf8"));
 
 const U = { dir: "00000000-0000-0000-0000-000000000001", doc: "00000000-0000-0000-0000-000000000002",
@@ -153,6 +153,33 @@ await as(U.doc, `delete from item_scores where item_id=$1 and student_id=$2`, [i
 ok(await ps() === null && await tg("literature", 3) === null, "si se borra un puntaje, la nota vuelve a quedar pendiente");
 await as(U.doc, `delete from assessments where id=$1`, [pa]);
 ok((await db.query(`select count(*)::int n from item_scores`)).rows[0].n === 0, "al borrar la práctica se borran sus ítems y puntajes");
+
+// Prácticas con Tema 1 y Tema 2 (013): cada tema con sus ítems; cada alumno con su tema
+const p2 = (await as(U.doc, `insert into assessments (course_id, subject_id, term, date, name) values ('J1A','use_of_english',2,'2027-06-10','Práctica autónoma 2') returning id`)).rows[0].id;
+const t2 = (await as(U.doc, `insert into assessment_items (assessment_id, theme, position, max_points)
+  select $1, t, p, m from (values (1,1,10),(1,2,10),(2,1,5),(2,2,5),(2,3,10)) v(t,p,m) returning id, theme, position`, [p2])).rows;
+ok(t2.length === 5, "la práctica tiene ítems propios en el tema 1 (/20) y en el tema 2 (/20, en 3 ítems)");
+ok((await as(U.doc, `insert into assessment_items (assessment_id, theme, position, max_points) values ($1,3,1,5)`, [p2])).error, "solo existen el tema 1 y el tema 2");
+const itm = (t, p) => t2.find((r) => r.theme === t && r.position === p).id;
+const p2s = async (who = st) => (await db.query(`select score, theme from assessment_scores where assessment_id=$1 and student_id=$2`, [p2, who])).rows[0] ?? {};
+await as(U.doc, `insert into item_scores (item_id, student_id, points) values ($1,$3,8),($2,$3,9)`, [itm(1, 1), itm(1, 2), st]);
+ok((await p2s()).score == null, "con dos temas, el alumno sin tema asignado no tiene nota");
+ok(!(await as(U.doc, `insert into assessment_scores (assessment_id, student_id, theme) values ($1,$2,1)`, [p2, st])).error, "la docente le asigna el tema 1");
+ok(Number((await p2s()).score) === 8.5, `nota con los ítems del tema 1: 17/20 × 10 = ${(await p2s()).score}`);
+ok((await as(U.doc, `update assessment_scores set theme=3 where assessment_id=$1 and student_id=$2`, [p2, st])).error, "tema 3 rechazado");
+await as(U.doc, `update assessment_scores set theme=2 where assessment_id=$1 and student_id=$2`, [p2, st]);
+ok((await p2s()).score == null, "al pasarlo al tema 2 queda sin nota hasta cargar los ítems del tema 2");
+await as(U.doc, `insert into item_scores (item_id, student_id, points) values ($1,$4,5),($2,$4,4),($3,$4,7)`, [itm(2, 1), itm(2, 2), itm(2, 3), st]);
+ok(Number((await p2s()).score) === 8, `nota con los ítems del tema 2: 16/20 × 10 = ${(await p2s()).score}`);
+await as(U.doc, `update assessment_items set max_points=25 where id=$1`, [itm(1, 1)]);
+ok(Number((await p2s()).score) === 8, "cambiar un ítem del tema 1 no cambia la nota de un alumno del tema 2");
+await as(U.doc, `insert into item_scores (item_id, student_id, points) values ($1,$2,5)`, [itm(2, 1), s1[1].id]);
+await as(U.doc, `delete from item_scores where student_id=$1 and item_id=$2`, [st, itm(2, 3)]);
+ok((await p2s()).theme === 2, "si la nota queda incompleta, el tema asignado se conserva");
+ok((await as(U.con, `update assessment_scores set theme=1 where assessment_id=$1 returning 1`, [p2])).rows?.length === 0, "consulta no cambia temas");
+await as(U.doc, `delete from assessment_items where assessment_id=$1 and theme=2`, [p2]);
+ok(Number((await p2s(s1[1].id)).score ?? 0) === 0 && (await p2s()).score == null, "sin tema 2: los del tema 2 quedan sin nota");
+await as(U.doc, `delete from assessments where id=$1`, [p2]);
 
 
 // Recuperatorio (012): solo con nota < 7; para el promedio cuenta solo la del recuperatorio

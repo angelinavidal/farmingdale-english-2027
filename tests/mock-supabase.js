@@ -55,12 +55,18 @@
       const d = new Date(Date.UTC(2027, 2 + (term - 1) * 3, 11 + (n - 1) * 35 + Math.floor(Math.random() * 6)));
       const pa = { id: uuid(), course_id: c.id, subject_id: sid, term, name: `Práctica autónoma ${n}`, date: d.toISOString().slice(0, 10), ...meta };
       T.assessments.push(pa);
-      [["Vocabulary", 5], ["Listening", 8], ["Reading comprehension", 5], ["Wh Words-Asking questions", 8], ["Writing", 10]].forEach(([name, max], k) => {
-        const it = { id: uuid(), assessment_id: pa.id, position: k + 1, name, max_points: max };
+      // Dos temas, cada uno con sus ítems; la mitad del curso hace cada tema.
+      const TEMAS = { 1: [["Vocabulary", 5], ["Listening", 8], ["Reading comprehension", 5], ["Wh Words-Asking questions", 8], ["Writing", 10]],
+                      2: [["Vocabulary", 6], ["Grammar", 10], ["Reading comprehension", 8], ["Writing", 12]] };
+      const mine = T.students.filter((st) => st.course_id === c.id);
+      const themeOf = Object.fromEntries(mine.map((st, i) => [st.id, i % 2 ? 2 : 1]));
+      for (const th of [1, 2]) TEMAS[th].forEach(([name, max], k) => {
+        const it = { id: uuid(), assessment_id: pa.id, theme: th, position: k + 1, name, max_points: max };
         T.assessment_items.push(it);
-        for (const st of T.students) if (st.course_id === c.id)
+        for (const st of mine) if (themeOf[st.id] === th)
           T.item_scores.push({ item_id: it.id, student_id: st.id, points: Math.round(max * (0.4 + Math.random() * 0.55)), ...meta });
       });
+      for (const st of mine) T.assessment_scores.push({ assessment_id: pa.id, student_id: st.id, theme: themeOf[st.id], score: null, recovery_score: null, observation: null, ...meta });
     }
     const withItems = new Set(T.assessment_items.map((i) => i.assessment_id));
     for (const a of T.assessments) if (!withItems.has(a.id)) for (const st of T.students) if (st.course_id === a.course_id) {
@@ -148,17 +154,21 @@
     const rowMap = new Map(T.assessment_scores.map((x) => [x.assessment_id + "|" + x.student_id, x]));
     for (const [aid, its] of Object.entries(byA)) {
       const a = T.assessments.find((x) => x.id === aid); if (!a) continue;
-      const total = its.reduce((t, i) => t + Number(i.max_points), 0);
       for (const st of T.students) {
         if (st.course_id !== a.course_id) continue;
-        const ps = its.map((i) => ptsMap.get(i.id + "|" + st.id));
-        const v = ps.every((x) => x != null) ? Math.max(1, Math.round(ps.reduce((t, x) => t + Number(x), 0) / total * 1000) / 100) : null;
+        // Igual que 013: con dos temas, los ítems del tema del alumno (sin tema = sin nota).
         const row = rowMap.get(aid + "|" + st.id);
+        const two = its.some((i) => (i.theme ?? 1) === 2);
+        const th = two ? row?.theme ?? null : row?.theme ?? 1;
+        const mineIts = its.filter((i) => (i.theme ?? 1) === th);
+        const tot = mineIts.reduce((t, i) => t + Number(i.max_points), 0);
+        const ps = mineIts.map((i) => ptsMap.get(i.id + "|" + st.id));
+        const v = mineIts.length && ps.every((x) => x != null) ? Math.max(1, Math.round(ps.reduce((t, x) => t + Number(x), 0) / tot * 1000) / 100) : null;
         if (row) row.score = v;
         else if (v != null) T.assessment_scores.push({ assessment_id: aid, student_id: st.id, score: v, observation: null, created_by: uid, updated_by: uid, created_at: new Date().toISOString(), updated_at: new Date().toISOString() });
       }
     }
-    T.assessment_scores = T.assessment_scores.filter((x) => !byA[x.assessment_id] || x.score != null || x.observation);
+    T.assessment_scores = T.assessment_scores.filter((x) => !byA[x.assessment_id] || x.score != null || x.observation || x.theme != null || x.recovery_score != null);
   }
   // Igual que la migración 012: recuperatorio solo con nota original menor que 7.
   const recErr = (r) => r.recovery_score == null ? null
