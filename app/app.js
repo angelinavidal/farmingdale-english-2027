@@ -41,6 +41,13 @@ const fmt = (n) => (n === null || n === undefined || n === "" ? "" : Number(n).t
 // Notas de 6 o menos se muestran en rojo.
 const isLow = (n) => n !== null && n !== undefined && n !== "" && !Number.isNaN(Number(n)) && Number(n) <= 6;
 const grade = (n) => (isLow(n) ? `<span class="low">${fmt(n)}</span>` : fmt(n));
+// Recuperatorio: solo con nota original menor que 7. Para el promedio cuenta la del recuperatorio.
+const REC_MAX = 7;
+const effScore = (r) => (r?.recovery_score ?? r?.score ?? null);
+// Celda de una nota: si hubo recuperatorio, la original se ve tachada y al lado la que cuenta.
+const scoreCell = (r) => r?.recovery_score != null
+  ? `<span class="orig" title="Nota original (la reemplazó el recuperatorio)">${fmt(r.score)}</span> ${grade(r.recovery_score)}<span class="rec-tag" title="Recuperatorio">R</span>`
+  : grade(r?.score);
 const today = () => new Date().toISOString().slice(0, 10);
 const fmtDate = (d) => (d ? d.split("-").reverse().join("/") : "");
 const fmtTs = (t) => new Date(t).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" });
@@ -525,9 +532,9 @@ async function renderEvaluaciones(filterSubject = S.evalSubject ?? "") {
   };
   const list = await fetchAll(q);
   const ids = list.map((a) => a.id);
-  const scores = ids.length ? await fetchAll(() => sb.from("assessment_scores").select("assessment_id, score").in("assessment_id", ids)) : [];
+  const scores = ids.length ? await fetchAll(() => sb.from("assessment_scores").select("assessment_id, score, recovery_score").in("assessment_id", ids)) : [];
   const agg = {};
-  scores.forEach((r) => { if (r.score == null) return; const x = (agg[r.assessment_id] ??= { n: 0, sum: 0 }); x.n++; x.sum += Number(r.score); });
+  scores.forEach((r) => { if (r.score == null) return; const x = (agg[r.assessment_id] ??= { n: 0, sum: 0, rec: 0 }); x.n++; x.sum += Number(effScore(r)); if (r.recovery_score != null) x.rec++; });
   const total = activeStudents().length;
 
   main().innerHTML = `
@@ -541,7 +548,7 @@ async function renderEvaluaciones(filterSubject = S.evalSubject ?? "") {
       <thead><tr><th>Fecha</th><th>Materia</th><th>Evaluación</th><th class="num">Notas cargadas</th><th class="num">Promedio</th></tr></thead>
       <tbody>${list.map((a) => `<tr class="clickable" data-id="${a.id}">
         <td>${fmtDate(a.date)}</td><td>${esc(subjectName(a.subject_id))}</td><td>${esc(a.name)}</td>
-        <td class="num">${agg[a.id]?.n ?? 0}/${total}</td>
+        <td class="num">${agg[a.id]?.n ?? 0}/${total}${agg[a.id]?.rec ? ` <span class="hint">· ${agg[a.id].rec} recup.</span>` : ""}</td>
         <td class="num">${agg[a.id] ? grade(agg[a.id].sum / agg[a.id].n) : ""}</td></tr>`).join("")}</tbody>
     </table></div>` : `<div class="empty">No hay evaluaciones cargadas para ${S.term}.º trimestre${filterSubject ? " en " + esc(subjectName(filterSubject)) : ""}.</div>`}`;
   $("#f-subject").onchange = (e) => run(() => renderEvaluaciones(e.target.value));
@@ -651,8 +658,21 @@ async function editEvaluacion(a) {
   }
   const gridHead = () => itemMode
     ? `<tr><th>#</th><th>Alumno</th>${items.map((it, k) => `<th class="num item-col" title="${esc(it.name)}">${k + 1}<div class="item-max">/${it.max > 0 ? fmt(it.max) : "?"}</div>${it.name ? `<div class="item-name">${esc(it.name)}</div>` : ""}</th>`).join("")}
-       <th class="num official">Final<div class="item-max">/${fmt(totalMax())}</div></th><th class="num official">Nota</th><th>Observación</th></tr>`
-    : `<tr><th>#</th><th>Alumno</th><th class="num">Nota (1–10)</th><th>Observación</th></tr>`;
+       <th class="num official">Final<div class="item-max">/${fmt(totalMax())}</div></th><th class="num official">Nota</th>${recHead}<th>Observación</th></tr>`
+    : `<tr><th>#</th><th>Alumno</th><th class="num">Nota (1–10)</th>${recHead}<th>Observación</th></tr>`;
+  const recHead = `<th class="num rec-col" title="Solo para notas menores que ${REC_MAX}. Reemplaza a la nota en el promedio.">Recuperatorio<div class="item-max">si la nota es &lt; ${REC_MAX}</div></th>`;
+  // Nota original de la fila (la escrita o la calculada por ítems) y si admite recuperatorio.
+  const baseOf = (tr) => itemMode ? finalFor(tr.dataset.sid).nota : parseScore($(".score", tr).value);
+  function refreshRec(tr) {
+    const inp = $("input.rec", tr); if (!inp) return;
+    const base = baseOf(tr), v = parseScore(inp.value);
+    const can = base != null && !Number.isNaN(base) && base < REC_MAX;
+    inp.disabled = !editable || (!can && v === null);
+    inp.placeholder = can && editable ? "—" : "";
+    inp.classList.toggle("bad", Number.isNaN(v) || (v !== null && !can));
+    inp.classList.toggle("low", isLow(v));
+    tr.classList.toggle("has-rec", v !== null && !Number.isNaN(v));
+  }
   function finalFor(sid) {
     const raw = items.map((it, k) => parsePoints(pts[sid]?.[k], it.max > 0 ? it.max : Infinity));
     const sum = raw.reduce((t, p) => t + (p > 0 ? p : 0), 0);
@@ -662,6 +682,7 @@ async function editEvaluacion(a) {
     const f = finalFor(tr.dataset.sid);
     $(".f-sum", tr).textContent = f.any ? fmt(f.sum) : "";
     $(".f-nota", tr).innerHTML = f.nota != null ? grade(f.nota) : (f.any ? '<span class="hint">incompleta</span>' : "");
+    refreshRec(tr);
   }
   const refreshAllFinals = () => $$("#e-grid tr[data-sid]").forEach(refreshFinal);
   function renderGrid() {
@@ -673,9 +694,11 @@ async function editEvaluacion(a) {
           ? items.map((it, k) => `<td class="num"><input class="pts" data-k="${k}" inputmode="decimal" ${dis} value="${esc(pts[s.id]?.[k] ?? "")}"></td>`).join("") +
             `<td class="num official f-sum"></td><td class="num official f-nota"></td>`
           : `<td class="num"><input class="score ${isLow(byStudent[s.id]?.score) ? "low" : ""}" inputmode="decimal" ${dis} value="${esc(fmt(byStudent[s.id]?.score))}"></td>`}
+        <td class="num rec-col"><input class="rec" inputmode="decimal" ${dis} value="${esc(fmt(byStudent[s.id]?.recovery_score))}"></td>
         <td><input class="obs" ${dis} maxlength="500" value="${esc(byStudent[s.id]?.observation)}"></td></tr>`).join("")}</tbody>
     </table></div>
-    ${itemMode ? `<p class="hint">Cargá los puntos de cada ítem. La nota la calcula el sistema cuando están todos los ítems (mínimo 1). Si un alumno no hizo un ítem, poné 0.</p>` : ""}`;
+    ${itemMode ? `<p class="hint">Cargá los puntos de cada ítem. La nota la calcula el sistema cuando están todos los ítems (mínimo 1). Si un alumno no hizo un ítem, poné 0.</p>` : ""}
+    <p class="hint">Recuperatorio: se habilita solo para quien sacó menos de ${REC_MAX}. La nota original queda guardada y a la vista; para el promedio cuenta solo la del recuperatorio.</p>`;
     if (itemMode) {
       $$("#e-grid input.pts").forEach((inp) => inp.addEventListener("input", () => {
         const tr = inp.closest("tr"), k = Number(inp.dataset.k);
@@ -685,7 +708,12 @@ async function editEvaluacion(a) {
         refreshFinal(tr);
       }));
       refreshAllFinals();
-    } else bindScoreInputs($("#e-grid"));
+    } else {
+      bindScoreInputs($("#e-grid"));
+      $$("#e-grid input.score").forEach((inp) => inp.addEventListener("input", () => refreshRec(inp.closest("tr"))));
+      $$("#e-grid tr[data-sid]").forEach(refreshRec);
+    }
+    $$("#e-grid input.rec").forEach((inp) => inp.addEventListener("input", () => refreshRec(inp.closest("tr"))));
   }
 
   // --- Modo por ítems: en Use of English / Literature, para Prácticas autónomas ---
@@ -734,6 +762,13 @@ async function editEvaluacion(a) {
     const date = $("#e-date").value;
     if (!date) return toast("Elegí la fecha.", true);
     const obs = Object.fromEntries($$("#e-grid tr[data-sid]").map((tr) => [tr.dataset.sid, $(".obs", tr).value.trim() || null]));
+    const rec = Object.fromEntries($$("#e-grid tr[data-sid]").map((tr) => [tr.dataset.sid, parseScore($(".rec", tr).value)]));
+    if (Object.values(rec).some(Number.isNaN)) return toast("Hay notas de recuperatorio inválidas (en rojo). Deben ser números entre 1 y 10.", true);
+    const recBad = $$("#e-grid tr[data-sid]").filter((tr) => {
+      const b = baseOf(tr);
+      return rec[tr.dataset.sid] !== null && !(b != null && !Number.isNaN(b) && b < REC_MAX);
+    });
+    if (recBad.length) return toast(`El recuperatorio es solo para notas menores que ${REC_MAX}: revisá ${recBad.map((tr) => $(".name", tr).textContent.trim()).join(", ")}.`, true);
 
     let simple = [], points = [];
     if (itemMode) {
@@ -744,7 +779,7 @@ async function editEvaluacion(a) {
       });
       if (points.bad) return toast("Hay puntajes inválidos (en rojo): deben estar entre 0 y el máximo del ítem.", true);
     } else {
-      simple = $$("#e-grid tr[data-sid]").map((tr) => ({ student_id: tr.dataset.sid, score: parseScore($(".score", tr).value), observation: obs[tr.dataset.sid] }));
+      simple = $$("#e-grid tr[data-sid]").map((tr) => ({ student_id: tr.dataset.sid, score: parseScore($(".score", tr).value), recovery_score: rec[tr.dataset.sid], observation: obs[tr.dataset.sid] }));
       if (simple.some((r) => Number.isNaN(r.score))) return toast("Hay notas inválidas (marcadas en rojo). Deben ser números entre 1 y 10.", true);
     }
 
@@ -767,6 +802,9 @@ async function editEvaluacion(a) {
               check(await sb.from("assessment_items").update({ name: it.name.trim() || null, ...(it.max > it.origMax ? { max_points: it.max } : {}) }).eq("id", it.id));
           }
         }
+        // Recuperatorios que se borran: antes de los puntajes (si no, la base no deja subir la nota a 7 o más).
+        const recOff = st.filter((s) => byStudent[s.id]?.recovery_score != null && rec[s.id] === null).map((s) => s.id);
+        if (recOff.length) check(await sb.from("assessment_scores").update({ recovery_score: null }).eq("assessment_id", saved.id).in("student_id", recOff));
         // 2) Puntajes.
         const prev = new Set(dbPoints.map((p) => p.item_id + "|" + p.student_id));
         const up = points.filter((x) => x.p !== null).map((x) => ({ item_id: ids[x.k], student_id: x.sid, points: x.p }));
@@ -778,9 +816,10 @@ async function editEvaluacion(a) {
         for (const it of items) if (it.id && it.max < it.origMax) check(await sb.from("assessment_items").update({ max_points: it.max }).eq("id", it.id));
         const removed = dbItems.filter((d) => !items.some((it) => it.id === d.id)).map((d) => d.id);
         if (removed.length) check(await sb.from("assessment_items").delete().in("id", removed));
-        // 4) Observaciones (la nota la pone la base).
-        const obsRows = st.filter((s) => (obs[s.id] ?? null) !== (byStudent[s.id]?.observation ?? null))
-          .map((s) => ({ assessment_id: saved.id, student_id: s.id, observation: obs[s.id] }));
+        // 4) Observaciones y recuperatorios (la nota la pone la base).
+        const obsRows = st.filter((s) => (obs[s.id] ?? null) !== (byStudent[s.id]?.observation ?? null)
+            || (rec[s.id] !== null && rec[s.id] !== Number(byStudent[s.id]?.recovery_score ?? NaN)))
+          .map((s) => ({ assessment_id: saved.id, student_id: s.id, observation: obs[s.id], recovery_score: rec[s.id] }));
         if (obsRows.length) check(await sb.from("assessment_scores").upsert(obsRows));
       } else {
         if (dbItems.length) check(await sb.from("assessment_items").delete().eq("assessment_id", saved.id));
@@ -808,9 +847,9 @@ async function renderTrimestrales(subject = S.tgSubject ?? S.subjects[0]?.id) {
     fetchAll(() => sb.from("term_grades").select("student_id, score").eq("term", S.term).eq("subject_id", subject).in("student_id", ids)),
   ]);
   const scores = assessments.length
-    ? await fetchAll(() => sb.from("assessment_scores").select("assessment_id, student_id, score").in("assessment_id", assessments.map((a) => a.id)))
+    ? await fetchAll(() => sb.from("assessment_scores").select("assessment_id, student_id, score, recovery_score").in("assessment_id", assessments.map((a) => a.id)))
     : [];
-  const sc = {}; scores.forEach((r) => ((sc[r.student_id] ??= {})[r.assessment_id] = r.score));
+  const sc = {}; scores.forEach((r) => ((sc[r.student_id] ??= {})[r.assessment_id] = r));
   const g = Object.fromEntries(grades.map((r) => [r.student_id, r.score]));
   const st = S.students.filter((s) => s.active || g[s.id] != null);
   const sub = S.subjects.find((s) => s.id === subject);
@@ -821,14 +860,14 @@ async function renderTrimestrales(subject = S.tgSubject ?? S.subjects[0]?.id) {
       <div class="hint" style="align-self:center">${sub?.in_official_avg ? "Forma parte del promedio oficial de Inglés." : "No forma parte del promedio oficial (queda registrada igual)."}</div>
       <div class="spacer"></div>
     </div>
-    <div class="banner-info">El <b>promedio</b> es la nota trimestral: se calcula solo con todas las notas de ${esc(sub?.name)} del ${S.term}.º trimestre. Para corregir una nota, tocá el nombre de la evaluación.</div>
+    <div class="banner-info">El <b>promedio</b> es la nota trimestral: se calcula solo con todas las notas de ${esc(sub?.name)} del ${S.term}.º trimestre. Si hubo recuperatorio (<span class="rec-tag">R</span>), cuenta esa nota y la original se ve tachada. Para corregir una nota, tocá el nombre de la evaluación.</div>
     ${assessments.length ? `<div class="table-wrap"><table class="grades-matrix">
       <thead><tr><th>#</th><th>Alumno</th>
         ${assessments.map((a) => `<th class="num eval-col"><button class="link" data-eval="${a.id}" title="Abrir para corregir">${esc(a.name)}</button><div class="eval-date">${fmtDate(a.date).slice(0, 5)}</div></th>`).join("")}
         <th class="num official">Promedio</th></tr></thead>
       <tbody>${st.map((s, i) => `<tr>
         <td class="idx">${i + 1}</td><td class="name">${esc(s.full_name)}</td>
-        ${assessments.map((a) => `<td class="num">${sc[s.id]?.[a.id] != null ? grade(sc[s.id][a.id]) : '<span class="hint">—</span>'}</td>`).join("")}
+        ${assessments.map((a) => `<td class="num">${sc[s.id]?.[a.id]?.score != null ? scoreCell(sc[s.id][a.id]) : '<span class="hint">—</span>'}</td>`).join("")}
         <td class="num official">${g[s.id] != null ? grade(g[s.id]) : '<span class="hint">—</span>'}</td></tr>`).join("")}</tbody>
     </table></div>` : `<div class="empty">Todavía no hay evaluaciones de ${esc(sub?.name)} en el ${S.term}.º trimestre.</div>`}`;
   $("#t-subject").onchange = (e) => run(() => renderTrimestrales(e.target.value));
@@ -1160,7 +1199,7 @@ async function renderFicha(id) {
     fetchAll(() => sb.from("term_grades").select("subject_id, term, score, observation").eq("student_id", id)),
     fetchAll(() => sb.from("official_grades").select("term, official_avg, notas_cargadas").eq("student_id", id)),
     fetchAll(() => sb.from("assessments").select("id, subject_id, term, date, name").eq("course_id", s.course_id).order("date")),
-    fetchAll(() => sb.from("assessment_scores").select("assessment_id, score, observation").eq("student_id", id)),
+    fetchAll(() => sb.from("assessment_scores").select("assessment_id, score, recovery_score, observation").eq("student_id", id)),
   ]);
   const g = {}; grades.forEach((r) => ((g[r.subject_id] ??= {})[r.term] = r));
   const o = Object.fromEntries(official.map((r) => [r.term, r]));
@@ -1177,7 +1216,7 @@ async function renderFicha(id) {
       ${list.length ? `<table>
         <thead><tr><th>Fecha</th><th>Evaluación</th><th class="num">Nota</th><th>Observación</th></tr></thead>
         <tbody>${list.map((a) => `<tr><td class="name">${fmtDate(a.date)}</td><td>${esc(a.name)}</td>
-          <td class="num">${sc[a.id]?.score != null ? grade(sc[a.id].score) : '<span class="hint">—</span>'}</td>
+          <td class="num">${sc[a.id]?.score != null ? scoreCell(sc[a.id]) : '<span class="hint">—</span>'}</td>
           <td>${esc(sc[a.id]?.observation)}</td></tr>`).join("")}</tbody>
         <tfoot><tr><td></td><td><b>Nota trimestral</b> <span class="hint">(promedio automático)</span></td><td class="num"><b>${grade(g[sub.id]?.[S.term]?.score)}</b></td><td>${esc(g[sub.id]?.[S.term]?.observation)}</td></tr></tfoot>
       </table>` : `<p class="hint">Sin evaluaciones en el ${S.term}.º trimestre.${g[sub.id]?.[S.term] ? ` Nota trimestral: <b>${grade(g[sub.id][S.term].score)}</b>` : ""}</p>`}
@@ -1444,7 +1483,11 @@ async function loadLog() {
   const detail = (r) => {
     const d = r.new_data ?? r.old_data ?? {};
     if (r.table_name === "term_grades") return `${subjectName(d.subject_id)} T${d.term}: ${fmt(r.old_data?.score) || "—"} → ${fmt(r.new_data?.score) || "—"}`;
-    if (r.table_name === "assessment_scores") return `${fmt(r.old_data?.score) || "—"} → ${fmt(r.new_data?.score) || "—"}`;
+    if (r.table_name === "assessment_scores") {
+      const rc = (r.old_data?.recovery_score ?? null) !== (r.new_data?.recovery_score ?? null)
+        ? ` · recuperatorio ${fmt(r.old_data?.recovery_score) || "—"} → ${fmt(r.new_data?.recovery_score) || "—"}` : "";
+      return `${fmt(r.old_data?.score) || "—"} → ${fmt(r.new_data?.score) || "—"}${rc}`;
+    }
     if (r.table_name === "assessments") return `${d.course_id} · ${subjectName(d.subject_id)} · ${d.name}`;
     if (r.table_name === "course_access") return `${d.course_id}${d.can_edit ? " (edición)" : " (lectura)"}`;
     if (r.table_name === "students") return d.last_name ? `${d.last_name}, ${d.first_name}` : "";

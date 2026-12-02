@@ -19,7 +19,7 @@ create table storage.objects (id uuid primary key default gen_random_uuid(), buc
 alter table storage.objects enable row level security;
 grant usage on schema storage to authenticated, anon; grant select, insert, update, delete on storage.objects to authenticated, anon;
 `);
-for (const f of ["supabase/migrations/001_esquema.sql", "supabase/migrations/002_permisos.sql", "supabase/migrations/003_alertas.sql", "supabase/migrations/004_nota_trimestral_automatica.sql", "supabase/migrations/005_practicas_por_items.sql", "supabase/migrations/006_endurecer_permisos.sql", "supabase/migrations/007_search_path.sql", "supabase/migrations/008_report_cards.sql", "supabase/migrations/009_report_comments.sql", "supabase/migrations/010_reading_descriptor.sql", "supabase/migrations/011_planificacion.sql", "datos/carga_alumnos_2027.sql"])
+for (const f of ["supabase/migrations/001_esquema.sql", "supabase/migrations/002_permisos.sql", "supabase/migrations/003_alertas.sql", "supabase/migrations/004_nota_trimestral_automatica.sql", "supabase/migrations/005_practicas_por_items.sql", "supabase/migrations/006_endurecer_permisos.sql", "supabase/migrations/007_search_path.sql", "supabase/migrations/008_report_cards.sql", "supabase/migrations/009_report_comments.sql", "supabase/migrations/010_reading_descriptor.sql", "supabase/migrations/011_planificacion.sql", "supabase/migrations/012_recuperatorio.sql", "datos/carga_alumnos_2027.sql"])
   await db.exec(readFileSync(`${P}/${f}`, "utf8"));
 
 const U = { dir: "00000000-0000-0000-0000-000000000001", doc: "00000000-0000-0000-0000-000000000002",
@@ -154,6 +154,28 @@ ok(await ps() === null && await tg("literature", 3) === null, "si se borra un pu
 await as(U.doc, `delete from assessments where id=$1`, [pa]);
 ok((await db.query(`select count(*)::int n from item_scores`)).rows[0].n === 0, "al borrar la práctica se borran sus ítems y puntajes");
 
+
+// Recuperatorio (012): solo con nota < 7; para el promedio cuenta solo la del recuperatorio
+const rcA = await evalFor("oral_work", 5, "Prueba U3", 3);
+const rcB = await evalFor("oral_work", 9, "Prueba U4", 3);
+ok(Number(await tg("oral_work", 3)) === 7, "sin recuperatorio: (5 + 9) / 2 = 7");
+ok(!(await as(U.doc, `update assessment_scores set recovery_score=8 where assessment_id=$1 and student_id=$2`, [rcA, st])).error, "docente carga recuperatorio a quien sacó 5");
+ok(Number(await tg("oral_work", 3)) === 8.5, "el promedio usa solo el recuperatorio: (8 + 9) / 2 = 8,5");
+const keep = (await db.query(`select score, recovery_score from assessment_scores where assessment_id=$1 and student_id=$2`, [rcA, st])).rows[0];
+ok(Number(keep.score) === 5 && Number(keep.recovery_score) === 8, "la nota original (5) queda guardada junto al recuperatorio");
+ok((await as(U.doc, `select avg_score from assessment_averages where student_id=$1 and subject_id='oral_work' and term=3`, [st])).rows[0].avg_score == 8.5, "la vista de promedios también usa el recuperatorio");
+ok((await as(U.doc, `update assessment_scores set recovery_score=8 where assessment_id=$1 and student_id=$2`, [rcB, st])).error, "no se puede cargar recuperatorio a quien sacó 9");
+ok((await as(U.doc, `insert into assessment_scores (assessment_id, student_id, recovery_score) values ($1,$2,8)`, [rcA, s1[1].id])).error, "no se puede cargar recuperatorio sin nota original");
+ok((await as(U.doc, `update assessment_scores set score=7 where assessment_id=$1 and student_id=$2`, [rcA, st])).error, "no se puede subir la original a 7 o más si tiene recuperatorio");
+ok((await as(U.doc, `update assessment_scores set recovery_score=11 where assessment_id=$1 and student_id=$2`, [rcA, st])).error, "recuperatorio fuera de 1–10 rechazado");
+const conRec = await as(U.con, `update assessment_scores set recovery_score=10 where assessment_id=$1 returning 1`, [rcA]);
+ok(!conRec.error && conRec.rows.length === 0, "consulta no carga recuperatorios");
+await as(U.doc, `update assessment_scores set recovery_score=4 where assessment_id=$1 and student_id=$2`, [rcA, st]);
+ok(Number(await tg("oral_work", 3)) === 6.5, "el recuperatorio reemplaza aunque sea menor: (4 + 9) / 2 = 6,5");
+await as(U.doc, `update assessment_scores set recovery_score=null where assessment_id=$1 and student_id=$2`, [rcA, st]);
+ok(Number(await tg("oral_work", 3)) === 7, "al borrar el recuperatorio vuelve la nota original");
+const audRec = await as(U.dir, `select count(*)::int n from audit_log where table_name='assessment_scores' and new_data->>'recovery_score' = '4.00'`);
+ok(audRec.rows[0].n === 1, "el recuperatorio queda en el registro de cambios");
 
 // Funciones internas cerradas (006)
 ok((await as(U.doc, `select public.term_avg($1,'reading',1)`, [st])).error, "las funciones internas de cálculo no se pueden llamar desde la app");
