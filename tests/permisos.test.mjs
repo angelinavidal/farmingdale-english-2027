@@ -19,7 +19,7 @@ create table storage.objects (id uuid primary key default gen_random_uuid(), buc
 alter table storage.objects enable row level security;
 grant usage on schema storage to authenticated, anon; grant select, insert, update, delete on storage.objects to authenticated, anon;
 `);
-for (const f of ["supabase/migrations/001_esquema.sql", "supabase/migrations/002_permisos.sql", "supabase/migrations/003_alertas.sql", "supabase/migrations/004_nota_trimestral_automatica.sql", "supabase/migrations/005_practicas_por_items.sql", "supabase/migrations/006_endurecer_permisos.sql", "supabase/migrations/007_search_path.sql", "supabase/migrations/008_report_cards.sql", "supabase/migrations/009_report_comments.sql", "supabase/migrations/010_reading_descriptor.sql", "supabase/migrations/011_planificacion.sql", "supabase/migrations/012_recuperatorio.sql", "supabase/migrations/013_practicas_dos_temas.sql", "supabase/migrations/014_familias.sql", "supabase/migrations/015_envio_informes.sql", "supabase/migrations/017_portal_familias.sql", "supabase/migrations/019_mensajes.sql", "datos/carga_alumnos_2027.sql"])
+for (const f of ["supabase/migrations/001_esquema.sql", "supabase/migrations/002_permisos.sql", "supabase/migrations/003_alertas.sql", "supabase/migrations/004_nota_trimestral_automatica.sql", "supabase/migrations/005_practicas_por_items.sql", "supabase/migrations/006_endurecer_permisos.sql", "supabase/migrations/007_search_path.sql", "supabase/migrations/008_report_cards.sql", "supabase/migrations/009_report_comments.sql", "supabase/migrations/010_reading_descriptor.sql", "supabase/migrations/011_planificacion.sql", "supabase/migrations/012_recuperatorio.sql", "supabase/migrations/013_practicas_dos_temas.sql", "supabase/migrations/014_familias.sql", "supabase/migrations/015_envio_informes.sql", "supabase/migrations/017_portal_familias.sql", "supabase/migrations/019_mensajes.sql", "supabase/migrations/021_comunicados_generales.sql", "datos/carga_alumnos_2027.sql"])
   await db.exec(readFileSync(`${P}/${f}`, "utf8"));
 
 const U = { dir: "00000000-0000-0000-0000-000000000001", doc: "00000000-0000-0000-0000-000000000002",
@@ -542,6 +542,7 @@ ok((await call(U.doc, `select familias.send_announcement('X', 'Y', array['J2A'])
 const a2 = (await call(U.pre, `select familias.send_announcement('Vacaciones', 'Las clases terminan el 18/12') r`)).rows[0].r;
 ok(await sees(U.fam, a2) && await sees(U.fam2, a2), "comunicado a todo el colegio: lo ven todas las familias");
 ok(await notif(U.fam2, a2) === 1, "aviso por mail del comunicado");
+ok(await sees(U.doc, a2) && await sees(U.con, a2), "las docentes y Consulta ven los comunicados a todo el colegio");
 ok((await call(U.fam, `select familias.post_message($1, 'Gracias')`, [a1])).error, "las familias NO responden en grupo a un comunicado");
 const a3 = (await call(U.pre, `select familias.send_announcement('Solo 2A', 'Hola 2A', array['J2A']) r`)).rows[0].r;
 ok(await sees(U.con, a3) && !(await as(U.con, `select familias.can_post($1) r`, [a3])).rows[0].r, "consulta ve los comunicados de su curso sin escribir");
