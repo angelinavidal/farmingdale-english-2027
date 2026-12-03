@@ -423,9 +423,6 @@ function auditFeed({ p_limit = 100, p_offset = 0, p_area = null }) {
     const changes = r.action === "UPDATE"
       ? Object.keys(r.new_data ?? {}).filter((k) => JSON.stringify(r.old_data?.[k]) !== JSON.stringify(r.new_data[k]) && !/(_by|_at|_id)$/.test(k) && k !== "id" && !(t === "students" && k === "full_name")).map((k) => ({ f: k, a: r.old_data?.[k] ?? null, b: r.new_data[k] }))
       : Object.keys(d).filter((k) => IMP.includes(k) && d[k] !== null && d[k] !== "").map((k) => ({ f: k, [r.action === "DELETE" ? "a" : "b"]: d[k] }));
-    const tab = { term_grades: "trimestrales", students: "alumnos", report_marks: "reportcards", report_comments: "reportcards" }[t] ?? "evaluaciones";
-    const link = ar === "eval" ? { m: "eval", tab, course, assessment: a?.id ?? null, subject: subj ?? null, term: a?.term ?? d.term ?? null, student: st?.id ?? null }
-      : ar === "admin" ? { m: "admin", user: t === "profiles" ? d.id : d.user_id } : ar === "plan" ? { m: "plan" } : { m: "fam", tab: "fam" };
-    return { id: r.id, at: r.at, who: r.user_email ?? "Sistema", action: r.action, table_name: t, area: ar, place: [cname, SEC[t]].filter(Boolean).join(" · "), item, changes, link };
+    return { id: r.id, at: r.at, who: r.user_email ?? "Sistema", action: r.action, table_name: t, area: ar, place: [cname, SEC[t]].filter(Boolean).join(" · "), item, changes };
   }).filter((r) => !p_area || r.area === p_area).slice(p_offset, p_offset + p_limit);
 }
