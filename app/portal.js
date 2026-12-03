@@ -39,11 +39,17 @@
     const b = e.target.closest("[data-ptab]"); if (!b) return;
     P.tab = b.dataset.ptab; P.report = null; renderPortal(); window.scrollTo(0, 0);
   });
+  // Secciones habilitadas (025).
+  const KEY = { mensajes: "fam_msg", calendario: "fam_cal", informes: "fam_inf", asistencia: "fam_asis" };
+  const tabOn = (t) => sectionOn("familias") && (!KEY[t] || sectionOn(KEY[t]));
   function renderPortal() {
+    $$(".pt-nav [data-ptab]").forEach((b) => (b.hidden = !tabOn(b.dataset.ptab)));
+    if (!sectionOn("familias")) return (main().innerHTML = `<div class="pt-card"><h2>Bienvenido/a</h2><p>El portal no está disponible por el momento.</p></div>`);
+    if (!tabOn(P.tab)) P.tab = "inicio";
     $$("[data-ptab]").forEach((b) => b.classList.toggle("on", b.dataset.ptab === P.tab));
     if (!P.home.children.length) return (main().innerHTML = `<div class="pt-card"><h2>Bienvenido/a</h2><p>Todavía no hay alumnos vinculados a tu cuenta. Avisale al colegio para que lo revisen.</p></div>`);
     run({ inicio: inicio, mensajes: () => window.MSG.inbox(main()), calendario: () => window.MSG.calendar(main()), informes: informes, asistencia: asistencia }[P.tab]);
-    refreshUnread();
+    if (tabOn("mensajes")) refreshUnread();
   }
   const kidChips = () => P.home.children.length < 2 ? "" : `<div class="pt-chips">${P.home.children.map((c) =>
     `<button data-kid="${c.id}" class="${c.id === P.kid ? "on" : ""}">${esc(c.first_name)}</button>`).join("")}</div>`;
@@ -66,8 +72,8 @@
           <div><b>${c.reports[0] ? esc(monthName(c.reports[0]).split(" ")[0]) : "—"}</b><span>último informe</span></div>
         </div>
         <div class="pt-actions">
-          ${c.reports[0] ? `<button data-open-report="${c.id}|${c.reports[0]}" class="primary">Ver informe de ${esc(monthName(c.reports[0]).split(" ")[0].toLowerCase())}</button>` : ""}
-          <button data-open-att="${c.id}">Ver asistencia</button>
+          ${c.reports[0] && tabOn("informes") ? `<button data-open-report="${c.id}|${c.reports[0]}" class="primary">Ver informe de ${esc(monthName(c.reports[0]).split(" ")[0].toLowerCase())}</button>` : ""}
+          <button data-open-att="${c.id}" ${tabOn("asistencia") ? "" : "hidden"}>Ver asistencia</button>
         </div>
       </section>`).join("")}
       <section class="pt-card"><h2>Mis datos</h2>
@@ -78,8 +84,8 @@
     run(async () => {
       const [n, evs] = await Promise.all([window.MSG.unread(), fetchAll(() => fa().from("events").select("id, title, starts_at, all_day")
         .gte("starts_at", new Date().toISOString()).lt("starts_at", new Date(Date.now() + 14 * 864e5).toISOString()).order("starts_at"))]);
-      $("#pt-news").innerHTML = (n ? `<button class="pt-notice" data-ptab="mensajes">🔔 Tenés ${n} ${n === 1 ? "mensaje nuevo" : "mensajes nuevos"} del colegio</button>` : "")
-        + (evs.length ? `<section class="pt-card"><h2>Próximos eventos</h2>${evs.slice(0, 4).map((e) => `<p><b>${new Date(e.starts_at).toLocaleDateString("es-AR", { weekday: "short", day: "numeric", month: "numeric" })}</b> · ${esc(e.title)}</p>`).join("")}
+      $("#pt-news").innerHTML = (n && tabOn("mensajes") ? `<button class="pt-notice" data-ptab="mensajes">🔔 Tenés ${n} ${n === 1 ? "mensaje nuevo" : "mensajes nuevos"} del colegio</button>` : "")
+        + (evs.length && tabOn("calendario") ? `<section class="pt-card"><h2>Próximos eventos</h2>${evs.slice(0, 4).map((e) => `<p><b>${new Date(e.starts_at).toLocaleDateString("es-AR", { weekday: "short", day: "numeric", month: "numeric" })}</b> · ${esc(e.title)}</p>`).join("")}
             <button class="link" data-ptab="calendario">Ver el calendario</button></section>` : "");
     });
     $$("[data-open-report]").forEach((b) => (b.onclick = () => { const [kid, m] = b.dataset.openReport.split("|"); P.kid = kid; P.tab = "informes"; P.report = m; renderPortal(); }));

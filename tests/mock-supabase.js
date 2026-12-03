@@ -46,6 +46,10 @@
     ].map(([id, subject_id, position, text]) => ({ id, subject_id, position, text, active: true })),
   };
   window.MOCK_T = T;
+  // 025: ?super=1 (con role=direccion) es el Super Administrador; ?off=familias,fam_msg arranca con secciones ocultas.
+  const params = new URLSearchParams(location.search), off = (params.get("off") ?? "").split(",");
+  const isSuper = params.get("super") === "1" && role === "direccion";
+  T.app_sections = ["evaluaciones", "planificacion", "familias", "admin", "fam_msg", "fam_cal", "fam_asis", "fam_fam", "fam_inf", "fam_app", "fam_imp", "fam_cfg"].map((key) => ({ key, enabled: !off.includes(key) }));
   // Notas de prueba (igual que supabase/demo/cargar_notas_demo.sql). Desactivar con ?demo=0
   if (new URLSearchParams(location.search).get("demo") !== "0") {
     const names = ["Prueba escrita", "Dictado", "Lección oral", "Trabajo de cierre de unidad"];
@@ -137,7 +141,7 @@
   function visible(table, r) {
     if (table === "planificacion.print_jobs" && ["impresion", "direccion"].includes(me().role)) return true;
     if (table.startsWith("planificacion.")) return viewGrade(gradeOf(table, r));
-    if (table === "subjects" || table === "report_descriptors") return true;
+    if (["subjects", "report_descriptors", "app_sections"].includes(table)) return true;
     if (me().role === "familia" && table !== "profiles" && table !== "course_access") return !!window.MOCK_FAM?.famVisible(table, r, CTX);
     if (me().role === "preceptoria" && ["courses", "students"].includes(table)) return true;
     if (table === "profiles") return r.id === uid || me().role === "direccion";
@@ -146,6 +150,7 @@
     return canView(courseOf(table, r));
   }
   function writable(table, r) {
+    if (table === "app_sections") return isSuper;
     if (table === "planificacion.print_jobs") return ["impresion", "direccion"].includes(me().role);
     if (table.startsWith("planificacion.")) return editGrade(gradeOf(table, r));
     if (["students", "profiles", "course_access", "alert_reviews", "report_descriptors"].includes(table)) return me().role === "direccion";
@@ -377,7 +382,7 @@
         resetPasswordForEmail: async () => ({}), updateUser: async () => ({}),
         verifyOtp: async () => ({ data: { session: fullSession }, error: null }),
       },
-      rpc: async (f, args = {}) => f === "audit_feed" ? { data: auditFeed(args), error: null } : { data: null, error: null },   // password_changed
+      rpc: async (f, args = {}) => f === "is_super" ? { data: isSuper, error: null } : f === "audit_feed" ? { data: auditFeed(args), error: null } : { data: null, error: null },   // password_changed
       functions: { invoke: async (n, { body }) => {
         if (n === "admin-users" && body.action === "create") {
           if (T.profiles.some((p) => p.email === body.email)) return { data: { error: "Ya existe un usuario con ese email" }, error: null };

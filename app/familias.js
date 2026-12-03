@@ -105,6 +105,7 @@
     F.repMonth ??= addMonths(todayIso(), -1);
     const tabs = [["msg", "Mensajes"], ["cal", "Calendario"], ["asis", "Asistencia"], ["fam", isStaff() ? "Familias" : "Contactos"], ["inf", "Informes mensuales"]];
     if (isStaff()) tabs.push(["app", "App familias"], ["imp", "Importar Excel"], ["cfg", "Ajustes"]);
+    for (let i = tabs.length - 1; i >= 0; i--) if (!sectionOn("fam_" + tabs[i][0])) tabs.splice(i, 1);   // 025
     if (!tabs.some(([k]) => k === F.tab)) F.tab = "msg";
     $("#fam-tabs").innerHTML = tabs.map(([k, l]) => `<button data-fam-tab="${k}" class="${F.tab === k ? "active" : ""}">${l}</button>`).join("");
     renderFam();
@@ -116,6 +117,7 @@
     renderFam();
   });
   function renderFam() {
+    if (!sectionOn("fam_" + F.tab)) return (box().innerHTML = `<div class="empty">Esta sección no está habilitada.</div>`);
     const v = { msg: () => window.MSG.inbox(box()), cal: () => window.MSG.calendar(box()), asis: renderAsis, fam: isStaff() ? renderFamilias : renderContactos, inf: renderInformes, app: renderAppFamilias, imp: renderImport, cfg: renderAjustes }[F.tab];
     run(v);
   }
@@ -320,7 +322,7 @@
     const kidsOf = (fid) => famData.links.filter((l) => l.family_id === fid).map((l) => famData.all.find((x) => x.id === l.student_id) ?? { id: l.student_id, full_name: "(alumno dado de baja)", course_id: "" });
     el.innerHTML = `
       <div class="panel"><div class="toolbar" style="margin:0"><div><h2>${esc(s.full_name)}</h2><span class="hint">${esc(courseName(s.course_id))}</span></div><div class="spacer"></div>
-        <button data-att-cal="${sid}">Ver asistencia</button>
+        <button data-att-cal="${sid}" ${sectionOn("fam_asis") ? "" : "hidden"}>Ver asistencia</button>
         <button id="ff-newfam">${fams.length ? "+ Otra familia (padres separados)" : "+ Crear familia"}</button>
         <button id="ff-joinfam">Sumar a una familia existente</button></div>
         ${fams.length ? "" : `<p class="hint">Este alumno todavía no tiene familia cargada. Creala o sumalo a la de un hermano.</p>`}

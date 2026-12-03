@@ -129,7 +129,7 @@ const subjectName = (id) => S.subjects.find((s) => s.id === id)?.name ?? id;
 const avgSubjects = () => S.subjects.filter((s) => s.in_official_avg);
 
 function show(view) {
-  for (const v of ["login", "password", "pending", "hub", "plan", "admin", "app", "fam", "portal"]) $("#view-" + v).hidden = v !== view;
+  for (const v of ["login", "password", "pending", "hub", "super", "plan", "admin", "app", "fam", "portal"]) $("#view-" + v).hidden = v !== view;
 }
 
 // ---------- usuarios sin email ----------
@@ -241,6 +241,7 @@ async function start() {
     S.access = check(await sb.from("course_access").select("course_id, can_edit").eq("user_id", S.user.id));
     S.courses = check(await sb.from("courses").select("*").order("level").order("division"));
     S.subjects = check(await sb.from("subjects").select("*").order("sort"));
+    await loadSections();
     paintWho();
     if (VIEW_AS.on) showViewAsBar();
     $$(".only-dir").forEach((el) => (el.hidden = !isDir()));
@@ -251,7 +252,11 @@ async function start() {
     S.term = Number(localGet("term")) || 1;
     sel.value = S.course ?? ""; $("#sel-term").value = S.term;
     // Impresión entra directo a su lista y Preceptoría a Families & Attendance (no ven Evaluaciones).
-    if (S.profile.role === "impresion") enterPlan(); else if (S.profile.role === "preceptoria") enterFam(); else if (S.profile.role === "familia") enterPortal(); else enterHub();
+    const r = S.profile.role;
+    if (r === "familia") enterPortal();
+    else if (r === "impresion" && sectionOn("planificacion")) enterPlan();
+    else if (r === "preceptoria" && sectionOn("familias")) enterFam();
+    else enterHub();
   });
 }
 
@@ -269,8 +274,8 @@ function showViewAsBar() {
 // ---------- Hub: después del login, elegir Evaluaciones o Planificación ----------
 function paintWho() {
   const name = S.profile?.full_name || S.profile?.email || "";
-  const role = ROLE_LABEL[S.profile?.role] ?? "";
-  for (const p of ["", "hub-", "plan-", "admin-", "fam-"]) {
+  const role = S.isSuper ? "Super Administrador" : ROLE_LABEL[S.profile?.role] ?? "";
+  for (const p of ["", "super-", "hub-", "plan-", "admin-", "fam-"]) {
     $("#" + p + "who-name").textContent = name;
     $("#" + p + "who-role").textContent = role;
   }
@@ -278,13 +283,67 @@ function paintWho() {
 function enterHub() {
   show("hub");
   paintWho();
+  paintHubCards();
+  loadSections().then(paintHubCards);   // por si cambiaron mientras la sesión estaba abierta
   $("#hub-greeting").textContent = `${greeting()}, ${firstName()}`;
   const today = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   $("#hub-date").textContent = `${today} · ${TERM_NAME[S.term] ?? TERM_NAME[1]}`;
 }
+// ---------- Secciones habilitadas (025) ----------
+// El Super Administrador ve siempre todo; para el resto, lo que él dejó tildado.
+async function loadSections() {
+  try {
+    const [rows, sup] = await Promise.all([sb.from("app_sections").select("key, enabled"), sb.rpc("is_super")]);
+    if (!rows.error) S.sections = Object.fromEntries((rows.data ?? []).map((r) => [r.key, r.enabled]));
+    if (!sup.error) S.isSuper = sup.data === true;
+  } catch { /* sin la migración 025 o sin conexión: queda como estaba */ }
+}
+window.sectionOn = (key) => !!S.isSuper || S.sections?.[key] !== false;
+function paintHubCards() {
+  const role = S.profile?.role;
+  const allowed = {
+    evaluaciones: !["impresion", "preceptoria"].includes(role), planificacion: role !== "preceptoria",
+    familias: role !== "impresion", admin: isDir(),
+  };
+  let visible = 0;
+  $$(".hub-card[data-enter]").forEach((c) => {
+    const k = c.dataset.enter;
+    c.hidden = k === "super" ? !S.isSuper : !(allowed[k] && sectionOn(k));
+    if (!c.hidden) visible++;
+  });
+  $("#hub-empty").hidden = visible > 0;
+}
+const SECTION_LIST = [
+  ["evaluaciones", "Student Assessment & Progress", "Evaluaciones, notas, Report Cards y alumnos"],
+  ["planificacion", "Curriculum & Planning", "Planificación e impresión"],
+  ["familias", "Families & Attendance", "Incluye el portal de los padres", [
+    ["fam_msg", "Mensajes"], ["fam_cal", "Calendario"], ["fam_asis", "Asistencia"], ["fam_fam", "Familias / Contactos"],
+    ["fam_inf", "Informes mensuales"], ["fam_app", "App familias"], ["fam_imp", "Importar Excel"], ["fam_cfg", "Ajustes"]]],
+  ["admin", "Administrator", "Usuarios, roles y registro de cambios (Dirección)"],
+];
+async function enterSuper() {
+  if (!S.isSuper) return enterHub();
+  show("super");
+  paintWho();
+  await loadSections();
+  const box = (k, label, hint) => `<label class="sec-row"><input type="checkbox" data-section="${k}" ${S.sections?.[k] !== false ? "checked" : ""}><span><b>${esc(label)}</b>${hint ? `<small>${esc(hint)}</small>` : ""}</span></label>`;
+  $("#super-main").innerHTML = `<div class="card sec-card"><h2>Secciones habilitadas</h2>
+    <p class="muted">Lo que destildes deja de aparecerles a los demás usuarios. Vos seguís viendo todo. Cada rol conserva sus permisos: tildar una sección no le da acceso a quien no lo tenía.</p>
+    ${SECTION_LIST.map(([k, label, hint, subs]) => box(k, label, hint) + (subs ? `<div class="sec-subs">${subs.map(([sk, l]) => box(sk, l)).join("")}</div>` : "")).join("")}</div>`;
+  $$("[data-section]").forEach((i) => (i.onchange = () => run(async () => {
+    i.disabled = true;
+    try {
+      const rows = check(await sb.from("app_sections").update({ enabled: i.checked }).eq("key", i.dataset.section).select("key"));
+      if (!rows.length) throw new Error("No se pudo guardar");
+      S.sections[i.dataset.section] = i.checked;
+      toast(i.checked ? "Sección habilitada" : "Sección oculta");
+    } catch (e) { i.checked = !i.checked; throw e; } finally { i.disabled = false; }
+  })));
+}
+
 // Administración: pantalla propia, solo Dirección.
 function enterAdmin() {
-  if (!isDir()) return enterHub();
+  if (!isDir() || !sectionOn("admin")) return enterHub();
   show("admin");
   paintWho();
   S.tab = "admin";
@@ -340,11 +399,13 @@ document.addEventListener("click", async (e) => {
   await flushPlan();
   const role = S.profile?.role;
   if (role === "familia") return;   // las familias solo usan su portal
+  if (target === "super") return enterSuper();
+  if (["evaluaciones", "planificacion", "familias"].includes(target) && !sectionOn(target)) return enterHub();
   if (target === "evaluaciones" && !["impresion", "preceptoria"].includes(role)) enterEvaluaciones();
   else if (target === "planificacion" && role !== "preceptoria") enterPlan();
   else if (target === "familias" && role !== "impresion") enterFam();
   else if (target === "admin") enterAdmin();
-  else if (target === "hub" && !["impresion", "preceptoria"].includes(role)) enterHub();
+  else if (target === "hub" && (!["impresion", "preceptoria"].includes(role) || !sectionOn(role === "impresion" ? "planificacion" : "familias"))) enterHub();
 });
 function localGet(k) { try { return localStorage.getItem("fd_" + k); } catch { return null; } }
 function localSet(k, v) { try { localStorage.setItem("fd_" + k, v); } catch { /* sin almacenamiento */ } }

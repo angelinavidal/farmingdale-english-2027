@@ -19,7 +19,7 @@ create table storage.objects (id uuid primary key default gen_random_uuid(), buc
 alter table storage.objects enable row level security;
 grant usage on schema storage to authenticated, anon; grant select, insert, update, delete on storage.objects to authenticated, anon;
 `);
-for (const f of ["supabase/migrations/001_esquema.sql", "supabase/migrations/002_permisos.sql", "supabase/migrations/003_alertas.sql", "supabase/migrations/004_nota_trimestral_automatica.sql", "supabase/migrations/005_practicas_por_items.sql", "supabase/migrations/006_endurecer_permisos.sql", "supabase/migrations/007_search_path.sql", "supabase/migrations/008_report_cards.sql", "supabase/migrations/009_report_comments.sql", "supabase/migrations/010_reading_descriptor.sql", "supabase/migrations/011_planificacion.sql", "supabase/migrations/012_recuperatorio.sql", "supabase/migrations/013_practicas_dos_temas.sql", "supabase/migrations/014_familias.sql", "supabase/migrations/015_envio_informes.sql", "supabase/migrations/017_portal_familias.sql", "supabase/migrations/019_mensajes.sql", "supabase/migrations/021_comunicados_generales.sql", "supabase/migrations/022_modificaciones_dic.sql", "supabase/migrations/023_registro_detallado.sql", "supabase/migrations/024_registro_sin_link.sql", "datos/carga_alumnos_2027.sql"])
+for (const f of ["supabase/migrations/001_esquema.sql", "supabase/migrations/002_permisos.sql", "supabase/migrations/003_alertas.sql", "supabase/migrations/004_nota_trimestral_automatica.sql", "supabase/migrations/005_practicas_por_items.sql", "supabase/migrations/006_endurecer_permisos.sql", "supabase/migrations/007_search_path.sql", "supabase/migrations/008_report_cards.sql", "supabase/migrations/009_report_comments.sql", "supabase/migrations/010_reading_descriptor.sql", "supabase/migrations/011_planificacion.sql", "supabase/migrations/012_recuperatorio.sql", "supabase/migrations/013_practicas_dos_temas.sql", "supabase/migrations/014_familias.sql", "supabase/migrations/015_envio_informes.sql", "supabase/migrations/017_portal_familias.sql", "supabase/migrations/019_mensajes.sql", "supabase/migrations/021_comunicados_generales.sql", "supabase/migrations/022_modificaciones_dic.sql", "supabase/migrations/023_registro_detallado.sql", "supabase/migrations/024_registro_sin_link.sql", "supabase/migrations/025_super_admin.sql", "datos/carga_alumnos_2027.sql"])
   await db.exec(readFileSync(`${P}/${f}`, "utf8"));
 
 const U = { dir: "00000000-0000-0000-0000-000000000001", doc: "00000000-0000-0000-0000-000000000002",
@@ -690,6 +690,19 @@ ok(feed.filter((r) => r.table_name === "assessment_scores" && r.action === "UPDA
 ok((await as(U.dir, `select count(*)::int n from audit_feed(500, 0, null, 'fam', false) where area <> 'fam'`)).rows[0].n === 0, "filtra por área");
 ok((await as(U.dir, `select count(*)::int n from audit_feed(500, 0, null, null, true) where who = 'Sistema'`)).rows[0].n === 0, "puede ocultar los cambios automáticos");
 ok((await as(U.doc, `select count(*)::int n from audit_feed()`)).rows[0].n === 0, "solo Dirección ve el registro detallado");
+
+// 025: Super Administrador y secciones
+const SUP = "00000000-0000-0000-0000-000000000009";
+await db.query(`insert into auth.users values ($1, 'super@x.com')`, [SUP]);
+await db.exec(`select set_config('request.jwt.claim.sub', '', false); update profiles set role='direccion', active=true where id='${SUP}'; insert into super_admins values ('${SUP}');`);
+ok((await as(SUP, `select is_super() s`)).rows[0].s === true && (await as(U.dir, `select is_super() s`)).rows[0].s === false, "solo el Super Administrador es super");
+ok((await as(U.dir, `select * from super_admins`)).error && (await as(U.dir, `insert into super_admins values ('${U.dir}')`)).error, "nadie lee ni se agrega como super desde la app");
+const upSec = `update app_sections set enabled=false where key='familias' returning key`;
+ok((await as(U.dir, upSec)).rows?.length === 0, "Dirección NO cambia las secciones");
+ok((await as(SUP, upSec)).rows?.length === 1, "el Super Administrador oculta una sección");
+ok((await as(U.con, `select enabled from app_sections where key='familias'`)).rows[0].enabled === false, "los demás leen qué está habilitado");
+ok((await as(null, `select * from app_sections`)).error, "sin login no se leen las secciones");
+ok((await as(U.dir, `update profiles set active=false where id='${SUP}'`)).error && (await as(U.dir, `update profiles set role='docente' where id='${SUP}'`)).error, "Dirección no desactiva ni cambia el rol del super");
 
 console.log(fails ? `\n${fails} FALLAS` : "\nTodo OK");
 process.exit(fails ? 1 : 0);
