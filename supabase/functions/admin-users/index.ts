@@ -1,5 +1,7 @@
 // Edge Function: administración de usuarios (solo Dirección).
 // Acciones:
+//   { action: "create", email, password, full_name, role }     → crea el usuario con contraseña provisoria, SIN mail
+//                                                                 (al entrar la tiene que cambiar). Familia: se vincula a sus tutores.
 //   { action: "invite", email, full_name, role, redirect_to }  → envía invitación por mail
 //   { action: "set_active", user_id, active }                  → habilita / desactiva (y bloquea el login)
 //   { action: "reset_password", email, redirect_to }           → manda mail para nueva contraseña
@@ -59,6 +61,36 @@ Deno.serve(async (req) => {
         action: "INVITE", row_key: { id: userId }, new_data: { email, role },
       });
       return json({ ok: true, user_id: userId });
+    }
+
+    if (body.action === "create") {
+      const email = String(body.email ?? "").trim().toLowerCase();
+      const role = String(body.role ?? "");
+      const password = String(body.password ?? "");
+      if (!email.includes("@")) return json({ error: "Email inválido" }, 400);
+      if (password.length < 8) return json({ error: "La contraseña provisoria tiene que tener al menos 8 caracteres" }, 400);
+      if (!["direccion", "docente", "consulta", "impresion", "preceptoria", "familia"].includes(role)) return json({ error: "Rol inválido" }, 400);
+      if (role === "familia") {
+        const { data: g } = await admin.schema("familias").from("guardians").select("id").ilike("email", email).limit(1);
+        if (!g?.length) return json({ error: "No hay ningún tutor cargado con ese email (cargalo primero en Families & Attendance)" }, 400);
+      }
+      const { data: cu, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { full_name: body.full_name || null } });
+      if (error) return json({ error: /already|registered|exists/i.test(error.message) ? "Ya existe un usuario con ese email" : error.message }, 400);
+      const userId = cu.user.id;
+      const { error: pErr } = await admin.from("profiles").upsert({
+        id: userId, email, full_name: body.full_name || null, role, active: true, must_change_password: true,
+      });
+      if (pErr) return json({ error: pErr.message }, 400);
+      let linked = 0;
+      if (role === "familia") {
+        const { data: n } = await admin.schema("familias").rpc("link_family_user", { p_user: userId, p_email: email });
+        linked = Number(n ?? 0);
+      }
+      await admin.from("audit_log").insert({
+        user_id: who.user.id, user_email: who.user.email, table_name: "profiles",
+        action: "CREATE", row_key: { id: userId }, new_data: { email, role },
+      });
+      return json({ ok: true, user_id: userId, linked });
     }
 
     if (body.action === "set_active") {

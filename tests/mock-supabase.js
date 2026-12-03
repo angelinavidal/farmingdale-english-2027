@@ -376,7 +376,14 @@
         resetPasswordForEmail: async () => ({}), updateUser: async () => ({}),
         verifyOtp: async () => ({ data: { session: fullSession }, error: null }),
       },
+      rpc: async () => ({ data: null, error: null }),   // password_changed
       functions: { invoke: async (n, { body }) => {
+        if (n === "admin-users" && body.action === "create") {
+          if (T.profiles.some((p) => p.email === body.email)) return { data: { error: "Ya existe un usuario con ese email" }, error: null };
+          const id = uuid(); T.profiles.push({ id, email: body.email, full_name: body.full_name || null, role: body.role, active: true, must_change_password: true });
+          let linked = 0; if (body.role === "familia") (T["familias.guardians"] ?? []).filter((g) => (g.email ?? "").toLowerCase() === body.email).forEach((g) => { g.user_id ??= id; linked++; });
+          return { data: { ok: true, user_id: id, linked }, error: null };
+        }
         if (n === "send-report-emails" && window.MOCK_FAM) return window.MOCK_FAM.mail(body, CTX);
         if (n === "family-invites" && window.MOCK_FAM) return window.MOCK_FAM.invites(body, CTX);
         if (body.action === "invite") { T.profiles.push({ id: uuid(), email: body.email, full_name: body.full_name, role: body.role, active: true }); }

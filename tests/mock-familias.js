@@ -77,12 +77,11 @@
       if (c.kind === "direct") return myFams(ctx).includes(c.family_id);
       return (!c.audience || c.audience.some((x) => kidCourses(ctx).includes(x))) && F("messages").some((m) => m.conversation_id === c.id && m.status !== "draft" && m.send_at <= new Date().toISOString());
     }
-    if (F("conv_staff").some((s) => s.conversation_id === c.id && s.user_id === ctx.uid)) return true;
-    if (role === "preceptoria") return c.to_school || c.kind === "announcement";
-    if (["docente", "consulta"].includes(role) && c.kind === "announcement") return !!c.audience?.some((x) => teach(ctx, false).includes(x));
-    return false;
+    return c.created_by === ctx.uid || F("conv_staff").some((s) => s.conversation_id === c.id && s.user_id === ctx.uid);
   }
-  const canPost = (ctx, c) => canSee(ctx, c) && ctx.me().role !== "consulta" && (c.kind === "direct" || ["direccion", "preceptoria"].includes(ctx.me().role) || c.created_by === ctx.uid);
+  const amMember = (ctx, c) => c.created_by === ctx.uid || F("conv_staff").some((s) => s.conversation_id === c.id && s.user_id === ctx.uid);
+  const canPost = (ctx, c) => canSee(ctx, c) && ctx.me().role !== "consulta" && (c.kind === "direct" || ctx.me().role === "direccion" || c.created_by === ctx.uid);
+  const ROLE_ORD = { direccion: 1, preceptoria: 2, docente: 3, consulta: 4 };
   const visMsg = (ctx, m) => (m.status !== "draft" && m.send_at <= new Date().toISOString()) || m.author_id === ctx.uid || (m.status === "scheduled" && ctx.me().role === "direccion");
   function addMsg(ctx, conv, body, att, sendAt, draft) {
     const now = new Date().toISOString(), sched = !draft && sendAt && sendAt > new Date(Date.now() + 60e3).toISOString();
@@ -97,15 +96,17 @@
     const fail = (m) => ({ data: null, error: { message: m } });
     if (f === "inbox") {
       const box = args.p_box;
-      const out = F("conversations").filter((c) => canSee(ctx, c)).map((c) => {
+      const out = F("conversations").filter((c) => canSee(ctx, c) && (!args.p_only_mine || amMember(ctx, c))).map((c) => {
         const vis = F("messages").filter((m) => m.conversation_id === c.id && visMsg(ctx, m)).sort((a, b) => (a.send_at < b.send_at ? -1 : 1));
         const live = vis.filter((m) => m.status !== "draft" && m.send_at <= now), last = (["scheduled", "drafts"].includes(box) ? vis : live).at(-1);
         const pend = vis.find((m) => m.status === (box === "drafts" ? "draft" : "scheduled") && (m.author_id === ctx.uid || (box === "scheduled" && role === "direccion")));
         const read = F("conv_reads").find((r) => r.conversation_id === c.id && r.user_id === ctx.uid)?.read_at ?? "";
-        const title = c.kind === "announcement" ? "Comunicado · " + audLabel(c.audience) : role === "familia" ? (c.to_school ? "Dirección y Preceptoría" : F("conv_staff").filter((s) => s.conversation_id === c.id).map((s) => name(s.user_id)).join(", ") || "Colegio") : "Familia " + (F("families").find((x) => x.id === c.family_id)?.name ?? "");
+        const staffNames = (excl) => F("conv_staff").filter((s) => s.conversation_id === c.id && s.user_id !== excl).map((s) => name(s.user_id)).join(", ");
+        const title = c.kind === "announcement" ? "Comunicado · " + audLabel(c.audience) : role === "familia" ? (staffNames() || "Colegio")
+          : !c.family_id ? "Interno · " + staffNames(ctx.uid) : "Familia " + (F("families").find((x) => x.id === c.family_id)?.name ?? "");
         return { c, live, id: c.id, kind: c.kind, subject: c.subject, title, student_name: T.students.find((s) => s.id === c.student_id)?.full_name ?? null, last_at: last?.send_at ?? c.created_at,
           last_body: (last?.body ?? "").slice(0, 160), last_author: last ? name(last.author_id) : null, unread: live.filter((m) => m.author_id !== ctx.uid && m.send_at > read).length,
-          has_attachments: vis.some((m) => m.attachments.length), pending_id: pend?.id ?? null, pending_at: pend?.send_at ?? null };
+          has_attachments: vis.some((m) => m.attachments.length), pending_id: pend?.id ?? null, pending_at: pend?.send_at ?? null, internal: c.kind === "direct" && !c.family_id };
       }).filter((x) => box === "inbox" ? x.kind === "direct" && x.live.length : box === "announcements" ? x.kind === "announcement" && x.live.length : !!x.pending_id)
         .sort((a, b) => (a.last_at < b.last_at ? 1 : -1)).map(({ c, live, ...rest }) => rest);
       return { data: out, error: null };
@@ -116,22 +117,26 @@
       const reads = F("conv_reads").filter((r) => r.conversation_id === c.id);
       return { data: { id: c.id, kind: c.kind, subject: c.subject, created_by: c.created_by, created_by_name: name(c.created_by), to_school: c.to_school, audience: c.audience, audience_label: audLabel(c.audience),
         family_id: c.family_id, family_name: F("families").find((x) => x.id === c.family_id)?.name ?? null, student_id: c.student_id ?? null, student_name: T.students.find((s) => s.id === c.student_id)?.full_name ?? null,
-        staff: F("conv_staff").filter((s) => s.conversation_id === c.id).map((s) => name(s.user_id)), can_post: canPost(ctx, c),
+        staff: F("conv_staff").filter((s) => s.conversation_id === c.id).map((s) => name(s.user_id)), staff_ids: F("conv_staff").filter((s) => s.conversation_id === c.id).map((s) => s.user_id),
+        internal: c.kind === "direct" && !c.family_id, am_member: amMember(ctx, c), can_post: canPost(ctx, c),
         messages: F("messages").filter((m) => m.conversation_id === c.id && visMsg(ctx, m)).sort((a, b) => (a.send_at < b.send_at ? -1 : 1)).map((m) => ({ id: m.id, author: name(m.author_id), mine: m.author_id === ctx.uid,
           from_family: isFamUser(m.author_id), body: m.body, attachments: m.attachments, status: m.status, send_at: m.send_at })),
         reads: role === "familia" ? { school_read_at: reads.filter((r) => !isFamUser(r.user_id)).map((r) => r.read_at).sort().pop() ?? null }
-          : { total: famU.length, read: reads.filter((r) => famU.includes(r.user_id)).length, readers: reads.filter((r) => famU.includes(r.user_id)).map((r) => ({ name: name(r.user_id), at: r.read_at })) } }, error: null };
+          : { total: famU.length, read: reads.filter((r) => famU.includes(r.user_id)).length, readers: reads.filter((r) => famU.includes(r.user_id)).map((r) => ({ name: name(r.user_id), at: r.read_at })),
+              staff_readers: reads.filter((r) => r.user_id !== ctx.uid && F("conv_staff").some((s) => s.conversation_id === c.id && s.user_id === r.user_id)).map((r) => ({ name: name(r.user_id), at: r.read_at })) } }, error: null };
     }
     if (f === "mark_read") { const c = conv(args.p_conv); if (c && canSee(ctx, c)) markRead(ctx, c.id); return { data: null, error: null }; }
     if (f === "start_conversation") {
-      let fam = args.p_family, school = false, staffU = null;
-      if (role === "familia") { fam ??= myFams(ctx)[0]; if (!myFams(ctx).includes(fam)) return fail("Familia inválida."); if (args.p_to_user) staffU = args.p_to_user; else school = true; }
-      else if (["direccion", "preceptoria"].includes(role)) { school = true; staffU = ctx.uid; }
-      else if (role === "docente") { const fc = F("family_students").filter((l) => l.family_id === fam).map((l) => T.students.find((s) => s.id === l.student_id)?.course_id); if (!fc.some((c) => teach(ctx, false).includes(c))) return fail("Solo podés escribirle a las familias de tus cursos."); staffU = ctx.uid; }
-      else return fail("No tenés permiso para escribir mensajes.");
+      let fam = args.p_family ?? null; const staff = [...(args.p_staff ?? [])];
+      if (role === "familia") { fam ??= myFams(ctx)[0]; if (!myFams(ctx).includes(fam)) return fail("Familia inválida."); if (!staff.length) return fail("Elegí a quién del colegio le escribís."); }
+      else if (["direccion", "preceptoria", "docente"].includes(role)) {
+        if (fam && role === "docente") { const fc = F("family_students").filter((l) => l.family_id === fam).map((l) => T.students.find((s) => s.id === l.student_id)?.course_id); if (!fc.some((c) => teach(ctx, false).includes(c))) return fail("Solo podés escribirle a las familias de tus cursos."); }
+        if (!fam && !staff.filter((u) => u !== ctx.uid).length) return fail("Elegí al menos un destinatario.");
+        staff.push(ctx.uid);
+      } else return fail("No tenés permiso para escribir mensajes.");
       const id = crypto.randomUUID();
-      F("conversations").push({ id, kind: "direct", subject: args.p_subject, family_id: fam, student_id: args.p_student ?? null, to_school: school, audience: null, created_by: ctx.uid, created_at: now });
-      if (staffU) F("conv_staff").push({ conversation_id: id, user_id: staffU });
+      F("conversations").push({ id, kind: "direct", subject: args.p_subject, family_id: fam, student_id: args.p_student ?? null, to_school: false, audience: null, created_by: ctx.uid, created_at: now });
+      [...new Set(staff)].forEach((u) => F("conv_staff").push({ conversation_id: id, user_id: u }));
       addMsg(ctx, id, args.p_body, args.p_attachments, args.p_send_at, args.p_draft);
       return { data: id, error: null };
     }
@@ -140,7 +145,7 @@
       if (!["direccion", "preceptoria", "docente"].includes(role)) return fail("No tenés permiso.");
       const id = crypto.randomUUID();
       F("conversations").push({ id, kind: "announcement", subject: args.p_subject, family_id: null, student_id: null, to_school: false, audience: args.p_courses?.length ? args.p_courses : null, created_by: ctx.uid, created_at: now });
-      F("conv_staff").push({ conversation_id: id, user_id: ctx.uid });
+      [...new Set([...(args.p_staff ?? []), ctx.uid])].forEach((u) => F("conv_staff").push({ conversation_id: id, user_id: u }));
       addMsg(ctx, id, args.p_body, args.p_attachments, args.p_send_at, args.p_draft);
       return { data: id, error: null };
     }
@@ -158,9 +163,47 @@
     }
     if (f === "my_contacts") {
       const courses = kidCourses(ctx);
-      const teachers = T.profiles.filter((p) => p.role === "docente" && p.active && T.course_access.some((a) => a.user_id === p.id && courses.includes(a.course_id)))
-        .map((p) => ({ user_id: p.id, name: p.full_name || p.email, courses: T.course_access.filter((a) => a.user_id === p.id && courses.includes(a.course_id)).map((a) => T.courses.find((c) => c.id === a.course_id).name).join(", ") }));
+      const teachers = T.profiles.filter((p) => p.active && (["direccion", "preceptoria"].includes(p.role) || (p.role === "docente" && T.course_access.some((a) => a.user_id === p.id && courses.includes(a.course_id)))))
+        .sort((a, b) => ROLE_ORD[a.role] - ROLE_ORD[b.role])
+        .map((p) => ({ user_id: p.id, name: p.full_name || p.email, role: p.role, courses: p.role === "docente" ? T.course_access.filter((a) => a.user_id === p.id && courses.includes(a.course_id)).map((a) => T.courses.find((c) => c.id === a.course_id).name).join(", ") : null }));
       return { data: { families: myFams(ctx).map((id) => ({ id, name: F("families").find((x) => x.id === id)?.name })), teachers }, error: null };
+    }
+    if (f === "staff_directory") {
+      if (!["direccion", "preceptoria", "docente"].includes(role)) return { data: [], error: null };
+      return { data: T.profiles.filter((p) => p.active && ROLE_ORD[p.role]).sort((a, b) => ROLE_ORD[a.role] - ROLE_ORD[b.role] || (a.full_name ?? "").localeCompare(b.full_name ?? ""))
+        .map((p) => ({ user_id: p.id, name: p.full_name || p.email, role: p.role, courses: T.course_access.filter((a) => a.user_id === p.id).map((a) => a.course_id).sort().join(", ") || null })), error: null };
+    }
+    if (f === "export_messages") {
+      if (role !== "direccion") return { data: [], error: null };
+      const out = [];
+      for (const c of F("conversations").filter((x) => !args.p_conv || x.id === args.p_conv))
+        for (const m of F("messages").filter((x) => x.conversation_id === c.id))
+          out.push({ conversation_id: c.id, tipo: c.kind === "announcement" ? "Comunicado" : c.family_id ? "Mensaje" : "Interno", asunto: c.subject,
+            familia: F("families").find((x) => x.id === c.family_id)?.name ?? null, alumno: T.students.find((x) => x.id === c.student_id)?.full_name ?? null,
+            destinatarios: (c.kind === "announcement" ? audLabel(c.audience) + " · " : "") + F("conv_staff").filter((x) => x.conversation_id === c.id).map((x) => name(x.user_id)).join(", "),
+            fecha: m.send_at, autor: name(m.author_id), mensaje: m.body, adjuntos: m.attachments.map((a) => a.name ?? a.kind).join(" | "), estado: m.status === "sent" ? "Enviado" : m.status === "scheduled" ? "Programado" : "Borrador" });
+      return { data: out, error: null };
+    }
+    if (f === "share_reports") {
+      if (!["direccion", "preceptoria"].includes(role)) return fail("Solo Dirección o Preceptoría envían informes a las familias.");
+      const out = { reports: 0, families: 0, already_sent: 0, not_approved: 0, no_family: [] };
+      for (const r of F("monthly_reports").filter((x) => args.p_report_ids.includes(x.id))) {
+        if (r.status !== "Approved") { out.not_approved++; continue; }
+        if (r.shared_at && !args.p_resend) { out.already_sent++; continue; }
+        const st = T.students.find((x) => x.id === r.student_id), fams = F("family_students").filter((l) => l.student_id === r.student_id).map((l) => l.family_id);
+        if (!fams.length) { out.no_family.push(st.full_name); continue; }
+        const mes = new Date(r.month + "T12:00:00").toLocaleDateString("es-AR", { month: "long", year: "numeric" }).replace(" de ", " ");
+        for (const fam of fams) {
+          const id = crypto.randomUUID();
+          F("conversations").push({ id, kind: "direct", subject: `Informe de ${mes} · ${st.full_name}`, family_id: fam, student_id: st.id, to_school: false, audience: null, created_by: ctx.uid, created_at: now });
+          F("conv_staff").push({ conversation_id: id, user_id: ctx.uid });
+          F("messages").push({ id: crypto.randomUUID(), conversation_id: id, author_id: ctx.uid, body: `Les compartimos el informe mensual de ${mes} de ${st.first_name}.`,
+            attachments: [{ kind: "report", student_id: st.id, month: r.month, student_name: st.full_name }], status: "sent", send_at: now, created_at: now });
+          out.families++;
+        }
+        r.shared_at = now; out.reports++;
+      }
+      return { data: out, error: null };
     }
     if (f === "families_of_course") {
       if (!["direccion", "preceptoria"].includes(role) && !teach(ctx, false).includes(args.p_course)) return { data: [], error: null };

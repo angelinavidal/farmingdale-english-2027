@@ -171,6 +171,7 @@ $("#password-form").addEventListener("submit", async (e) => {
   const { error } = await sb.auth.updateUser({ password: f.get("p1") });
   if (error) return ($("#password-msg").textContent = traducir(error.message));
   S.mustSetPassword = false;
+  await sb.rpc("password_changed");   // si era una contraseña provisoria, deja de pedirla
   toast("Contraseña guardada");
   start();
 });
@@ -222,6 +223,12 @@ async function start() {
   await run(async () => {
     S.profile = check(await sb.from("profiles").select("*").eq("id", S.user.id).maybeSingle());
     if (!S.profile || !S.profile.active || !S.profile.role) return show("pending");
+    // Usuario creado por Dirección con contraseña provisoria: tiene que elegir la suya.
+    if (S.profile.must_change_password) {
+      S.mustSetPassword = true; show("password");
+      $("#password-msg").className = "msg"; $("#password-msg").textContent = "Tu contraseña es provisoria: elegí una nueva para seguir.";
+      return;
+    }
     S.access = check(await sb.from("course_access").select("course_id, can_edit").eq("user_id", S.user.id));
     S.courses = check(await sb.from("courses").select("*").order("level").order("division"));
     S.subjects = check(await sb.from("subjects").select("*").order("sort"));
@@ -598,9 +605,8 @@ async function editEvaluacion(a) {
   dbPoints.forEach((p) => ((pts[p.student_id] ??= {})[p.item_id] = fmt(p.points)));
   let itemMode = dbItems.length > 0;
   if (itemMode && !items.some((it) => it.theme === 2)) items.push(newItem(2));   // prácticas viejas: falta el Tema 2
-  // Tema de cada alumno. En una práctica vieja (sin tema guardado) quien tiene puntos del tema 1 queda en el tema 1.
-  const themeOf = Object.fromEntries(st.map((s) => [s.id, byStudent[s.id]?.theme
-    ?? (dbItems.some((i) => (i.theme ?? 1) === 1 && pts[s.id]?.[i.id] !== undefined) ? 1 : null)]));
+  // Tema de cada alumno: lo define Dirección (alumnos configurados = Tema 2, el resto Tema 1). La docente no lo cambia.
+  const themeOf = Object.fromEntries(st.map((s) => [s.id, s.configured ? 2 : 1]));
   const THEMES = [1, 2];
   const themeItems = (th) => items.filter((it) => it.theme === th);
   const hasPts = (sid, its) => its.some((it) => (pts[sid]?.[it.key] ?? "") !== "");
@@ -724,14 +730,14 @@ async function editEvaluacion(a) {
       <tbody>${st.map((s, i) => `<tr data-sid="${s.id}">
         <td class="idx">${i + 1}</td><td class="name">${esc(s.full_name)}${s.active ? "" : ' <span class="chip">inactivo</span>'}</td>
         ${itemMode
-          ? `<td class="num theme-col"><select class="theme" ${dis} aria-label="Tema">${["", 1, 2].map((t) => `<option value="${t}" ${(themeOf[s.id] ?? "") === t ? "selected" : ""}>${t ? "Tema " + t : "—"}</option>`).join("")}</select></td>` +
+          ? `<td class="num theme-col"><span class="theme-badge t${themeOf[s.id]}" title="${themeOf[s.id] === 2 ? "Alumno configurado por Dirección" : "Examen normal"}">Tema ${themeOf[s.id]}</span></td>` +
             items.map((it) => `<td class="num theme-${it.theme}"><input class="pts" data-key="${it.key}" data-th="${it.theme}" inputmode="decimal" ${dis} value="${esc(pts[s.id]?.[it.key] ?? "")}"></td>`).join("") +
             `<td class="num official f-sum"></td><td class="num official f-nota"></td>`
           : `<td class="num"><input class="score ${isLow(byStudent[s.id]?.score) ? "low" : ""}" inputmode="decimal" ${dis} value="${esc(fmt(byStudent[s.id]?.score))}"></td>`}
         <td class="num rec-col"><input class="rec" inputmode="decimal" ${dis} value="${esc(fmt(byStudent[s.id]?.recovery_score))}"></td>
         <td><input class="obs" ${dis} maxlength="500" value="${esc(byStudent[s.id]?.observation)}"></td></tr>`).join("")}</tbody>
     </table></div>
-    ${itemMode ? `<p class="hint">Elegí el tema de cada alumno y cargá los puntos de los ítems de ese tema. La nota la calcula el sistema cuando están todos los ítems del tema (mínimo 1). Si un alumno no hizo un ítem, poné 0.</p>` : ""}
+    ${itemMode ? `<p class="hint">El Tema 1 es el examen normal; el Tema 2 lo hacen los alumnos configurados por Dirección (${st.filter((s) => s.configured).length} en este curso). La asignación es automática y no se puede cambiar desde acá. Cargá los puntos de los ítems del tema de cada alumno: la nota la calcula el sistema cuando están todos (mínimo 1). Si un alumno no hizo un ítem, poné 0.</p>` : ""}
     <p class="hint">Recuperatorio: se habilita solo para quien sacó menos de ${REC_MAX}. La nota original queda guardada y a la vista; para el promedio cuenta solo la del recuperatorio.</p>`;
     if (itemMode) {
       $$("#e-grid select.theme").forEach((sel) => sel.addEventListener("change", () => {
@@ -1218,10 +1224,13 @@ async function renderAlumnos() {
       <button class="primary" id="n-save">Agregar a ${esc(courseName(S.course))}</button>
     </div>
     <div class="table-wrap"><table>
-      <thead><tr><th>#</th><th>Apellido, Nombre</th>${isDir() ? "<th></th>" : ""}</tr></thead>
+      <thead><tr><th>#</th><th>Apellido, Nombre</th><th class="num" title="Alumnos configurados: hacen el Tema 2 en los exámenes con dos temas">Tema 2</th>${isDir() ? "<th></th>" : ""}</tr></thead>
       <tbody>${st.map((s, i) => `<tr class="clickable ${s.active ? "" : "inactive"}" data-ficha="${s.id}"><td class="idx">${i + 1}</td><td>${esc(s.full_name)}</td>
+        <td class="num">${isDir() ? `<label class="check" style="justify-content:center;margin:0" title="Configurado: hace el Tema 2"><input type="checkbox" data-cfg="${s.id}" ${s.configured ? "checked" : ""}></label>`
+          : s.configured ? '<span class="chip cfg-chip">Configurado</span>' : ""}</td>
         ${isDir() ? `<td class="num"><button class="link" data-toggle="${s.id}">${s.active ? "Dar de baja" : "Reactivar"}</button></td>` : ""}</tr>`).join("")}</tbody>
-    </table></div>`;
+    </table></div>
+    <p class="hint">Tema 2: ${isDir() ? "marcá a los alumnos configurados; en los exámenes con dos temas el sistema les asigna el Tema 2 solo (las docentes lo ven, no lo cambian)." : "los alumnos configurados por Dirección hacen el Tema 2 en los exámenes con dos temas."}</p>`;
   $("#add-st")?.addEventListener("click", () => ($("#add-panel").hidden = false));
   $("#n-save")?.addEventListener("click", () => run(async () => {
     const last_name = $("#n-last").value.trim(), first_name = $("#n-first").value.trim();
@@ -1235,6 +1244,13 @@ async function renderAlumnos() {
     check(await sb.from("students").update({ active: !s.active }).eq("id", s.id));
     await loadCourse();
   }); }));
+  $$("[data-cfg]").forEach((c) => {
+    c.addEventListener("click", (e) => e.stopPropagation());
+    c.addEventListener("change", () => run(async () => {
+      check(await sb.from("students").update({ configured: c.checked }).eq("id", c.dataset.cfg));
+      toast(c.checked ? "Alumno configurado: hace el Tema 2" : "Vuelve al Tema 1"); await loadCourse();
+    }));
+  });
   $$("tr[data-ficha]").forEach((tr) => tr.addEventListener("click", () => { S.ficha = tr.dataset.ficha; render(); }));
 }
 
@@ -1408,19 +1424,27 @@ async function renderAdmin() {
 
   main().innerHTML = `
     <div class="panel">
-      <h2>Invitar usuario</h2>
-      <p class="hint">Le llega un mail para elegir su contraseña. Después asignale los cursos abajo.</p>
+      <h2>Agregar usuario</h2>
+      <p class="hint">Se crea al instante con una contraseña provisoria, <b>sin mandar ningún mail</b>: pasale el usuario y la contraseña a la persona. La primera vez que entre va a tener que elegir la suya. Después asignale los cursos abajo.</p>
       <div class="row">
-        <label>Email <input id="i-email" type="email"></label>
+        <label>Email (será su usuario) <input id="i-email" type="email" autocomplete="off"></label>
         <label>Nombre <input id="i-name"></label>
-        <label>Rol <select id="i-role"><option value="docente">Docente</option><option value="consulta">Consulta (solo lectura)</option><option value="impresion">Impresión (solo lista de impresión)</option><option value="preceptoria">Preceptoría (asistencia y familias)</option><option value="direccion">Dirección</option></select></label>
+        <label>Rol <select id="i-role"><option value="docente">Docente</option><option value="consulta">Consulta (solo lectura)</option><option value="impresion">Impresión (solo lista de impresión)</option><option value="preceptoria">Preceptoría (asistencia y familias)</option><option value="direccion">Dirección</option><option value="familia">Familia (padre, madre o tutor)</option></select></label>
       </div>
-      <button class="primary" id="i-send">Enviar invitación</button>
+      <div class="row">
+        <label>Contraseña provisoria <input id="i-pass" autocomplete="off" minlength="8"></label>
+        <div style="align-self:end;margin-bottom:.7rem"><button id="i-gen" type="button">Generar otra</button></div>
+      </div>
+      <p class="hint" id="i-famhint" hidden>Familia: el email tiene que ser el de un tutor cargado en Families &amp; Attendance; la cuenta queda vinculada a sus hijos.</p>
+      <div class="toolbar"><button class="primary" id="i-create">Crear usuario</button><span class="spacer"></span>
+        <button class="link" id="i-send" title="Le llega un mail para elegir su contraseña">o enviar una invitación por mail</button></div>
+      <div id="i-done"></div>
     </div>
-    <h2>Usuarios</h2>
+    <div class="toolbar"><h2 style="margin:0">Usuarios</h2><span class="spacer"></span>
+      <label style="margin:0;min-width:260px">Buscar <input id="u-search" placeholder="Nombre, email o rol…" autocomplete="off"></label></div>
     <div class="table-wrap"><table>
       <thead><tr><th>Usuario</th><th>Rol</th><th>Cursos</th><th></th></tr></thead>
-      <tbody>${users.map((u) => `<tr class="${u.active ? "" : "inactive"}">
+      <tbody>${users.map((u) => `<tr class="${u.active ? "" : "inactive"}" data-search="${esc([u.full_name, u.email, ROLE_LABEL[u.role] ?? "sin rol", ...(accBy[u.id] ?? []).map((a) => a.course_id)].join(" ").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase())}">
         <td>${esc(u.full_name || "—")}<br><span class="hint">${esc(u.email)}</span></td>
         <td>${u.role ? ROLE_LABEL[u.role] : '<span class="hint">sin rol</span>'}${u.active ? "" : " · inactivo"}</td>
         <td>${u.role === "direccion" ? '<span class="chip edit">Todos (edición)</span>' : u.role === "preceptoria" ? '<span class="chip">Todos (asistencia y familias)</span>' :
@@ -1435,9 +1459,31 @@ async function renderAdmin() {
     <div class="toolbar"><button id="load-log">Ver últimos 200 cambios</button></div>
     <div id="log"></div>`;
 
+  // Contraseña provisoria sugerida: 10 caracteres fáciles de dictar (sin 0/O ni 1/l).
+  const genPass = () => { const abc = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789"; const r = crypto.getRandomValues(new Uint32Array(10)); return [...r].map((x) => abc[x % abc.length]).join(""); };
+  $("#i-pass").value = genPass();
+  $("#i-gen").onclick = () => ($("#i-pass").value = genPass());
+  $("#i-role").onchange = () => ($("#i-famhint").hidden = $("#i-role").value !== "familia");
+  $("#i-create").onclick = () => run(async () => {
+    const email = $("#i-email").value.trim().toLowerCase(), password = $("#i-pass").value.trim(), role = $("#i-role").value;
+    if (!email.includes("@")) return toast("Escribí el email.", true);
+    if (password.length < 8) return toast("La contraseña provisoria tiene que tener al menos 8 caracteres.", true);
+    const r = await adminCall({ action: "create", email, password, full_name: $("#i-name").value.trim(), role });
+    $("#i-done").innerHTML = `<div class="banner-info">Usuario creado${r.linked ? ` y vinculado a ${r.linked} tutor${r.linked > 1 ? "es" : ""}` : ""}. Pasale estos datos (la contraseña no se vuelve a mostrar):<br>
+      Usuario: <b>${esc(email)}</b> · Contraseña provisoria: <b>${esc(password)}</b> <button class="link" id="i-copy">Copiar</button></div>`;
+    $("#i-copy").onclick = () => navigator.clipboard.writeText(`Usuario: ${email}\nContraseña provisoria: ${password}\nEntrá en ${location.origin + location.pathname}`).then(() => toast("Copiado"));
+    toast("Usuario creado");
+    $("#i-email").value = ""; $("#i-name").value = ""; $("#i-pass").value = genPass();
+    setTimeout(() => { const keep = $("#i-done").innerHTML; renderAdmin().then(() => { $("#i-done").innerHTML = keep; $("#i-copy")?.addEventListener("click", () => navigator.clipboard.writeText(`Usuario: ${email}\nContraseña provisoria: ${password}`).then(() => toast("Copiado"))); }); }, 50);
+  });
+  $("#u-search").oninput = (e) => {
+    const q = e.target.value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+    $$("tr[data-search]").forEach((tr) => (tr.hidden = !!q && !tr.dataset.search.includes(q)));
+  };
   $("#i-send").onclick = () => run(async () => {
     const email = $("#i-email").value.trim();
     if (!email) return toast("Escribí el email.", true);
+    if ($("#i-role").value === "familia") return toast("A las familias se las invita desde Families & Attendance → App familias.", true);
     await adminCall({ action: "invite", email, full_name: $("#i-name").value.trim(), role: $("#i-role").value, redirect_to: location.origin + location.pathname });
     toast("Invitación enviada a " + email); renderAdmin();
   });
@@ -1530,7 +1576,7 @@ async function loadLog() {
   const log = check(await sb.from("audit_log").select("*").order("at", { ascending: false }).limit(200));
   const TABLE = { assessments: "Evaluación", assessment_scores: "Nota de evaluación", term_grades: "Nota trimestral", profiles: "Usuario", course_access: "Asignación", students: "Alumno",
     attendance: "Asistencia", families: "Familia", guardians: "Tutor", family_students: "Alumno en familia", monthly_reports: "Informe mensual", days_off: "Día sin clase", settings: "Cómputo de faltas" };
-  const ACTION = { INSERT: "creó", UPDATE: "modificó", DELETE: "eliminó", INVITE: "invitó", VIEW_AS: "abrió la sesión de" };
+  const ACTION = { INSERT: "creó", UPDATE: "modificó", DELETE: "eliminó", INVITE: "invitó", CREATE: "creó (contraseña provisoria)", VIEW_AS: "abrió la sesión de" };
   const detail = (r) => {
     const d = r.new_data ?? r.old_data ?? {};
     if (r.table_name === "term_grades") return `${subjectName(d.subject_id)} T${d.term}: ${fmt(r.old_data?.score) || "—"} → ${fmt(r.new_data?.score) || "—"}`;

@@ -1,14 +1,16 @@
-/* Farmingdale – Mensajes, comunicados y calendario (migración 019).
+/* Farmingdale – Mensajes, comunicados y calendario (migraciones 019 y 022).
  * Lo usan el colegio (Families & Attendance → Mensajes / Calendario) y las familias (portal).
  * Se carga ANTES que app.js y usa sus utilidades (sb, S, $, esc, check, run, toast…) solo al ejecutarse.
- * Quién ve y escribe qué lo decide la base (funciones de 019); acá solo se arma la pantalla. */
+ * Quién ve y escribe qué lo decide la base: cada conversación la ven solo los destinatarios que eligió
+ * quien la escribió (y Dirección, que ve todo). Acá solo se arma la pantalla. */
 "use strict";
 (function () {
-  const M = { box: "inbox", conv: null, q: "", calMonth: null, calCourse: "" };
+  const M = { box: "inbox", conv: null, q: "", onlyMine: false, calMonth: null, calCourse: "" };
   const fa = () => sb.schema("familias");
   const BUCKET = "familias-adjuntos";
   const role = () => S.profile?.role;
   const isFamily = () => role() === "familia";
+  const isDirRole = () => role() === "direccion";
   const isStaffRole = () => ["direccion", "preceptoria"].includes(role());
   const canWrite = () => ["direccion", "preceptoria", "docente", "familia"].includes(role());
   const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -24,6 +26,9 @@
   const COLORS = ["#2f5d8a", "#1f7a4d", "#7a1f2b", "#9a7438", "#5b4a8a", "#2b6f8f"];
   const color = (s) => COLORS[[...String(s)].reduce((a, c) => a + c.charCodeAt(0), 0) % COLORS.length];
   const lastMonth = () => { const d = new Date(); return iso(new Date(d.getFullYear(), d.getMonth() - 1, 1)); };
+  const ROLE_ES = { direccion: "Dirección", preceptoria: "Preceptoría", docente: "Docente", consulta: "Consulta" };
+  const norm = (t) => String(t ?? "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  const size = (n) => (n >= 1048576 ? (n / 1048576).toLocaleString("es-AR", { maximumFractionDigits: 1 }) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB");
 
   function modal(html) {
     const m = document.createElement("div");
@@ -34,13 +39,13 @@
     return m;
   }
 
-  // ---------- adjuntos ----------
+  // ============================================================
+  // Adjuntos
+  // ============================================================
   const OK_TYPES = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png" };
   async function uploadFiles(files) {
     const out = [];
     for (const f of files) {
-      if (!OK_TYPES[f.type]) throw new Error(`${f.name}: solo se pueden adjuntar PDF, JPG o PNG.`);
-      if (f.size > 10 * 1024 * 1024) throw new Error(`${f.name}: el máximo es 10 MB.`);
       const safe = f.name.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^\w.\-]+/g, "_").slice(-80);
       const path = `u/${S.user.id}/${crypto.randomUUID()}-${safe.replace(/\.[^.]*$/, "")}.${OK_TYPES[f.type]}`;
       const { error } = await sb.storage.from(BUCKET).upload(path, f, { contentType: f.type });
@@ -49,10 +54,53 @@
     }
     return out;
   }
+  // Adjuntos que se van armando antes de enviar: se ven con ícono y descripción, y se pueden quitar.
+  function attachTray(el) {
+    const items = [];   // { file } o { kind: 'report' | 'attendance', student_id, student_name, month }
+    const paint = () => {
+      el.innerHTML = items.map((it, i) => {
+        if (it.file) {
+          const img = it.file.type.startsWith("image/");
+          return `<div class="att-chip"><span class="att-ico ${img ? "img" : "pdf"}">${img ? `<img src="${it.url}" alt="">` : "PDF"}</span>
+            <span class="att-txt"><b>${esc(it.file.name)}</b><small>${img ? "Imagen" : "Documento PDF"} · ${size(it.file.size)}</small></span>
+            <button type="button" class="att-x" data-rm="${i}" title="Quitar">×</button></div>`;
+        }
+        const rep = it.kind === "report";
+        return `<div class="att-chip"><span class="att-ico ${rep ? "rep" : "asis"}">${rep ? "INF" : "AS"}</span>
+          <span class="att-txt"><b>${rep ? "Informe mensual" : "Resumen de asistencia"} · ${esc(monthName(it.month))}</b><small>${esc(it.student_name ?? "")}${rep ? " · el informe aprobado se abre en la app" : " · faltas, llegadas tarde y retiros del mes"}</small></span>
+          <button type="button" class="att-x" data-rm="${i}" title="Quitar">×</button></div>`;
+      }).join("");
+      el.hidden = !items.length;
+      $$("[data-rm]", el).forEach((b) => (b.onclick = () => { const [x] = items.splice(Number(b.dataset.rm), 1); if (x?.url) URL.revokeObjectURL(x.url); paint(); }));
+    };
+    return {
+      addFiles(list) {
+        for (const f of list) {
+          if (!OK_TYPES[f.type]) { toast(`${f.name}: solo se pueden adjuntar PDF, JPG o PNG.`, true); continue; }
+          if (f.size > 10 * 1024 * 1024) { toast(`${f.name}: el máximo es 10 MB.`, true); continue; }
+          if (items.length >= 10) { toast("Máximo 10 adjuntos por mensaje.", true); break; }
+          items.push({ file: f, url: f.type.startsWith("image/") ? URL.createObjectURL(f) : null });
+        }
+        paint();
+      },
+      addRef(ref) {
+        if (items.some((x) => x.kind === ref.kind && x.student_id === ref.student_id && x.month === ref.month)) return toast("Ya está adjunto.");
+        items.push(ref); paint();
+      },
+      count: () => items.length,
+      async upload() {
+        const up = await uploadFiles(items.filter((x) => x.file).map((x) => x.file));
+        return [...items.filter((x) => !x.file).map(({ kind, student_id, student_name, month }) => ({ kind, student_id, student_name, month })), ...up];
+      },
+    };
+  }
   function attHTML(a) {
-    if (a.path) return `<button class="msg-att" data-file="${esc(a.path)}"><span class="msg-att-ic">${a.type === "application/pdf" ? "PDF" : "IMG"}</span>${esc(a.name)}</button>`;
-    if (a.kind === "report") return `<button class="msg-att" data-report="${esc(a.student_id)}|${esc(a.month)}"><span class="msg-att-ic rep">INF</span>Informe de ${esc(monthName(a.month).toLowerCase())}${a.student_name ? " · " + esc(a.student_name) : ""}</button>`;
-    if (a.kind === "attendance") return `<button class="msg-att" data-attendance="${esc(a.student_id)}|${esc(a.month)}"><span class="msg-att-ic att">AS</span>Asistencia de ${esc(monthName(a.month).toLowerCase())}${a.student_name ? " · " + esc(a.student_name) : ""}</button>`;
+    if (a.path) {
+      const img = (a.type ?? "").startsWith("image/");
+      return `<button class="msg-att" data-file="${esc(a.path)}"><span class="att-ico ${img ? "img" : "pdf"}">${img ? "IMG" : "PDF"}</span><span class="att-txt"><b>${esc(a.name)}</b>${a.size ? `<small>${size(a.size)}</small>` : ""}</span></button>`;
+    }
+    if (a.kind === "report") return `<button class="msg-att" data-report="${esc(a.student_id)}|${esc(a.month)}"><span class="att-ico rep">INF</span><span class="att-txt"><b>Informe mensual · ${esc(monthName(a.month))}</b><small>${esc(a.student_name ?? "")}</small></span></button>`;
+    if (a.kind === "attendance") return `<button class="msg-att" data-attendance="${esc(a.student_id)}|${esc(a.month)}"><span class="att-ico asis">AS</span><span class="att-txt"><b>Asistencia · ${esc(monthName(a.month))}</b><small>${esc(a.student_name ?? "")}</small></span></button>`;
     return "";
   }
   function bindAtts(root) {
@@ -91,6 +139,35 @@
   }
 
   // ============================================================
+  // Exportar (Dirección): CSV para Excel e impresión
+  // ============================================================
+  async function exportCsv(conv) {
+    const rows = check(await fa().rpc("export_messages", { p_conv: conv ?? null })) ?? [];
+    if (!rows.length) return toast("No hay mensajes para exportar.", true);
+    const head = ["Tipo", "Asunto", "Familia", "Alumno", "Destinatarios", "Fecha", "Autor", "Mensaje", "Adjuntos", "Estado"];
+    const line = (r) => [r.tipo, r.asunto, r.familia, r.alumno, r.destinatarios, full(r.fecha), r.autor, r.mensaje, r.adjuntos, r.estado]
+      .map((c) => `"${String(c ?? "").replace(/"/g, '""')}"`).join(";");
+    const csv = "﻿" + [head.join(";"), ...rows.map(line)].join("\r\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+    a.download = conv ? `mensaje_${(rows[0].asunto || "conversacion").replace(/[^\w]+/g, "_").slice(0, 40)}.csv` : `mensajes_${iso(new Date())}.csv`;
+    a.click();
+    toast(`Exportados ${rows.length} mensajes`);
+  }
+  function printThread(th, head) {
+    let pb = $("#print-all");
+    if (!pb) { pb = document.createElement("div"); pb.id = "print-all"; document.body.appendChild(pb); }
+    pb.innerHTML = `<div class="print-page msg-print"><h2>${esc(th.subject)}</h2><p>${head}</p>
+      ${th.messages.map((m) => `<div class="msg-print-item"><b>${esc(m.author ?? "")}</b> · ${full(m.send_at)}${m.status !== "sent" ? " (" + (m.status === "draft" ? "borrador" : "programado") + ")" : ""}
+        <div>${esc(m.body).replace(/\n/g, "<br>")}</div>
+        ${(m.attachments ?? []).length ? `<small>Adjuntos: ${m.attachments.map((a) => esc(a.name ?? (a.kind === "report" ? "Informe " + monthName(a.month) : "Asistencia " + monthName(a.month)))).join(", ")}</small>` : ""}</div>`).join("")}</div>`;
+    document.body.classList.add("printing-all");
+    const done = () => { document.body.classList.remove("printing-all"); pb.innerHTML = ""; window.removeEventListener("afterprint", done); };
+    window.addEventListener("afterprint", done);
+    window.print();
+  }
+
+  // ============================================================
   // Bandeja y conversación
   // ============================================================
   const BOXES = () => isFamily() ? [["inbox", "Mensajes"], ["announcements", "Comunicados"]]
@@ -98,9 +175,8 @@
 
   window.MSG = {
     async inbox(el) {
-      const list = check(await fa().rpc("inbox", { p_box: M.box })) ?? [];
-      const q = M.q.trim().toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-      const norm = (t) => String(t ?? "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+      const list = check(await fa().rpc("inbox", { p_box: M.box, p_only_mine: isDirRole() && M.onlyMine })) ?? [];
+      const q = norm(M.q.trim());
       const shown = q ? list.filter((c) => norm(`${c.subject} ${c.title} ${c.student_name} ${c.last_body}`).includes(q)) : list;
       if (M.conv && !list.some((c) => c.id === M.conv)) M.conv = null;
       const narrow = isFamily() || window.innerWidth < 800;
@@ -108,8 +184,10 @@
         <aside class="msg-side">
           <div class="msg-tabs">${BOXES().map(([k, l]) => `<button data-box="${k}" class="${M.box === k ? "on" : ""}">${l}</button>`).join("")}</div>
           <div class="msg-tools"><input id="msg-q" placeholder="Buscar…" value="${esc(M.q)}">${canWrite() ? `<button class="primary" id="msg-new">+ Nuevo</button>` : ""}</div>
+          ${isDirRole() ? `<div class="msg-tools msg-dir"><label class="check"><input type="checkbox" id="msg-mine" ${M.onlyMine ? "checked" : ""}> Solo donde me copiaron</label>
+            <span class="spacer"></span><button class="link" id="msg-export-all" title="Descarga todos los mensajes en un archivo para Excel">Exportar todo</button></div>` : ""}
           <div class="msg-list">${shown.length ? shown.map((c) => `<button class="msg-item ${c.id === M.conv ? "on" : ""}" data-conv="${c.id}">
-              <span class="msg-av" style="background:${color(c.title)}">${c.kind === "announcement" ? "📣" : esc(initials(c.title.replace(/^Familia /, "")))}</span>
+              <span class="msg-av" style="background:${color(c.title)}">${c.kind === "announcement" ? "📣" : c.internal ? "🏫" : esc(initials(c.title.replace(/^Familia /, "")))}</span>
               <span class="msg-item-main"><span class="msg-item-top"><span class="msg-who">${esc(c.title)}</span><span class="msg-when">${when(c.pending_at ?? c.last_at)}</span></span>
                 <span class="msg-subj">${esc(c.subject)}${c.has_attachments ? " 📎" : ""}</span>
                 <span class="msg-prev">${c.student_name ? esc(c.student_name) + " · " : ""}${esc(c.last_body ?? "")}</span></span>
@@ -122,6 +200,8 @@
       $$("[data-conv]", el).forEach((b) => (b.onclick = () => { M.conv = b.dataset.conv; MSG.inbox(el); }));
       let t; $("#msg-q", el).oninput = (e) => { clearTimeout(t); t = setTimeout(() => { M.q = e.target.value; MSG.inbox(el).then(() => { const i = $("#msg-q", el); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }); }, 300); };
       $("#msg-new", el)?.addEventListener("click", () => (isFamily() ? composeFamily(el) : composeStaff(el)));
+      $("#msg-mine", el)?.addEventListener("change", (e) => { M.onlyMine = e.target.checked; M.conv = null; MSG.inbox(el); });
+      $("#msg-export-all", el)?.addEventListener("click", () => run(() => exportCsv(null)));
       if (M.conv) await renderThread(el, $("#msg-main", el));
       window.dispatchEvent(new CustomEvent("msg-unread"));
     },
@@ -136,17 +216,21 @@
     const th = check(await fa().rpc("thread", { p_conv: M.conv }));
     await fa().rpc("mark_read", { p_conv: M.conv });
     const fam = isFamily();
-    const head = th.kind === "announcement" ? `Comunicado · ${esc(th.audience_label)} · de ${esc(th.created_by_name)}`
-      : fam ? (th.to_school ? "Con Dirección y Preceptoría" : "Con " + esc(th.staff.join(", ")))
-      : `Familia ${esc(th.family_name)}${th.staff.length ? " · " + esc(th.staff.join(", ")) : ""}${th.to_school ? " · bandeja del colegio" : ""}`;
+    const staffNames = th.staff.join(", ");
+    const head = th.kind === "announcement" ? `Comunicado · ${esc(th.audience_label)} · de ${esc(th.created_by_name)}${th.staff.length > 1 ? ` · copia: ${esc(th.staff.filter((n) => n !== th.created_by_name).join(", "))}` : ""}`
+      : fam ? `Con ${esc(staffNames || "el colegio")}`
+      : th.internal ? `Mensaje interno · ${esc(staffNames)}`
+      : `Familia ${esc(th.family_name)}${staffNames ? " · " + esc(staffNames) : ""}`;
     const reads = fam ? (th.reads?.school_read_at ? `✓✓ Leído por el colegio · ${full(th.reads.school_read_at)}` : "")
+      : th.internal ? (th.reads.staff_readers?.length ? `✓✓ Leído por ${th.reads.staff_readers.map((r) => esc(r.name)).join(", ")}` : "Todavía no lo leyeron")
       : th.kind === "announcement" ? `Leído por ${th.reads.read} de ${th.reads.total} cuentas de familias`
       : th.reads.total ? (th.reads.read ? `✓✓ Leído por ${th.reads.readers.map((r) => esc(r.name)).join(", ")}` : "Todavía no lo leyó la familia")
       : "La familia todavía no tiene cuenta en la app (no lo va a ver hasta que la invites)";
-    const pickMonth = lastMonth();
     el.innerHTML = `
       <div class="msg-head">${root.querySelector(".msg-wrap.narrow") ? `<button class="link" id="msg-back">← Volver</button>` : ""}
-        <h2>${esc(th.subject)}</h2><div class="hint">${head}${th.student_name ? ` · Alumno: <b>${esc(th.student_name)}</b>` : ""}</div>
+        <div class="toolbar" style="margin:0"><h2 style="margin:0">${esc(th.subject)}</h2><span class="spacer"></span>
+          ${isDirRole() ? `<button id="msg-export" title="Descargar esta conversación para Excel">Exportar</button><button id="msg-print">Imprimir</button>` : ""}</div>
+        <div class="hint">${head}${th.student_name ? ` · Alumno: <b>${esc(th.student_name)}</b>` : ""}${isDirRole() && !th.am_member ? ' · <span class="chip">Supervisión: no te copiaron</span>' : ""}</div>
         ${reads ? `<div class="msg-reads ${!fam && th.reads.readers?.length ? "click" : ""}" id="msg-reads">${reads}</div>` : ""}</div>
       <div class="msg-body" id="msg-body">${th.messages.map((m) => `<div class="msg-bubble ${m.mine ? "mine" : m.from_family ? "fam" : ""} ${m.status !== "sent" ? "pend" : ""}">
           <div class="msg-meta"><b>${esc(m.author ?? "")}</b><span>${full(m.send_at)}</span>
@@ -156,17 +240,20 @@
           ${m.mine && m.status !== "sent" ? `<div class="toolbar" style="margin:.4rem 0 0"><button data-pub="${m.id}">Enviar ahora</button><button class="danger" data-del="${m.id}">Borrar</button></div>` : ""}
         </div>`).join("")}</div>
       ${th.can_post ? `<div class="msg-reply">
+          <div class="att-tray" id="msg-tray" hidden></div>
           <textarea id="msg-txt" rows="2" placeholder="${th.kind === "announcement" ? "Agregar un mensaje al comunicado…" : "Escribir una respuesta…"}"></textarea>
           <div class="msg-reply-tools">
             <label class="msg-file">📎 Archivo<input type="file" id="msg-files" multiple accept=".pdf,.jpg,.jpeg,.png" hidden></label>
-            ${!fam && th.student_id ? `<button id="msg-addrep" title="Informe mensual aprobado de ${esc(th.student_name)}">📎 Informe</button><button id="msg-addatt">📎 Asistencia</button>
-              <input type="month" id="msg-month" value="${pickMonth.slice(0, 7)}" title="Mes del informe o la asistencia">` : ""}
-            <span class="hint" id="msg-pending"></span><span class="spacer"></span><button class="primary" id="msg-send">Enviar</button></div></div>`
+            ${!fam && th.student_id ? `<button id="msg-addrep" title="Informe mensual aprobado de ${esc(th.student_name)}">📄 Informe</button><button id="msg-addatt">🗓 Asistencia</button>
+              <input type="month" id="msg-month" value="${lastMonth().slice(0, 7)}" title="Mes del informe o la asistencia">` : ""}
+            <span class="spacer"></span><button class="primary" id="msg-send">Enviar</button></div></div>`
         : fam && th.kind === "announcement" ? `<div class="msg-reply"><span class="hint">Los comunicados no se responden en grupo.</span><button id="msg-private">Responder en privado</button></div>`
         : `<div class="msg-reply"><span class="hint">Solo lectura.</span></div>`}`;
     const body = $("#msg-body", el); body.scrollTop = body.scrollHeight;
     bindAtts(el);
     $("#msg-back", el)?.addEventListener("click", () => { M.conv = null; MSG.inbox(root); });
+    $("#msg-export", el)?.addEventListener("click", () => run(() => exportCsv(th.id)));
+    $("#msg-print", el)?.addEventListener("click", () => printThread(th, head));
     $("#msg-reads", el)?.addEventListener("click", () => {
       if (fam || !th.reads.readers?.length) return;
       const m = modal(`<h3>Quién lo leyó</h3><ul>${th.reads.readers.map((r) => `<li>${esc(r.name)} · ${full(r.at)}</li>`).join("")}</ul>
@@ -175,116 +262,173 @@
     });
     $$("[data-pub]", el).forEach((b) => (b.onclick = () => run(async () => { check(await fa().rpc("publish_message", { p_msg: b.dataset.pub })); toast("Enviado"); MSG.inbox(root); })));
     $$("[data-del]", el).forEach((b) => (b.onclick = () => run(async () => { if (!confirm("¿Borrar este mensaje?")) return; check(await fa().rpc("delete_message", { p_msg: b.dataset.del })); toast("Borrado"); M.conv = null; MSG.inbox(root); })));
-    $("#msg-private", el)?.addEventListener("click", () => composeFamily(root, { subject: "Re: " + th.subject, creator: th.created_by }));
+    $("#msg-private", el)?.addEventListener("click", () => composeFamily(root, { subject: "Re: " + th.subject, to: th.created_by }));
     if (!th.can_post) return;
-    const extra = [];
-    const paint = () => {
-      const names = [...extra.map((a) => (a.kind === "report" ? "informe " : "asistencia ") + monthName(a.month).toLowerCase()), ...[...$("#msg-files", el).files].map((f) => f.name)];
-      $("#msg-pending", el).textContent = names.length ? "Adjunto: " + names.join(", ") : "";
-    };
-    $("#msg-addrep", el)?.addEventListener("click", () => { extra.push({ kind: "report", student_id: th.student_id, student_name: th.student_name, month: $("#msg-month", el).value + "-01" }); paint(); });
-    $("#msg-addatt", el)?.addEventListener("click", () => { extra.push({ kind: "attendance", student_id: th.student_id, student_name: th.student_name, month: $("#msg-month", el).value + "-01" }); paint(); });
-    $("#msg-files", el).onchange = paint;
+    const tray = attachTray($("#msg-tray", el));
+    const ref = (kind) => tray.addRef({ kind, student_id: th.student_id, student_name: th.student_name, month: $("#msg-month", el).value + "-01" });
+    $("#msg-addrep", el)?.addEventListener("click", () => ref("report"));
+    $("#msg-addatt", el)?.addEventListener("click", () => ref("attendance"));
+    $("#msg-files", el).onchange = (e) => { tray.addFiles([...e.target.files]); e.target.value = ""; };
     $("#msg-send", el).onclick = () => run(async () => {
-      const text = $("#msg-txt", el).value.trim(), files = [...$("#msg-files", el).files];
-      if (!text && !files.length && !extra.length) return toast("Escribí un mensaje.", true);
+      const text = $("#msg-txt", el).value.trim();
+      if (!text && !tray.count()) return toast("Escribí un mensaje.", true);
       $("#msg-send", el).disabled = true;
       try {
-        const atts = [...extra, ...(await uploadFiles(files))];
+        const atts = await tray.upload();
         check(await fa().rpc("post_message", { p_conv: th.id, p_body: text, p_attachments: atts }));
         MSG.inbox(root);
       } finally { const b = $("#msg-send", el); if (b) b.disabled = false; }
     });
   }
 
-  // ---------- mensaje nuevo: colegio ----------
-  function audienceField(id) {
+  // ============================================================
+  // Mensaje nuevo: colegio (destinatarios: personal del colegio y/o familias, o comunicado a cursos)
+  // ============================================================
+  function courseChecks(id) {
     const mine = role() === "docente" ? S.courses.filter((c) => S.access.some((a) => a.course_id === c.id && a.can_edit)) : S.courses;
     return `<div id="${id}">${isStaffRole() ? `<label class="check"><input type="radio" name="${id}-all" value="all" checked> Todo el colegio</label>
       <label class="check"><input type="radio" name="${id}-all" value="some"> Algunos cursos:</label>` : `<p class="hint">Tus cursos:</p>`}
       <div class="msg-courses">${mine.map((c) => `<label class="check"><input type="checkbox" value="${c.id}" ${isStaffRole() ? "disabled" : ""}> ${esc(c.name)}</label>`).join("")}</div></div>`;
   }
-  function readAudience(m, id) {
+  function readCourses(m, id) {
     const box = $("#" + id, m);
     const all = isStaffRole() && $(`input[name="${id}-all"]:checked`, box)?.value === "all";
     const list = $$(".msg-courses input:checked", box).map((x) => x.value);
     if (!all && !list.length) throw new Error("Elegí al menos un curso.");
     return all ? null : list;
   }
-  function bindAudience(m, id) {
+  function bindCourses(m, id) {
     $$(`input[name="${id}-all"]`, m).forEach((r) => (r.onchange = () => $$(`#${id} .msg-courses input`, m).forEach((x) => (x.disabled = r.value === "all" && r.checked))));
   }
-  function composeStaff(root) {
+
+  async function composeStaff(root) {
+    const staff = (check(await fa().rpc("staff_directory")) ?? []).filter((p) => p.user_id !== S.user.id);
     const courses = role() === "docente" ? S.courses.filter((c) => S.access.some((a) => a.course_id === c.id)) : S.courses;
+    const sel = { staff: new Map(), fams: new Map() };   // staff: id → nombre; fams: family_id → { student_id, student_name, label }
     const m = modal(`<h3>Mensaje nuevo</h3>
-      <div class="seg" id="cm-kind"><button data-k="direct" class="on">A una familia</button><button data-k="ann">Comunicado</button></div>
-      <div id="cm-direct">
-        <div class="row"><label>Curso <select id="cm-course">${courses.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select></label>
-          <label>Alumno · familia <select id="cm-fam"><option>Cargando…</option></select></label></div>
-        <p class="hint" id="cm-famhint"></p>
+      <div class="seg" id="cm-kind"><button data-k="msg" class="on">Mensaje</button><button data-k="ann">Comunicado a cursos</button></div>
+      <div id="cm-ann" hidden><label>Familias de</label>${courseChecks("cm-aud")}</div>
+      <label>Para <span class="hint" id="cm-forhint">(personal del colegio y/o familias; cada uno ve solo lo que le mandás)</span></label>
+      <div class="rcpt-chips" id="cm-chips"></div>
+      <div class="rcpt-pick">
+        <div><input id="cm-search" placeholder="Agregar personal del colegio: escribí un nombre…" autocomplete="off"><div class="rcpt-results" id="cm-results"></div></div>
+        <div id="cm-fampick"><div class="row"><label>Familias de <select id="cm-course">${courses.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select></label></div>
+          <div class="rcpt-fams" id="cm-fams"></div></div>
       </div>
-      <div id="cm-ann" hidden><label>Para</label>${audienceField("cm-aud")}</div>
       <label>Asunto <input id="cm-subj" maxlength="150"></label>
       <label>Mensaje <textarea id="cm-body" rows="6"></textarea></label>
-      <label>Adjuntos (PDF, JPG o PNG, hasta 10 MB) <input type="file" id="cm-files" multiple accept=".pdf,.jpg,.jpeg,.png"></label>
+      <div class="att-tray" id="cm-tray" hidden></div>
+      <div class="msg-reply-tools" style="margin-bottom:.6rem">
+        <label class="msg-file">📎 Archivo<input type="file" id="cm-files" multiple accept=".pdf,.jpg,.jpeg,.png" hidden></label>
+        <span id="cm-studentatt" hidden><button id="cm-addrep">📄 Informe</button><button id="cm-addatt">🗓 Asistencia</button>
+          <input type="month" id="cm-month" value="${lastMonth().slice(0, 7)}"></span>
+      </div>
       <div class="row"><label class="check"><input type="checkbox" id="cm-sched"> Programar para</label><input type="datetime-local" id="cm-when" style="max-width:15rem" disabled></div>
-      <p class="hint">Les llega en la app y un aviso por mail (solo el asunto). Los comunicados no se responden en grupo.</p>
+      <p class="hint" id="cm-note"></p>
       <div class="toolbar"><span class="spacer"></span><button data-close>Cancelar</button><button id="cm-draft">Guardar borrador</button><button class="primary" id="cm-send">Enviar</button></div>`);
-    bindAudience(m, "cm-aud");
-    let kind = "direct", fams = [];
-    $$("#cm-kind button", m).forEach((b) => (b.onclick = () => { kind = b.dataset.k; $$("#cm-kind button", m).forEach((x) => x.classList.toggle("on", x === b)); $("#cm-direct", m).hidden = kind !== "direct"; $("#cm-ann", m).hidden = kind === "direct"; }));
-    const loadFams = () => run(async () => {
-      fams = check(await fa().rpc("families_of_course", { p_course: $("#cm-course", m).value })) ?? [];
-      $("#cm-fam", m).innerHTML = fams.length ? fams.map((f, i) => `<option value="${i}">${esc(f.student_name)} · Familia ${esc(f.family_name)}${f.with_app ? "" : " (sin app)"}</option>`).join("") : `<option value="">Sin familias cargadas</option>`;
-      showHint();
-    });
-    const showHint = () => { const f = fams[$("#cm-fam", m).value]; $("#cm-famhint", m).textContent = f ? `Tutores: ${f.guardians ?? "—"}${f.with_app ? "" : ". Todavía no tienen cuenta en la app: invitalos desde App familias."}` : ""; };
-    $("#cm-course", m).onchange = loadFams; $("#cm-fam", m).onchange = showHint; loadFams();
+    bindCourses(m, "cm-aud");
+    const tray = attachTray($("#cm-tray", m));
+    let kind = "msg", fams = [];
+    const paintChips = () => {
+      $("#cm-chips", m).innerHTML = [...[...sel.staff].map(([id, n]) => `<span class="rcpt-chip staff">${esc(n)}<button data-unstaff="${id}">×</button></span>`),
+        ...[...sel.fams].map(([id, f]) => `<span class="rcpt-chip fam">Familia ${esc(f.label)}<button data-unfam="${id}">×</button></span>`)].join("")
+        || `<span class="hint">Todavía no elegiste destinatarios.</span>`;
+      $$("[data-unstaff]", m).forEach((b) => (b.onclick = () => { sel.staff.delete(b.dataset.unstaff); paintChips(); }));
+      $$("[data-unfam]", m).forEach((b) => (b.onclick = () => { sel.fams.delete(b.dataset.unfam); paintChips(); paintFams(); }));
+      const nf = sel.fams.size;
+      $("#cm-note", m).textContent = kind === "ann" ? "El comunicado lo ven las familias de los cursos elegidos y el personal que copies. Las familias no responden en grupo."
+        : nf > 1 ? `Se crean ${nf} conversaciones separadas: cada familia ve solo la suya${sel.staff.size ? " (el personal elegido está en todas)" : ""}.`
+        : "Lo ven solo los destinatarios que elegiste (y Dirección, que supervisa todo).";
+      // Informe / asistencia: solo con una única familia y su alumno.
+      $("#cm-studentatt", m).hidden = !(kind === "msg" && nf === 1);
+    };
+    const paintFams = () => {
+      $("#cm-fams", m).innerHTML = fams.length ? `<button class="link" id="cm-allfams">Elegir todas las familias del curso (${fams.length})</button>`
+        + fams.map((f) => `<label class="check"><input type="checkbox" data-fam="${f.family_id}" ${sel.fams.has(f.family_id) ? "checked" : ""}> ${esc(f.student_name)} · Familia ${esc(f.family_name)}${f.with_app ? "" : ' <span class="chip">sin app</span>'}</label>`).join("")
+        : `<p class="hint">Sin familias cargadas en este curso.</p>`;
+      $$("[data-fam]", m).forEach((c) => (c.onchange = () => {
+        const f = fams.find((x) => x.family_id === c.dataset.fam);
+        if (c.checked) sel.fams.set(f.family_id, { student_id: f.student_id, student_name: f.student_name, label: `${f.family_name} (${f.student_name})` }); else sel.fams.delete(f.family_id);
+        paintChips();
+      }));
+      $("#cm-allfams", m)?.addEventListener("click", () => { fams.forEach((f) => sel.fams.set(f.family_id, { student_id: f.student_id, student_name: f.student_name, label: `${f.family_name} (${f.student_name})` })); paintChips(); paintFams(); });
+    };
+    const loadFams = () => run(async () => { fams = check(await fa().rpc("families_of_course", { p_course: $("#cm-course", m).value })) ?? []; paintFams(); });
+    $("#cm-course", m).onchange = loadFams; loadFams();
+    $("#cm-search", m).oninput = (e) => {
+      const q = norm(e.target.value.trim());
+      const hits = q.length < 1 ? [] : staff.filter((p) => !sel.staff.has(p.user_id) && norm(`${p.name} ${ROLE_ES[p.role]} ${p.courses ?? ""}`).includes(q)).slice(0, 8);
+      $("#cm-results", m).innerHTML = hits.map((p) => `<button data-pick="${p.user_id}"><b>${esc(p.name)}</b> <span class="hint">${ROLE_ES[p.role] ?? ""}${p.courses ? " · " + esc(p.courses) : ""}</span></button>`).join("");
+      $$("[data-pick]", m).forEach((b) => (b.onclick = () => { const p = staff.find((x) => x.user_id === b.dataset.pick); sel.staff.set(p.user_id, p.name); e.target.value = ""; $("#cm-results", m).innerHTML = ""; paintChips(); e.target.focus(); }));
+    };
+    $$("#cm-kind button", m).forEach((b) => (b.onclick = () => {
+      kind = b.dataset.k; $$("#cm-kind button", m).forEach((x) => x.classList.toggle("on", x === b));
+      $("#cm-ann", m).hidden = kind !== "ann"; $("#cm-fampick", m).hidden = kind === "ann";
+      $("#cm-forhint", m).textContent = kind === "ann" ? "(copia al personal del colegio, opcional)" : "(personal del colegio y/o familias; cada uno ve solo lo que le mandás)";
+      if (kind === "ann") sel.fams.clear();
+      paintChips(); paintFams();
+    }));
+    const famRef = (k) => { const [, f] = [...sel.fams][0]; tray.addRef({ kind: k, student_id: f.student_id, student_name: f.student_name, month: $("#cm-month", m).value + "-01" }); };
+    $("#cm-addrep", m).onclick = () => famRef("report");
+    $("#cm-addatt", m).onclick = () => famRef("attendance");
+    $("#cm-files", m).onchange = (e) => { tray.addFiles([...e.target.files]); e.target.value = ""; };
     $("#cm-sched", m).onchange = (e) => ($("#cm-when", m).disabled = !e.target.checked);
     $("[data-close]", m).onclick = () => m.remove();
+    paintChips();
     const send = (draft) => run(async () => {
       const subject = $("#cm-subj", m).value.trim(), body = $("#cm-body", m).value.trim();
       if (!subject) return toast("Escribí el asunto.", true);
-      if (!body && !$("#cm-files", m).files.length) return toast("Escribí el mensaje.", true);
+      if (!body && !tray.count()) return toast("Escribí el mensaje.", true);
+      const staffIds = [...sel.staff.keys()];
+      const aud = kind === "ann" ? readCourses(m, "cm-aud") : null;
+      if (kind === "msg" && !staffIds.length && !sel.fams.size) return toast("Elegí al menos un destinatario.", true);
       const sendAt = $("#cm-sched", m).checked && $("#cm-when", m).value ? new Date($("#cm-when", m).value).toISOString() : null;
-      const aud = kind === "ann" ? readAudience(m, "cm-aud") : null;
-      const f = fams[$("#cm-fam", m).value];
-      if (kind === "direct" && !f) return toast("Elegí la familia.", true);
+      if (kind === "msg" && sel.fams.size > 1 && !confirm(`Se envía a ${sel.fams.size} familias (una conversación por familia). ¿Seguir?`)) return;
       $("#cm-send", m).disabled = true;
       try {
-        const atts = await uploadFiles([...$("#cm-files", m).files]);
-        const id = kind === "direct"
-          ? check(await fa().rpc("start_conversation", { p_subject: subject, p_body: body, p_family: f.family_id, p_student: f.student_id, p_attachments: atts, p_send_at: sendAt, p_draft: draft }))
-          : check(await fa().rpc("send_announcement", { p_subject: subject, p_body: body, p_courses: aud, p_attachments: atts, p_send_at: sendAt, p_draft: draft }));
+        const atts = await tray.upload();
+        let id;
+        if (kind === "ann") id = check(await fa().rpc("send_announcement", { p_subject: subject, p_body: body, p_courses: aud, p_attachments: atts, p_send_at: sendAt, p_draft: draft, p_staff: staffIds }));
+        else if (!sel.fams.size) id = check(await fa().rpc("start_conversation", { p_subject: subject, p_body: body, p_staff: staffIds, p_attachments: atts, p_send_at: sendAt, p_draft: draft }));
+        else for (const [famId, f] of sel.fams)
+          id = check(await fa().rpc("start_conversation", { p_subject: subject, p_body: body, p_family: famId, p_student: f.student_id, p_staff: staffIds, p_attachments: atts, p_send_at: sendAt, p_draft: draft }));
         m.remove();
-        toast(draft ? "Borrador guardado" : sendAt ? "Mensaje programado" : "Enviado");
-        M.box = draft ? "drafts" : sendAt ? "scheduled" : kind === "ann" ? "announcements" : "inbox"; M.conv = id; MSG.inbox(root);
+        toast(draft ? "Borrador guardado" : sendAt ? "Mensaje programado" : sel.fams.size > 1 ? `Enviado a ${sel.fams.size} familias` : "Enviado");
+        M.box = draft ? "drafts" : sendAt ? "scheduled" : kind === "ann" ? "announcements" : "inbox"; M.conv = sel.fams.size > 1 ? null : id; MSG.inbox(root);
       } finally { const b = $("#cm-send", m); if (b) b.disabled = false; }
     });
     $("#cm-send", m).onclick = () => send(false); $("#cm-draft", m).onclick = () => send(true);
   }
 
-  // ---------- mensaje nuevo: familia ----------
+  // ---------- mensaje nuevo: familia (a Dirección, Preceptoría o docentes de sus hijos) ----------
   async function composeFamily(root, pre = {}) {
     const c = check(await fa().rpc("my_contacts"));
-    const teacher = pre.creator && c.teachers.find((t) => t.user_id === pre.creator);
+    const groups = [["direccion", "Dirección"], ["preceptoria", "Preceptoría"], ["docente", "Docentes de tus hijos"]];
     const m = modal(`<h3>Escribir al colegio</h3>
-      <label>Para <select id="cf-to"><option value="">Dirección y Preceptoría</option>${c.teachers.map((t) => `<option value="${t.user_id}" ${teacher?.user_id === t.user_id ? "selected" : ""}>${esc(t.name)} · ${esc(t.courses)}</option>`).join("")}</select></label>
+      <label>Para (podés elegir a más de una persona)</label>
+      <div class="rcpt-contacts">${groups.map(([r, l]) => {
+        const list = c.teachers.filter((t) => (t.role ?? "docente") === r);
+        return list.length ? `<div><b class="hint">${l}</b>${list.map((t) => `<label class="check"><input type="checkbox" data-to="${t.user_id}" ${pre.to === t.user_id ? "checked" : ""}> ${esc(t.name)}${r === "docente" ? ` <span class="hint">${esc(t.courses ?? "")}</span>` : ""}</label>`).join("")}</div>` : "";
+      }).join("")}</div>
       ${c.families.length > 1 ? `<label>Familia <select id="cf-fam">${c.families.map((f) => `<option value="${f.id}">${esc(f.name)}</option>`).join("")}</select></label>` : ""}
       <label>Asunto <input id="cf-subj" maxlength="150" value="${esc(pre.subject ?? "")}"></label>
       <label>Mensaje <textarea id="cf-body" rows="6"></textarea></label>
-      <label>Adjuntos (PDF, JPG o PNG, hasta 10 MB) <input type="file" id="cf-files" multiple accept=".pdf,.jpg,.jpeg,.png"></label>
+      <div class="att-tray" id="cf-tray" hidden></div>
+      <div class="msg-reply-tools" style="margin-bottom:.6rem"><label class="msg-file">📎 Archivo<input type="file" id="cf-files" multiple accept=".pdf,.jpg,.jpeg,.png" hidden></label></div>
+      <p class="hint">Lo ven solo las personas que elegiste.</p>
       <div class="toolbar"><span class="spacer"></span><button data-close>Cancelar</button><button class="primary" id="cf-send">Enviar</button></div>`);
+    const tray = attachTray($("#cf-tray", m));
+    $("#cf-files", m).onchange = (e) => { tray.addFiles([...e.target.files]); e.target.value = ""; };
     $("[data-close]", m).onclick = () => m.remove();
     $("#cf-send", m).onclick = () => run(async () => {
+      const to = $$("[data-to]:checked", m).map((x) => x.dataset.to);
       const subject = $("#cf-subj", m).value.trim(), body = $("#cf-body", m).value.trim();
-      if (!subject || (!body && !$("#cf-files", m).files.length)) return toast("Completá el asunto y el mensaje.", true);
+      if (!to.length) return toast("Elegí a quién le escribís.", true);
+      if (!subject || (!body && !tray.count())) return toast("Completá el asunto y el mensaje.", true);
       $("#cf-send", m).disabled = true;
       try {
-        const atts = await uploadFiles([...$("#cf-files", m).files]);
-        const to = $("#cf-to", m).value || null;
-        const id = check(await fa().rpc("start_conversation", { p_subject: subject, p_body: body, p_family: $("#cf-fam", m)?.value ?? null,
-          p_to_user: to, p_to_school: !to, p_attachments: atts }));
+        const atts = await tray.upload();
+        const id = check(await fa().rpc("start_conversation", { p_subject: subject, p_body: body, p_family: $("#cf-fam", m)?.value ?? null, p_staff: to, p_attachments: atts }));
         m.remove(); toast("Mensaje enviado"); M.box = "inbox"; M.conv = id; MSG.inbox(root);
       } finally { const b = $("#cf-send", m); if (b) b.disabled = false; }
     });
@@ -369,16 +513,19 @@
         <label>Desde <input type="time" id="ev-from" value="${hm(e && !e.all_day ? s : null) || "09:00"}"></label><label>Hasta <input type="time" id="ev-to" value="${hm(en)}"></label></div>
       <label>Lugar <input id="ev-loc" maxlength="150" value="${esc(e?.location ?? "")}"></label>
       <label>Descripción <textarea id="ev-desc" rows="4">${esc(e?.description ?? "")}</textarea></label>
-      <label>Para</label>${audienceField("ev-aud")}
-      <label>Adjuntos (PDF, JPG o PNG) <input type="file" id="ev-files" multiple accept=".pdf,.jpg,.jpeg,.png"></label>
-      ${e?.attachments?.length ? `<p class="hint">Ya tiene: ${e.attachments.map((a) => esc(a.name)).join(", ")}</p>` : ""}
-      ${e ? "" : `<label class="check"><input type="checkbox" id="ev-notify" checked> Avisar a las familias ahora</label>`}
-      <label class="check"><input type="checkbox" id="ev-remind" ${!e || e.remind ? "checked" : ""}> Recordatorio el día anterior</label>
+      <label>Para</label>${courseChecks("ev-aud")}
+      ${e?.attachments?.length ? `<div class="msg-atts" style="margin-bottom:.4rem">${e.attachments.map(attHTML).join("")}</div>` : ""}
+      <div class="att-tray" id="ev-tray" hidden></div>
+      <div class="msg-reply-tools" style="margin-bottom:.6rem"><label class="msg-file">📎 Adjuntar archivo<input type="file" id="ev-files" multiple accept=".pdf,.jpg,.jpeg,.png" hidden></label></div>
+      ${e ? "" : `<label class="check"><input type="checkbox" id="ev-notify" checked> Avisar a las familias ahora (les llega como comunicado en Mensajes)</label>`}
+      <label class="check"><input type="checkbox" id="ev-remind" ${!e || e.remind ? "checked" : ""}> Recordatorio el día anterior (también por Mensajes)</label>
       <div class="toolbar"><span class="spacer"></span><button data-close>Cancelar</button><button class="primary" id="ev-save">${e ? "Guardar" : "Publicar"}</button></div>`);
-    bindAudience(m, "ev-aud");
+    bindCourses(m, "ev-aud");
     if (e?.audience) { const r = $$(`input[name="ev-aud-all"]`, m)[1]; if (r) { r.checked = true; r.onchange(); } $$("#ev-aud .msg-courses input", m).forEach((x) => (x.checked = e.audience.includes(x.value))); }
     const sync = () => { $("#ev-from", m).disabled = $("#ev-to", m).disabled = $("#ev-all", m).checked; };
     $("#ev-all", m).onchange = sync; sync();
+    const evTray = attachTray($("#ev-tray", m));
+    $("#ev-files", m).onchange = (ev) => { evTray.addFiles([...ev.target.files]); ev.target.value = ""; };
     $("[data-close]", m).onclick = () => m.remove();
     $("#ev-save", m).onclick = () => run(async () => {
       const title = $("#ev-title", m).value.trim(), date = $("#ev-date", m).value, all = $("#ev-all", m).checked;
@@ -386,9 +533,9 @@
       const start = new Date(`${date}T${all ? "12:00" : $("#ev-from", m).value || "09:00"}`), endT = $("#ev-to", m).value;
       const end = !all && endT ? new Date(`${date}T${endT}`) : null;
       if (end && end < start) return toast("La hora de fin es anterior a la de inicio.", true);
-      const atts = [...(e?.attachments ?? []), ...(await uploadFiles([...$("#ev-files", m).files]))];
+      const atts = [...(e?.attachments ?? []), ...(await evTray.upload())];
       const row = { title, starts_at: start.toISOString(), ends_at: end?.toISOString() ?? null, all_day: all, location: $("#ev-loc", m).value.trim() || null,
-        description: $("#ev-desc", m).value.trim() || null, audience: readAudience(m, "ev-aud"), attachments: atts, remind: $("#ev-remind", m).checked,
+        description: $("#ev-desc", m).value.trim() || null, audience: readCourses(m, "ev-aud"), attachments: atts, remind: $("#ev-remind", m).checked,
         ...(e ? {} : { notify: $("#ev-notify", m).checked }) };
       check(e ? await fa().from("events").update(row).eq("id", e.id) : await fa().from("events").insert(row));
       m.remove(); toast(e ? "Evento actualizado" : "Evento publicado"); M.calMonth = date.slice(0, 8) + "01"; renderCalendar(root);
