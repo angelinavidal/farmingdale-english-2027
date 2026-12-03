@@ -170,12 +170,19 @@
   // ============================================================
   // Bandeja y conversación
   // ============================================================
-  const BOXES = () => isFamily() ? [["inbox", "Mensajes"], ["announcements", "Comunicados"]]
-    : [["inbox", "Mensajes"], ["announcements", "Comunicados"], ["scheduled", "Programados"], ["drafts", "Borradores"]];
+  // "Bandeja de entrada" muestra todo (mensajes y comunicados); "Comunicados" filtra solo los comunicados.
+  const BOXES = () => isFamily() ? [["inbox", "Bandeja de entrada"], ["announcements", "Comunicados"]]
+    : [["inbox", "Bandeja de entrada"], ["announcements", "Comunicados"], ["scheduled", "Programados"], ["drafts", "Borradores"]];
+  const loadBox = async () => {
+    const mine = isDirRole() && M.onlyMine;
+    if (M.box !== "inbox") return check(await fa().rpc("inbox", { p_box: M.box, p_only_mine: mine })) ?? [];
+    const [msgs, anns] = await Promise.all([fa().rpc("inbox", { p_box: "inbox", p_only_mine: mine }), fa().rpc("inbox", { p_box: "announcements", p_only_mine: mine })]);
+    return [...(check(msgs) ?? []), ...(check(anns) ?? [])].sort((a, b) => String(b.last_at ?? "").localeCompare(String(a.last_at ?? "")));
+  };
 
   window.MSG = {
     async inbox(el) {
-      const list = check(await fa().rpc("inbox", { p_box: M.box, p_only_mine: isDirRole() && M.onlyMine })) ?? [];
+      const list = await loadBox();
       const q = norm(M.q.trim());
       const shown = q ? list.filter((c) => norm(`${c.subject} ${c.title} ${c.student_name} ${c.last_body}`).includes(q)) : list;
       if (M.conv && !list.some((c) => c.id === M.conv)) M.conv = null;
@@ -192,7 +199,7 @@
                 <span class="msg-subj">${esc(c.subject)}${c.has_attachments ? " 📎" : ""}</span>
                 <span class="msg-prev">${c.student_name ? esc(c.student_name) + " · " : ""}${esc(c.last_body ?? "")}</span></span>
               ${c.unread ? `<span class="msg-unread">${c.unread}</span>` : ""}</button>`).join("")
-            : `<p class="hint" style="padding:1rem">${M.box === "inbox" ? "No hay mensajes." : M.box === "announcements" ? "No hay comunicados." : M.box === "scheduled" ? "No hay mensajes programados." : "No hay borradores."}</p>`}</div>
+            : `<p class="hint" style="padding:1rem">${M.box === "inbox" ? "No hay mensajes ni comunicados." : M.box === "announcements" ? "No hay comunicados." : M.box === "scheduled" ? "No hay mensajes programados." : "No hay borradores."}</p>`}</div>
         </aside>
         <section class="msg-main" id="msg-main">${M.conv ? `<p class="hint" style="padding:1rem">Cargando…</p>` : `<div class="msg-empty">Elegí una conversación${canWrite() ? " o escribí un mensaje nuevo" : ""}.</div>`}</section>
       </div>`;
@@ -394,7 +401,7 @@
           id = check(await fa().rpc("start_conversation", { p_subject: subject, p_body: body, p_family: famId, p_student: f.student_id, p_staff: staffIds, p_attachments: atts, p_send_at: sendAt, p_draft: draft }));
         m.remove();
         toast(draft ? "Borrador guardado" : sendAt ? "Mensaje programado" : sel.fams.size > 1 ? `Enviado a ${sel.fams.size} familias` : "Enviado");
-        M.box = draft ? "drafts" : sendAt ? "scheduled" : kind === "ann" ? "announcements" : "inbox"; M.conv = sel.fams.size > 1 ? null : id; MSG.inbox(root);
+        M.box = draft ? "drafts" : sendAt ? "scheduled" : "inbox"; M.conv = sel.fams.size > 1 ? null : id; MSG.inbox(root);
       } finally { const b = $("#cm-send", m); if (b) b.disabled = false; }
     });
     $("#cm-send", m).onclick = () => send(false); $("#cm-draft", m).onclick = () => send(true);
