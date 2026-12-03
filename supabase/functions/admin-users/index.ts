@@ -35,6 +35,19 @@ Deno.serve(async (req) => {
 
   const body = await req.json().catch(() => ({}));
 
+  // El usuario del Super Administrador (025) solo lo puede tocar él.
+  if (["invite", "set_active", "set_password", "view_as"].includes(body.action)) {
+    let targetId = body.user_id;
+    if (body.action === "invite") {
+      const { data: t } = await admin.from("profiles").select("id").eq("email", String(body.email ?? "").trim().toLowerCase()).maybeSingle();
+      targetId = t?.id;
+    }
+    if (targetId && targetId !== who.user.id) {
+      const { data: isSuper } = await admin.rpc("is_super_user", { p_user: targetId });
+      if (isSuper) return json({ error: "Solo el Super Administrador puede modificar su usuario" }, 403);
+    }
+  }
+
   try {
     if (body.action === "invite") {
       const email = String(body.email ?? "").trim().toLowerCase();

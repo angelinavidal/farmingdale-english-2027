@@ -66,7 +66,15 @@
         <p id="hub-date" class="home-sub"></p>
         <p class="home-motto">Seek to Achieve</p>
       </section>
+      <p id="hub-empty" class="muted" hidden>Por ahora no tenés secciones habilitadas. Consultá con el colegio.</p>
       <div class="hub-cards">
+        <button class="hub-card" data-enter="super" id="card-super" hidden style="--c:#4b3b8f;--c-soft:#eeebf8">
+          <span class="hub-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6z" /><path d="M8.5 12l2.5 2.5 4.5-4.5" /></svg></span>
+          <span class="hub-card-title">Super Administrador</span>
+          <span class="hub-card-text">Habilitá las secciones del sistema que ven los demás usuarios.</span>
+          <span class="hub-tags"><span>Secciones</span><span>Accesos</span></span>
+          <span class="hub-card-go">Entrar <span class="hub-arrow">→</span></span>
+        </button>
         <button class="hub-card" data-enter="evaluaciones" style="--c:#1f7a4d;--c-soft:#e6f3ec">
           <span class="hub-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg></span>
           <span class="hub-card-title">Student Assessment &amp; Progress</span>
@@ -110,6 +118,18 @@
       <button class="logout ghost">Exit</button>
     </header>
     <iframe id="plan-frame" title="Curriculum &amp; Planning" style="display:block;width:100%;height:calc(100vh - 58px);border:0"></iframe>
+  </div>
+
+  <!-- Super Administrador (025): qué secciones ven los demás -->
+  <div id="view-super" hidden>
+    <header class="topbar">
+      <button class="ghost" data-go="hub">← Inicio</button>
+      <div class="brand-sm"><span class="crest-badge"><img src="img/escudo.png" alt=""></span><span class="brand-name">Super Administrador</span> <span class="brand-sub">English 2027</span></div>
+      <div class="spacer"></div>
+      <div class="who"><span id="super-who-name"></span> <span id="super-who-role" class="pill"></span></div>
+      <button class="logout ghost">Exit</button>
+    </header>
+    <main id="super-main"></main>
   </div>
 
   <!-- Administración (solo Dirección): usuarios, roles, cursos y registro de cambios -->
