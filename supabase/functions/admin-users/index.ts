@@ -5,6 +5,8 @@
 //   { action: "invite", email, full_name, role, redirect_to }  → envía invitación por mail
 //   { action: "set_active", user_id, active }                  → habilita / desactiva (y bloquea el login)
 //   { action: "reset_password", email, redirect_to }           → manda mail para nueva contraseña
+//   { action: "set_password", user_id, password }              → pone una contraseña provisoria (sin mail; al entrar la cambia)
+// Usuarios sin email: llegan como usuario@usuarios.farmingdale.invalid (dirección interna, nunca recibe correos).
 //   { action: "view_as", user_id }                             → código de un solo uso para abrir la sesión de ese
 //                                                                 usuario en otra pestaña (no Dirección); queda en el registro
 import { createClient } from "jsr:@supabase/supabase-js@2.45.4";
@@ -37,7 +39,7 @@ Deno.serve(async (req) => {
     if (body.action === "invite") {
       const email = String(body.email ?? "").trim().toLowerCase();
       const role = String(body.role ?? "");
-      if (!email.includes("@")) return json({ error: "Email inválido" }, 400);
+      if (!email.includes("@") || email.endsWith("@usuarios.farmingdale.invalid")) return json({ error: "Para invitar por mail hace falta un email real" }, 400);
       if (!["direccion", "docente", "consulta", "impresion", "preceptoria"].includes(role)) return json({ error: "Rol inválido" }, 400);
 
       let userId: string | undefined;
@@ -99,6 +101,22 @@ Deno.serve(async (req) => {
       await admin.auth.admin.updateUserById(body.user_id, { ban_duration: active ? "none" : "876000h" });
       const { error } = await admin.from("profiles").update({ active }).eq("id", body.user_id);
       if (error) return json({ error: error.message }, 400);
+      return json({ ok: true });
+    }
+
+    if (body.action === "set_password") {
+      const password = String(body.password ?? "");
+      if (password.length < 8) return json({ error: "La contraseña provisoria tiene que tener al menos 8 caracteres" }, 400);
+      if (body.user_id === who.user.id) return json({ error: "Tu propia contraseña la cambiás desde tu sesión" }, 400);
+      const { data: target } = await admin.from("profiles").select("id, email, role").eq("id", body.user_id).maybeSingle();
+      if (!target) return json({ error: "Usuario no encontrado" }, 404);
+      const { error } = await admin.auth.admin.updateUserById(target.id, { password });
+      if (error) return json({ error: error.message }, 400);
+      await admin.from("profiles").update({ must_change_password: true }).eq("id", target.id);
+      await admin.from("audit_log").insert({
+        user_id: who.user.id, user_email: who.user.email, table_name: "profiles",
+        action: "SET_PASSWORD", row_key: { id: target.id }, new_data: { email: target.email },
+      });
       return json({ ok: true });
     }
 

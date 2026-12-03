@@ -132,6 +132,14 @@ function show(view) {
   for (const v of ["login", "password", "pending", "hub", "plan", "admin", "app", "fam", "portal"]) $("#view-" + v).hidden = v !== view;
 }
 
+// ---------- usuarios sin email ----------
+// Supabase identifica a cada cuenta por email. A quien no tiene mail se le arma una dirección interna
+// (nunca recibe correos) y entra escribiendo solo su nombre de usuario.
+const USER_DOMAIN = "usuarios.farmingdale.invalid";
+const toLogin = (x) => { x = String(x ?? "").trim().toLowerCase(); return x.includes("@") ? x : x + "@" + USER_DOMAIN; };
+const isNoMail = (email) => String(email ?? "").endsWith("@" + USER_DOMAIN);
+const shownUser = (email) => isNoMail(email) ? String(email).slice(0, -USER_DOMAIN.length - 1) : (email ?? "");
+
 // ---------- autenticación ----------
 $("#login-form").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -139,7 +147,7 @@ $("#login-form").addEventListener("submit", async (e) => {
   $("#login-msg").textContent = "";
   const btn = e.target.querySelector("button[type=submit]"); btn.disabled = true;
   try {
-    const { error } = await sb.auth.signInWithPassword({ email: f.get("email").trim(), password: f.get("password") });
+    const { error } = await sb.auth.signInWithPassword({ email: toLogin(f.get("email")), password: f.get("password") });
     if (error) return ($("#login-msg").textContent = traducir(error.message));
     e.target.reset();
     await start();   // con la sesión ya abierta, cargar el sistema
@@ -152,6 +160,7 @@ $("#forgot").addEventListener("click", async () => {
   const email = $("#login-form [name=email]").value.trim();
   m.className = "msg";
   if (!email) return (m.textContent = "Escribí tu email arriba y volvé a tocar “Olvidé mi contraseña”.");
+  if (!email.includes("@")) return (m.textContent = "Tu usuario no tiene email: pedile a Dirección una contraseña provisoria nueva.");
   btn.disabled = true; btn.textContent = "Enviando…";
   const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
   m.className = "msg" + (error ? "" : " ok");
@@ -252,7 +261,7 @@ function showViewAsBar() {
   const bar = document.createElement("div");
   bar.id = "view-as-bar";
   bar.className = "view-as-bar";
-  bar.innerHTML = `Viendo como <strong>${esc(S.profile.full_name || S.profile.email)}</strong> (${esc(ROLE_LABEL[S.profile.role] ?? "")}) · lo que cambies acá queda a su nombre <button class="ghost" id="view-as-close">Cerrar esta pestaña</button>`;
+  bar.innerHTML = `Viendo como <strong>${esc(S.profile.full_name || shownUser(S.profile.email))}</strong> (${esc(ROLE_LABEL[S.profile.role] ?? "")}) · lo que cambies acá queda a su nombre <button class="ghost" id="view-as-close">Cerrar esta pestaña</button>`;
   document.body.prepend(bar);
   $("#view-as-close").onclick = () => $(".logout").click();
 }
@@ -1425,9 +1434,10 @@ async function renderAdmin() {
   main().innerHTML = `
     <div class="panel">
       <h2>Agregar usuario</h2>
-      <p class="hint">Se crea al instante con una contraseña provisoria, <b>sin mandar ningún mail</b>: pasale el usuario y la contraseña a la persona. La primera vez que entre va a tener que elegir la suya. Después asignale los cursos abajo.</p>
+      <p class="hint">Se crea al instante con una contraseña provisoria, <b>sin mandar ningún mail</b>: pasale el usuario y la contraseña a la persona. La primera vez que entre va a tener que elegir la suya. Después asignale los cursos abajo.<br>
+        Si la persona no tiene email, escribí solo un nombre de usuario (por ejemplo <b>lperez</b>): entra con ese usuario.</p>
       <div class="row">
-        <label>Email (será su usuario) <input id="i-email" type="email" autocomplete="off"></label>
+        <label>Usuario o email <input id="i-email" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="lperez o nombre@mail.com"></label>
         <label>Nombre <input id="i-name"></label>
         <label>Rol <select id="i-role"><option value="docente">Docente</option><option value="consulta">Consulta (solo lectura)</option><option value="impresion">Impresión (solo lista de impresión)</option><option value="preceptoria">Preceptoría (asistencia y familias)</option><option value="direccion">Dirección</option><option value="familia">Familia (padre, madre o tutor)</option></select></label>
       </div>
@@ -1444,8 +1454,8 @@ async function renderAdmin() {
       <label style="margin:0;min-width:260px">Buscar <input id="u-search" placeholder="Nombre, email o rol…" autocomplete="off"></label></div>
     <div class="table-wrap"><table>
       <thead><tr><th>Usuario</th><th>Rol</th><th>Cursos</th><th></th></tr></thead>
-      <tbody>${users.map((u) => `<tr class="${u.active ? "" : "inactive"}" data-search="${esc([u.full_name, u.email, ROLE_LABEL[u.role] ?? "sin rol", ...(accBy[u.id] ?? []).map((a) => a.course_id)].join(" ").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase())}">
-        <td>${esc(u.full_name || "—")}<br><span class="hint">${esc(u.email)}</span></td>
+      <tbody>${users.map((u) => `<tr class="${u.active ? "" : "inactive"}" data-search="${esc([u.full_name, shownUser(u.email), ROLE_LABEL[u.role] ?? "sin rol", ...(accBy[u.id] ?? []).map((a) => a.course_id)].join(" ").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase())}">
+        <td>${esc(u.full_name || "—")}<br><span class="hint">${isNoMail(u.email) ? "usuario: " + esc(shownUser(u.email)) + " · sin email" : esc(u.email)}</span></td>
         <td>${u.role ? ROLE_LABEL[u.role] : '<span class="hint">sin rol</span>'}${u.active ? "" : " · inactivo"}</td>
         <td>${u.role === "direccion" ? '<span class="chip edit">Todos (edición)</span>' : u.role === "preceptoria" ? '<span class="chip">Todos (asistencia y familias)</span>' :
           (accBy[u.id] ?? []).sort((a, b) => a.course_id.localeCompare(b.course_id)).map((a) => `<span class="chip ${a.can_edit ? "edit" : ""}">${esc(a.course_id)}${a.can_edit ? " ✎" : ""}</span>`).join("") || '<span class="hint">ninguno</span>'}</td>
@@ -1465,16 +1475,21 @@ async function renderAdmin() {
   $("#i-gen").onclick = () => ($("#i-pass").value = genPass());
   $("#i-role").onchange = () => ($("#i-famhint").hidden = $("#i-role").value !== "familia");
   $("#i-create").onclick = () => run(async () => {
-    const email = $("#i-email").value.trim().toLowerCase(), password = $("#i-pass").value.trim(), role = $("#i-role").value;
-    if (!email.includes("@")) return toast("Escribí el email.", true);
+    const raw = $("#i-email").value.trim().toLowerCase(), password = $("#i-pass").value.trim(), role = $("#i-role").value;
+    if (!raw) return toast("Escribí un nombre de usuario o un email.", true);
+    if (!raw.includes("@") && !/^[a-z0-9][a-z0-9._-]{2,39}$/.test(raw))
+      return toast("El usuario va sin espacios ni acentos: letras, números, punto o guion (mínimo 3). Ej.: lperez", true);
+    if (!raw.includes("@") && role === "familia") return toast("Las familias necesitan el email del tutor (así se vinculan con sus hijos).", true);
+    if (!raw.includes("@") && !$("#i-name").value.trim()) return toast("Sin email, escribí también el nombre de la persona.", true);
+    const email = toLogin(raw), login = raw;
     if (password.length < 8) return toast("La contraseña provisoria tiene que tener al menos 8 caracteres.", true);
     const r = await adminCall({ action: "create", email, password, full_name: $("#i-name").value.trim(), role });
     $("#i-done").innerHTML = `<div class="banner-info">Usuario creado${r.linked ? ` y vinculado a ${r.linked} tutor${r.linked > 1 ? "es" : ""}` : ""}. Pasale estos datos (la contraseña no se vuelve a mostrar):<br>
-      Usuario: <b>${esc(email)}</b> · Contraseña provisoria: <b>${esc(password)}</b> <button class="link" id="i-copy">Copiar</button></div>`;
-    $("#i-copy").onclick = () => navigator.clipboard.writeText(`Usuario: ${email}\nContraseña provisoria: ${password}\nEntrá en ${location.origin + location.pathname}`).then(() => toast("Copiado"));
+      Usuario: <b>${esc(login)}</b> · Contraseña provisoria: <b>${esc(password)}</b> <button class="link" id="i-copy">Copiar</button></div>`;
+    $("#i-copy").onclick = () => navigator.clipboard.writeText(`Usuario: ${login}\nContraseña provisoria: ${password}\nEntrá en ${location.origin + location.pathname}`).then(() => toast("Copiado"));
     toast("Usuario creado");
     $("#i-email").value = ""; $("#i-name").value = ""; $("#i-pass").value = genPass();
-    setTimeout(() => { const keep = $("#i-done").innerHTML; renderAdmin().then(() => { $("#i-done").innerHTML = keep; $("#i-copy")?.addEventListener("click", () => navigator.clipboard.writeText(`Usuario: ${email}\nContraseña provisoria: ${password}`).then(() => toast("Copiado"))); }); }, 50);
+    setTimeout(() => { const keep = $("#i-done").innerHTML; renderAdmin().then(() => { $("#i-done").innerHTML = keep; $("#i-copy")?.addEventListener("click", () => navigator.clipboard.writeText(`Usuario: ${login}\nContraseña provisoria: ${password}\nEntrá en ${location.origin + location.pathname}`).then(() => toast("Copiado"))); }); }, 50);
   });
   $("#u-search").oninput = (e) => {
     const q = e.target.value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
@@ -1482,7 +1497,7 @@ async function renderAdmin() {
   };
   $("#i-send").onclick = () => run(async () => {
     const email = $("#i-email").value.trim();
-    if (!email) return toast("Escribí el email.", true);
+    if (!email.includes("@")) return toast("Para invitar por mail hace falta un email. Sin email, usá “Crear usuario”.", true);
     if ($("#i-role").value === "familia") return toast("A las familias se las invita desde Families & Attendance → App familias.", true);
     await adminCall({ action: "invite", email, full_name: $("#i-name").value.trim(), role: $("#i-role").value, redirect_to: location.origin + location.pathname });
     toast("Invitación enviada a " + email); renderAdmin();
@@ -1514,7 +1529,7 @@ function editUser(u, acc) {
   const self = u.id === S.user.id;
   const box = $("#user-editor");
   box.innerHTML = `<div class="panel" style="margin-top:1rem">
-    <h2>${esc(u.full_name || u.email)}</h2>
+    <h2>${esc(u.full_name || shownUser(u.email))}</h2>
     <div class="row">
       <label>Nombre <input id="u-name" value="${esc(u.full_name)}"></label>
       <label>Rol <select id="u-role" ${self ? "disabled" : ""}>
@@ -1529,9 +1544,11 @@ function editUser(u, acc) {
     <div class="toolbar">
       <button class="primary" id="u-save">Guardar cambios</button>
       ${self ? "" : `<button id="u-active" class="${u.active ? "danger" : ""}">${u.active ? "Desactivar usuario" : "Reactivar usuario"}</button>`}
-      ${u.active ? `<button id="u-reset">Enviar mail para nueva contraseña</button>` : ""}
+      ${u.active && !isNoMail(u.email) ? `<button id="u-reset">Enviar mail para nueva contraseña</button>` : ""}
+      ${u.active && !self ? `<button id="u-setpass">Poner contraseña provisoria</button>` : ""}
       <div class="spacer"></div><button id="u-close">Cerrar</button>
     </div>
+    <div id="u-pass-done"></div>
     <p class="hint">Cambiar asignaciones o desactivar un usuario no borra ninguna nota.</p>
   </div>`;
   box.scrollIntoView({ behavior: "smooth" });
@@ -1562,7 +1579,7 @@ function editUser(u, acc) {
     toast("Usuario actualizado"); renderAdmin();
   });
   $("#u-active")?.addEventListener("click", () => run(async () => {
-    if (u.active && !confirm(`¿Desactivar a ${u.email}? No podrá ingresar. Sus notas cargadas se conservan.`)) return;
+    if (u.active && !confirm(`¿Desactivar a ${u.full_name || shownUser(u.email)}? No podrá ingresar. Sus notas cargadas se conservan.`)) return;
     await adminCall({ action: "set_active", user_id: u.id, active: !u.active });
     toast(u.active ? "Usuario desactivado" : "Usuario reactivado"); renderAdmin();
   }));
@@ -1570,13 +1587,25 @@ function editUser(u, acc) {
     await adminCall({ action: "reset_password", email: u.email, redirect_to: location.origin + location.pathname });
     toast("Mail enviado a " + u.email);
   }));
+  // Contraseña provisoria nueva (para quien no tiene email o no recibe el mail): al entrar la tiene que cambiar.
+  $("#u-setpass")?.addEventListener("click", () => run(async () => {
+    const abc = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789";
+    const password = [...crypto.getRandomValues(new Uint32Array(10))].map((x) => abc[x % abc.length]).join("");
+    if (!confirm(`¿Poner una contraseña provisoria nueva a ${u.full_name || shownUser(u.email)}? La actual deja de funcionar.`)) return;
+    await adminCall({ action: "set_password", user_id: u.id, password });
+    const login = shownUser(u.email);
+    $("#u-pass-done").innerHTML = `<div class="banner-info">Contraseña cambiada. Pasale estos datos (no se vuelven a mostrar):<br>
+      Usuario: <b>${esc(login)}</b> · Contraseña provisoria: <b>${esc(password)}</b> <button class="link" id="u-copy">Copiar</button></div>`;
+    $("#u-copy").onclick = () => navigator.clipboard.writeText(`Usuario: ${login}\nContraseña provisoria: ${password}\nEntrá en ${location.origin + location.pathname}`).then(() => toast("Copiado"));
+    toast("Contraseña provisoria puesta");
+  }));
 }
 
 async function loadLog() {
   const log = check(await sb.from("audit_log").select("*").order("at", { ascending: false }).limit(200));
   const TABLE = { assessments: "Evaluación", assessment_scores: "Nota de evaluación", term_grades: "Nota trimestral", profiles: "Usuario", course_access: "Asignación", students: "Alumno",
     attendance: "Asistencia", families: "Familia", guardians: "Tutor", family_students: "Alumno en familia", monthly_reports: "Informe mensual", days_off: "Día sin clase", settings: "Cómputo de faltas" };
-  const ACTION = { INSERT: "creó", UPDATE: "modificó", DELETE: "eliminó", INVITE: "invitó", CREATE: "creó (contraseña provisoria)", VIEW_AS: "abrió la sesión de" };
+  const ACTION = { INSERT: "creó", UPDATE: "modificó", DELETE: "eliminó", INVITE: "invitó", CREATE: "creó (contraseña provisoria)", SET_PASSWORD: "puso una contraseña provisoria a", VIEW_AS: "abrió la sesión de" };
   const detail = (r) => {
     const d = r.new_data ?? r.old_data ?? {};
     if (r.table_name === "term_grades") return `${subjectName(d.subject_id)} T${d.term}: ${fmt(r.old_data?.score) || "—"} → ${fmt(r.new_data?.score) || "—"}`;
