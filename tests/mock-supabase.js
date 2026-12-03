@@ -45,6 +45,7 @@
       ["wh4","working_habits",4,"Shows respect towards adults, peers and school rules."],
     ].map(([id, subject_id, position, text]) => ({ id, subject_id, position, text, active: true })),
   };
+  window.MOCK_T = T;
   // Notas de prueba (igual que supabase/demo/cargar_notas_demo.sql). Desactivar con ?demo=0
   if (new URLSearchParams(location.search).get("demo") !== "0") {
     const names = ["Prueba escrita", "Dictado", "Lección oral", "Trabajo de cierre de unidad"];
@@ -376,7 +377,7 @@
         resetPasswordForEmail: async () => ({}), updateUser: async () => ({}),
         verifyOtp: async () => ({ data: { session: fullSession }, error: null }),
       },
-      rpc: async () => ({ data: null, error: null }),   // password_changed
+      rpc: async (f, args = {}) => f === "audit_feed" ? { data: auditFeed(args), error: null } : { data: null, error: null },   // password_changed
       functions: { invoke: async (n, { body }) => {
         if (n === "admin-users" && body.action === "create") {
           if (T.profiles.some((p) => p.email === body.email)) return { data: { error: "Ya existe un usuario con ese email" }, error: null };
@@ -400,3 +401,31 @@
   };
   window.MOCK_DB = T;
 })();
+
+// Registro detallado (simplificado; en la base lo arma public.audit_feed, migración 023)
+function auditFeed({ p_limit = 100, p_offset = 0, p_area = null }) {
+  const T = window.MOCK_T;
+  if (!T) return [];
+  const AREA = (t) => ["profiles", "course_access"].includes(t) ? "admin" : ["units", "timetables", "week_plans", "print_jobs"].includes(t) ? "plan"
+    : ["assessments", "assessment_scores", "assessment_items", "item_scores", "term_grades", "students", "report_marks", "report_comments"].includes(t) ? "eval" : "fam";
+  const SEC = { assessments: "Evaluaciones", assessment_scores: "Evaluaciones", item_scores: "Evaluaciones", assessment_items: "Evaluaciones", term_grades: "Notas del Trimestre", students: "Alumnos",
+    report_marks: "Report Cards", report_comments: "Report Cards", profiles: "Usuarios", course_access: "Usuarios (cursos asignados)" };
+  const IMP = ["score", "recovery_score", "theme", "points", "mark", "comment", "status", "role", "active", "can_edit", "date", "email", "configured", "observation"];
+  return [...T.audit_log].reverse().map((r) => {
+    const d = r.new_data ?? r.old_data ?? {}, t = r.table_name, ar = AREA(t);
+    const aid = t === "assessments" ? d.id : d.assessment_id ?? T.assessment_items.find((i) => i.id === d.item_id)?.assessment_id;
+    const a = T.assessments.find((x) => x.id === aid), st = T.students.find((x) => x.id === (t === "students" ? d.id : d.student_id));
+    const course = a?.course_id ?? st?.course_id ?? d.course_id ?? null, cname = T.courses.find((c) => c.id === course)?.name;
+    const subj = a?.subject_id ?? d.subject_id, sname = T.subjects.find((x) => x.id === subj)?.name;
+    const item = t === "assessments" ? [sname, "T" + d.term, d.name].join(" · ") : t === "assessment_scores" ? [st?.full_name, a?.name, sname].filter(Boolean).join(" · ")
+      : t === "term_grades" ? [st?.full_name, sname, "T" + d.term].join(" · ") : t === "students" ? st?.full_name ?? `${d.last_name}, ${d.first_name}`
+      : t === "profiles" ? d.full_name || d.email : t === "course_access" ? (T.profiles.find((p) => p.id === d.user_id)?.full_name ?? "") : null;
+    const changes = r.action === "UPDATE"
+      ? Object.keys(r.new_data ?? {}).filter((k) => JSON.stringify(r.old_data?.[k]) !== JSON.stringify(r.new_data[k]) && !/(_by|_at|_id)$/.test(k) && k !== "id" && !(t === "students" && k === "full_name")).map((k) => ({ f: k, a: r.old_data?.[k] ?? null, b: r.new_data[k] }))
+      : Object.keys(d).filter((k) => IMP.includes(k) && d[k] !== null && d[k] !== "").map((k) => ({ f: k, [r.action === "DELETE" ? "a" : "b"]: d[k] }));
+    const tab = { term_grades: "trimestrales", students: "alumnos", report_marks: "reportcards", report_comments: "reportcards" }[t] ?? "evaluaciones";
+    const link = ar === "eval" ? { m: "eval", tab, course, assessment: a?.id ?? null, subject: subj ?? null, term: a?.term ?? d.term ?? null, student: st?.id ?? null }
+      : ar === "admin" ? { m: "admin", user: t === "profiles" ? d.id : d.user_id } : ar === "plan" ? { m: "plan" } : { m: "fam", tab: "fam" };
+    return { id: r.id, at: r.at, who: r.user_email ?? "Sistema", action: r.action, table_name: t, area: ar, place: [cname, SEC[t]].filter(Boolean).join(" · "), item, changes, link };
+  }).filter((r) => !p_area || r.area === p_area).slice(p_offset, p_offset + p_limit);
+}

@@ -1466,7 +1466,8 @@ async function renderAdmin() {
     <p class="hint">✎ = puede cargar y modificar notas. Sin ✎ = solo lectura.${famCount ? ` · Además hay ${famCount} cuentas de familias: se administran desde Families &amp; Attendance → App familias.` : ""}</p>
     <div id="user-editor"></div>
     <h2 style="margin-top:1.5rem">Registro de cambios</h2>
-    <div class="toolbar"><button id="load-log">Ver últimos 200 cambios</button></div>
+    <p class="hint">Qué se cambió, quién, cuándo y dónde. “Ir al cambio” abre la pantalla donde se hizo.</p>
+    <div class="toolbar"><button id="load-log">Ver los últimos cambios</button></div>
     <div id="log"></div>`;
 
   // Contraseña provisoria sugerida: 10 caracteres fáciles de dictar (sin 0/O ni 1/l).
@@ -1515,7 +1516,7 @@ async function renderAdmin() {
     } catch (e) { tab.close(); toast(e.message); }
   }));
   $$("[data-edit]").forEach((b) => b.addEventListener("click", () => editUser(users.find((u) => u.id === b.dataset.edit), accBy[b.dataset.edit] ?? [])));
-  $("#load-log").onclick = () => run(loadLog);
+  $("#load-log").onclick = () => run(() => loadLog());
 }
 
 // Color de cada casilla de acceso: verde claro = Edición, amarillo claro = Solo lectura.
@@ -1601,29 +1602,101 @@ function editUser(u, acc) {
   }));
 }
 
-async function loadLog() {
-  const log = check(await sb.from("audit_log").select("*").order("at", { ascending: false }).limit(200));
-  const TABLE = { assessments: "Evaluación", assessment_scores: "Nota de evaluación", term_grades: "Nota trimestral", profiles: "Usuario", course_access: "Asignación", students: "Alumno",
-    attendance: "Asistencia", families: "Familia", guardians: "Tutor", family_students: "Alumno en familia", monthly_reports: "Informe mensual", days_off: "Día sin clase", settings: "Cómputo de faltas" };
-  const ACTION = { INSERT: "creó", UPDATE: "modificó", DELETE: "eliminó", INVITE: "invitó", CREATE: "creó (contraseña provisoria)", SET_PASSWORD: "puso una contraseña provisoria a", VIEW_AS: "abrió la sesión de" };
-  const detail = (r) => {
-    const d = r.new_data ?? r.old_data ?? {};
-    if (r.table_name === "term_grades") return `${subjectName(d.subject_id)} T${d.term}: ${fmt(r.old_data?.score) || "—"} → ${fmt(r.new_data?.score) || "—"}`;
-    if (r.table_name === "assessment_scores") {
-      const rc = (r.old_data?.recovery_score ?? null) !== (r.new_data?.recovery_score ?? null)
-        ? ` · recuperatorio ${fmt(r.old_data?.recovery_score) || "—"} → ${fmt(r.new_data?.recovery_score) || "—"}` : "";
-      return `${fmt(r.old_data?.score) || "—"} → ${fmt(r.new_data?.score) || "—"}${rc}`;
-    }
-    if (r.table_name === "assessments") return `${d.course_id} · ${subjectName(d.subject_id)} · ${d.name}`;
-    if (r.table_name === "course_access") return `${d.course_id}${d.can_edit ? " (edición)" : " (lectura)"}`;
-    if (r.table_name === "students") return d.last_name ? `${d.last_name}, ${d.first_name}` : "";
-    return d.email ?? "";
-  };
-  $("#log").innerHTML = log.length ? `<div class="table-wrap"><table>
-    <thead><tr><th>Cuándo</th><th>Quién</th><th>Qué</th><th>Detalle</th></tr></thead>
-    <tbody>${log.map((r) => `<tr><td class="name">${fmtTs(r.at)}</td><td>${esc(r.user_email ?? "sistema")}</td>
-      <td>${ACTION[r.action] ?? r.action} ${TABLE[r.table_name] ?? r.table_name}</td><td>${esc(detail(r))}</td></tr>`).join("")}</tbody>
-  </table></div>` : `<div class="empty">Sin cambios registrados.</div>`;
+// ---------- Registro de cambios ----------
+// Cada cambio con: quién, qué hizo, sobre qué (alumno, evaluación, familia…), dónde, los campos que cambiaron
+// (antes → después) y un link que abre esa pantalla. Lo arma la función audit_feed (solo Dirección).
+const LOG = { rows: [], offset: 0, user: "", area: "", people: true, users: null, more: false };
+const LOG_PAGE = 100;
+const LOG_TABLE = { assessments: "evaluación", assessment_scores: "nota de evaluación", assessment_items: "ítem de evaluación", item_scores: "puntos de un ítem",
+  term_grades: "nota trimestral", profiles: "usuario", course_access: "cursos asignados", students: "alumno", report_marks: "Report Card", report_comments: "comentario de Report Card",
+  attendance: "asistencia", families: "familia", guardians: "tutor", family_students: "alumno de una familia", monthly_reports: "informe mensual", days_off: "día sin clase",
+  settings: "ajustes de asistencia", events: "evento", conversations: "conversación", invites: "invitación a la app", email_queue: "mail",
+  units: "unidad", week_plans: "planificación semanal", timetables: "horario", print_jobs: "impresión" };
+const LOG_ACTION = { INSERT: "Creó", UPDATE: "Modificó", DELETE: "Eliminó", INVITE: "Invitó al", CREATE: "Creó (contraseña provisoria)", SET_PASSWORD: "Puso una contraseña provisoria al", VIEW_AS: "Abrió la sesión del" };
+const LOG_AREA = { eval: "Student Assessment & Progress", fam: "Families & Attendance", admin: "Administrator", plan: "Curriculum & Planning" };
+const LOG_FIELD = { score: "Nota", recovery_score: "Recuperatorio", theme: "Tema", points: "Puntos", mark: "Marca", comment: "Comentario", status: "Estado",
+  justified: "Justificada", reason: "Motivo", role: "Rol", active: "Activo", can_edit: "Puede editar", date: "Fecha", max_points: "Puntaje máximo",
+  starts_at: "Fecha y hora", ends_at: "Termina", email: "Email", relation: "Vínculo", configured: "Configurado (Tema 2)", review_status: "Revisión",
+  observation: "Observación", name: "Nombre", full_name: "Nombre", first_name: "Nombre", last_name: "Apellido", term: "Trimestre", title: "Título",
+  location: "Lugar", description: "Descripción", data: "Contenido", attachments: "Adjuntos", objectives: "Objetivos", contents: "Contenidos",
+  phone: "Teléfono", phone2: "Otro teléfono", address: "Domicilio", dni: "DNI", receives_reports: "Recibe informes", emergency: "Contacto de emergencia",
+  can_pick_up: "Puede retirar", notes: "Notas", review_comment: "Comentario de revisión", must_change_password: "Debe cambiar la contraseña",
+  late_weight: "Valor de la llegada tarde", early_weight: "Valor del retiro", yearly_limit: "Límite de faltas", warn_pct: "Aviso (%)", auto_send: "Envío automático",
+  auto_send_day: "Día del envío", audience: "Destinatarios", notify: "Avisar a las familias", remind: "Recordatorio", all_day: "Todo el día", subject: "Asunto",
+  weeks: "Semanas", start_date: "Inicio", grade: "Grado", week: "Semana", approved_days: "Días aprobados", copies: "Copias", mail_enabled: "Mails activados",
+  position: "Orden", kind: "Tipo", month: "Mes" };
+const LOG_VALUE = { absent: "Ausente", late: "Tarde", early_leave: "Retiro", P: "Presente", present: "Presente", Approved: "Aprobado", "Under review": "En revisión",
+  "Changes requested": "Con observaciones", Draft: "Borrador", pending: "Pendiente", sent: "Enviado", error: "Con error", queued: "En cola", cancelled: "Cancelado" };
+function logVal(f, v) {
+  if (v === null || v === undefined || v === "") return "—";
+  if (typeof v === "boolean") return v ? "Sí" : "No";
+  if (f === "role") return ROLE_LABEL[v] ?? v;
+  if (f === "email" && isNoMail(v)) return shownUser(v) + " (sin email)";
+  if (typeof v === "number") return fmt(v);
+  if (Array.isArray(v)) return v.length ? v.join(", ") : "—";
+  if (typeof v === "object") return "(contenido)";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return fmtDate(v);
+  if (/^\d{4}-\d{2}-\d{2}T/.test(v)) return fmtTs(v);
+  if (LOG_VALUE[v]) return LOG_VALUE[v];
+  return v.length > 90 ? v.slice(0, 90) + "…" : v;
+}
+const logChanges = (r) => (r.changes ?? []).map((c) => {
+  const f = LOG_FIELD[c.f] ?? c.f;
+  if (c.big) return `<span class="log-ch"><b>${esc(f)}</b> modificado</span>`;
+  if ("a" in c && "b" in c) return `<span class="log-ch"><b>${esc(f)}:</b> <s>${esc(logVal(c.f, c.a))}</s> → ${esc(logVal(c.f, c.b))}</span>`;
+  return `<span class="log-ch"><b>${esc(f)}:</b> ${esc(logVal(c.f, "b" in c ? c.b : c.a))}</span>`;
+}).join("");
+
+async function loadLog(append = false) {
+  if (!LOG.users) LOG.users = (check(await sb.from("profiles").select("id, full_name, email, role").order("full_name")) ?? []).filter((u) => u.role !== "familia");
+  if (!append) { LOG.offset = 0; LOG.rows = []; }
+  const rows = check(await sb.rpc("audit_feed", { p_limit: LOG_PAGE, p_offset: LOG.offset, p_user: LOG.user || null, p_area: LOG.area || null, p_people_only: LOG.people })) ?? [];
+  LOG.rows.push(...rows); LOG.offset += rows.length; LOG.more = rows.length === LOG_PAGE;
+  $("#log").innerHTML = `<div class="toolbar">
+      <label>Quién <select id="lg-user"><option value="">Todos</option>${LOG.users.map((u) => `<option value="${u.id}" ${LOG.user === u.id ? "selected" : ""}>${esc(u.full_name || shownUser(u.email))}</option>`).join("")}</select></label>
+      <label>Dónde <select id="lg-area"><option value="">Todo el sistema</option>${Object.entries(LOG_AREA).map(([k, l]) => `<option value="${k}" ${LOG.area === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+      <label class="check" style="align-self:end"><input type="checkbox" id="lg-people" ${LOG.people ? "checked" : ""}> Ocultar cambios automáticos del sistema</label>
+    </div>
+    ${LOG.rows.length ? `<div class="table-wrap"><table class="log-table">
+      <thead><tr><th>Cuándo</th><th>Quién</th><th>Qué hizo</th><th>Detalle del cambio</th><th></th></tr></thead>
+      <tbody>${LOG.rows.map((r, i) => `<tr>
+        <td class="name">${fmtTs(r.at)}</td>
+        <td>${esc(isNoMail(r.who) ? shownUser(r.who) : r.who)}</td>
+        <td>${LOG_ACTION[r.action] ?? esc(r.action)} ${LOG_TABLE[r.table_name] ?? esc(r.table_name)}${r.item ? `<br><b>${esc(r.item.replace("@" + USER_DOMAIN, ""))}</b>` : ""}
+          <br><span class="hint">${esc(LOG_AREA[r.area] ?? "")}${r.place ? " · " + esc(r.place) : ""}</span></td>
+        <td class="log-changes">${logChanges(r) || '<span class="hint">—</span>'}</td>
+        <td class="num"><button class="link" data-log-go="${i}" title="Abrir el lugar donde se hizo el cambio">Ir al cambio →</button></td></tr>`).join("")}</tbody>
+    </table></div>
+    ${LOG.more ? `<div class="toolbar"><button id="lg-more">Ver ${LOG_PAGE} cambios más</button></div>` : ""}`
+    : `<div class="empty">Sin cambios registrados con esos filtros.</div>`}`;
+  $("#lg-user").onchange = (e) => { LOG.user = e.target.value; run(() => loadLog()); };
+  $("#lg-area").onchange = (e) => { LOG.area = e.target.value; run(() => loadLog()); };
+  $("#lg-people").onchange = (e) => { LOG.people = e.target.checked; run(() => loadLog()); };
+  $("#lg-more")?.addEventListener("click", () => run(() => loadLog(true)));
+  $$("[data-log-go]").forEach((b) => b.addEventListener("click", () => run(() => goToChange(LOG.rows[b.dataset.logGo].link ?? {}))));
+}
+
+// Abre la pantalla donde se hizo un cambio del registro.
+async function goToChange(l) {
+  if (l.m === "admin") {
+    const b = $(`[data-edit="${l.user}"]`);
+    if (!b) return toast("Ese usuario no está en la lista (puede ser una cuenta de familia o haber sido borrado).", true);
+    b.click(); return;
+  }
+  if (l.m === "plan") return enterPlan();
+  if (l.m === "fam") return window.famGo(l);
+  if (!l.course) return toast("No se encontró el curso de este cambio (puede haber sido borrado).", true);
+  show("app"); paintWho();
+  if (l.term) { S.term = Number(l.term); $("#sel-term").value = S.term; }
+  if (l.tab === "alumnos" && l.student) return openFicha(l.student, l.course, "alumnos");
+  await openCourse(l.course, l.tab);
+  if (l.tab === "trimestrales" && l.subject) return renderTrimestrales(l.subject);
+  if (l.tab === "evaluaciones" && l.assessment) {
+    const a = check(await sb.from("assessments").select("*").eq("id", l.assessment).maybeSingle());
+    if (!a) return toast("Esa evaluación ya fue borrada.", true);
+    S.evalSubject = a.subject_id;
+    return editEvaluacion(a);
+  }
 }
 
 start();

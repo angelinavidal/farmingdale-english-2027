@@ -217,6 +217,8 @@
       return [...list, ...ann].reduce((a, c) => a + (c.unread || 0), 0);
     },
     calendar: (el) => renderCalendar(el),
+    // Deja abierta una conversación (la usa el registro de cambios).
+    focus(id) { M.box = "inbox"; M.q = ""; M.onlyMine = false; M.conv = id || null; },
   };
 
   async function renderThread(root, el) {

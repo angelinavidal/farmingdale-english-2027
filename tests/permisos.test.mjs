@@ -19,7 +19,7 @@ create table storage.objects (id uuid primary key default gen_random_uuid(), buc
 alter table storage.objects enable row level security;
 grant usage on schema storage to authenticated, anon; grant select, insert, update, delete on storage.objects to authenticated, anon;
 `);
-for (const f of ["supabase/migrations/001_esquema.sql", "supabase/migrations/002_permisos.sql", "supabase/migrations/003_alertas.sql", "supabase/migrations/004_nota_trimestral_automatica.sql", "supabase/migrations/005_practicas_por_items.sql", "supabase/migrations/006_endurecer_permisos.sql", "supabase/migrations/007_search_path.sql", "supabase/migrations/008_report_cards.sql", "supabase/migrations/009_report_comments.sql", "supabase/migrations/010_reading_descriptor.sql", "supabase/migrations/011_planificacion.sql", "supabase/migrations/012_recuperatorio.sql", "supabase/migrations/013_practicas_dos_temas.sql", "supabase/migrations/014_familias.sql", "supabase/migrations/015_envio_informes.sql", "supabase/migrations/017_portal_familias.sql", "supabase/migrations/019_mensajes.sql", "supabase/migrations/021_comunicados_generales.sql", "supabase/migrations/022_modificaciones_dic.sql", "datos/carga_alumnos_2027.sql"])
+for (const f of ["supabase/migrations/001_esquema.sql", "supabase/migrations/002_permisos.sql", "supabase/migrations/003_alertas.sql", "supabase/migrations/004_nota_trimestral_automatica.sql", "supabase/migrations/005_practicas_por_items.sql", "supabase/migrations/006_endurecer_permisos.sql", "supabase/migrations/007_search_path.sql", "supabase/migrations/008_report_cards.sql", "supabase/migrations/009_report_comments.sql", "supabase/migrations/010_reading_descriptor.sql", "supabase/migrations/011_planificacion.sql", "supabase/migrations/012_recuperatorio.sql", "supabase/migrations/013_practicas_dos_temas.sql", "supabase/migrations/014_familias.sql", "supabase/migrations/015_envio_informes.sql", "supabase/migrations/017_portal_familias.sql", "supabase/migrations/019_mensajes.sql", "supabase/migrations/021_comunicados_generales.sql", "supabase/migrations/022_modificaciones_dic.sql", "supabase/migrations/023_registro_detallado.sql", "datos/carga_alumnos_2027.sql"])
   await db.exec(readFileSync(`${P}/${f}`, "utf8"));
 
 const U = { dir: "00000000-0000-0000-0000-000000000001", doc: "00000000-0000-0000-0000-000000000002",
@@ -678,6 +678,18 @@ const log = await as(U.dir, `select table_name, action, user_email from audit_lo
 ok(log.rows.length > 0 && log.rows.every(r => ["doc@x.com", "dir@x.com"].includes(r.user_email)) && log.rows.some(r => r.user_email === "doc@x.com"), "registro de cambios con usuario (también en los recálculos)");
 ok((await as(U.dir, `delete from audit_log returning 1`)).error || (await db.query(`select count(*)::int n from audit_log`)).rows[0].n > 0, "nadie borra el registro");
 ok((await as(U.con, `select count(*)::int n from audit_log`)).rows[0].n === 0, "consulta no ve el registro");
+
+// 023: registro de cambios con detalle y link
+const feed = (await as(U.dir, `select * from audit_feed(500, 0, null, null, false)`)).rows;
+ok(feed.length > 0, "Dirección ve el registro detallado");
+const fs1 = feed.find((r) => r.table_name === "assessment_scores");
+ok(fs1 && fs1.item && fs1.place.includes("Evaluaciones") && fs1.link.m === "eval" && fs1.link.course && fs1.link.assessment, "una nota dice alumno, evaluación y curso, y lleva a la evaluación");
+const fu = feed.find((r) => r.action === "UPDATE" && r.changes.length);
+ok(fu && fu.changes.every((c) => c.f && ("a" in c || "b" in c)), "una modificación muestra qué campo cambió (antes → después)");
+ok(feed.filter((r) => r.table_name === "assessment_scores" && r.action === "UPDATE").every((r) => !r.changes.some((c) => /_at$|_by$/.test(c.f))), "sin campos técnicos (fechas internas, quién)");
+ok((await as(U.dir, `select count(*)::int n from audit_feed(500, 0, null, 'fam', false) where area <> 'fam'`)).rows[0].n === 0, "filtra por área");
+ok((await as(U.dir, `select count(*)::int n from audit_feed(500, 0, null, null, true) where who = 'Sistema'`)).rows[0].n === 0, "puede ocultar los cambios automáticos");
+ok((await as(U.doc, `select count(*)::int n from audit_feed()`)).rows[0].n === 0, "solo Dirección ve el registro detallado");
 
 console.log(fails ? `\n${fails} FALLAS` : "\nTodo OK");
 process.exit(fails ? 1 : 0);
