@@ -293,8 +293,8 @@
   // ============================================================
   function courseChecks(id) {
     const mine = role() === "docente" ? S.courses.filter((c) => S.access.some((a) => a.course_id === c.id && a.can_edit)) : S.courses;
-    return `<div id="${id}">${isStaffRole() ? `<label class="check"><input type="radio" name="${id}-all" value="all" checked> Todo el colegio</label>
-      <label class="check"><input type="radio" name="${id}-all" value="some"> Algunos cursos:</label>` : `<p class="hint">Tus cursos:</p>`}
+    return `<div id="${id}">${isStaffRole() ? `<div class="msg-aud-mode"><label class="check"><input type="radio" name="${id}-all" value="all" checked> Todo el colegio</label>
+      <label class="check"><input type="radio" name="${id}-all" value="some"> Algunos cursos:</label></div>` : `<p class="hint">Tus cursos:</p>`}
       <div class="msg-courses">${mine.map((c) => `<label class="check"><input type="checkbox" value="${c.id}" ${isStaffRole() ? "disabled" : ""}> ${esc(c.name)}</label>`).join("")}</div></div>`;
   }
   function readCourses(m, id) {
@@ -323,15 +323,16 @@
           <div class="rcpt-fams" id="cm-fams"></div></div>
       </div>
       <label>Asunto <input id="cm-subj" maxlength="150"></label>
-      <label>Mensaje <textarea id="cm-body" rows="6"></textarea></label>
+      <label>Mensaje <textarea id="cm-body" rows="4"></textarea></label>
       <div class="att-tray" id="cm-tray" hidden></div>
-      <div class="msg-reply-tools" style="margin-bottom:.6rem">
+      <div class="msg-reply-tools msg-compose-tools">
         <label class="msg-file">📎 Archivo<input type="file" id="cm-files" multiple accept=".pdf,.jpg,.jpeg,.png" hidden></label>
         <span id="cm-studentatt" hidden><button id="cm-addrep">📄 Informe</button><button id="cm-addatt">🗓 Asistencia</button>
           <input type="month" id="cm-month" value="${lastMonth().slice(0, 7)}"></span>
+        <span class="spacer"></span>
+        <label class="check msg-sched"><input type="checkbox" id="cm-sched"> Programar para</label><input type="datetime-local" id="cm-when" disabled>
       </div>
-      <div class="row"><label class="check"><input type="checkbox" id="cm-sched"> Programar para</label><input type="datetime-local" id="cm-when" style="max-width:15rem" disabled></div>
-      <p class="hint" id="cm-note"></p>
+      <p class="hint msg-note" id="cm-note"></p>
       <div class="toolbar"><span class="spacer"></span><button data-close>Cancelar</button><button id="cm-draft">Guardar borrador</button><button class="primary" id="cm-send">Enviar</button></div>`);
     bindCourses(m, "cm-aud");
     const tray = attachTray($("#cm-tray", m));
@@ -419,10 +420,10 @@
       }).join("")}</div>
       ${c.families.length > 1 ? `<label>Familia <select id="cf-fam">${c.families.map((f) => `<option value="${f.id}">${esc(f.name)}</option>`).join("")}</select></label>` : ""}
       <label>Asunto <input id="cf-subj" maxlength="150" value="${esc(pre.subject ?? "")}"></label>
-      <label>Mensaje <textarea id="cf-body" rows="6"></textarea></label>
+      <label>Mensaje <textarea id="cf-body" rows="4"></textarea></label>
       <div class="att-tray" id="cf-tray" hidden></div>
-      <div class="msg-reply-tools" style="margin-bottom:.6rem"><label class="msg-file">📎 Archivo<input type="file" id="cf-files" multiple accept=".pdf,.jpg,.jpeg,.png" hidden></label></div>
-      <p class="hint">Lo ven solo las personas que elegiste.</p>
+      <div class="msg-reply-tools msg-compose-tools"><label class="msg-file">📎 Archivo<input type="file" id="cf-files" multiple accept=".pdf,.jpg,.jpeg,.png" hidden></label>
+        <span class="hint">Lo ven solo las personas que elegiste.</span></div>
       <div class="toolbar"><span class="spacer"></span><button data-close>Cancelar</button><button class="primary" id="cf-send">Enviar</button></div>`);
     const tray = attachTray($("#cf-tray", m));
     $("#cf-files", m).onchange = (e) => { tray.addFiles([...e.target.files]); e.target.value = ""; };
