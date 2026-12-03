@@ -19,7 +19,7 @@ create table storage.objects (id uuid primary key default gen_random_uuid(), buc
 alter table storage.objects enable row level security;
 grant usage on schema storage to authenticated, anon; grant select, insert, update, delete on storage.objects to authenticated, anon;
 `);
-for (const f of ["supabase/migrations/001_esquema.sql", "supabase/migrations/002_permisos.sql", "supabase/migrations/003_alertas.sql", "supabase/migrations/004_nota_trimestral_automatica.sql", "supabase/migrations/005_practicas_por_items.sql", "supabase/migrations/006_endurecer_permisos.sql", "supabase/migrations/007_search_path.sql", "supabase/migrations/008_report_cards.sql", "supabase/migrations/009_report_comments.sql", "supabase/migrations/010_reading_descriptor.sql", "supabase/migrations/011_planificacion.sql", "supabase/migrations/012_recuperatorio.sql", "supabase/migrations/013_practicas_dos_temas.sql", "supabase/migrations/014_familias.sql", "supabase/migrations/015_envio_informes.sql", "supabase/migrations/017_portal_familias.sql", "supabase/migrations/019_mensajes.sql", "supabase/migrations/021_comunicados_generales.sql", "datos/carga_alumnos_2027.sql"])
+for (const f of ["supabase/migrations/001_esquema.sql", "supabase/migrations/002_permisos.sql", "supabase/migrations/003_alertas.sql", "supabase/migrations/004_nota_trimestral_automatica.sql", "supabase/migrations/005_practicas_por_items.sql", "supabase/migrations/006_endurecer_permisos.sql", "supabase/migrations/007_search_path.sql", "supabase/migrations/008_report_cards.sql", "supabase/migrations/009_report_comments.sql", "supabase/migrations/010_reading_descriptor.sql", "supabase/migrations/011_planificacion.sql", "supabase/migrations/012_recuperatorio.sql", "supabase/migrations/013_practicas_dos_temas.sql", "supabase/migrations/014_familias.sql", "supabase/migrations/015_envio_informes.sql", "supabase/migrations/017_portal_familias.sql", "supabase/migrations/019_mensajes.sql", "supabase/migrations/021_comunicados_generales.sql", "supabase/migrations/022_modificaciones_dic.sql", "datos/carga_alumnos_2027.sql"])
   await db.exec(readFileSync(`${P}/${f}`, "utf8"));
 
 const U = { dir: "00000000-0000-0000-0000-000000000001", doc: "00000000-0000-0000-0000-000000000002",
@@ -154,7 +154,7 @@ ok(await ps() === null && await tg("literature", 3) === null, "si se borra un pu
 await as(U.doc, `delete from assessments where id=$1`, [pa]);
 ok((await db.query(`select count(*)::int n from item_scores`)).rows[0].n === 0, "al borrar la práctica se borran sus ítems y puntajes");
 
-// Prácticas con Tema 1 y Tema 2 (013): cada tema con sus ítems; cada alumno con su tema
+// Prácticas con Tema 1 y Tema 2 (013 + 022): cada tema con sus ítems; el tema lo define Dirección (configurados = Tema 2)
 const p2 = (await as(U.doc, `insert into assessments (course_id, subject_id, term, date, name) values ('J1A','use_of_english',2,'2027-06-10','Práctica autónoma 2') returning id`)).rows[0].id;
 const t2 = (await as(U.doc, `insert into assessment_items (assessment_id, theme, position, max_points)
   select $1, t, p, m from (values (1,1,10),(1,2,10),(2,1,5),(2,2,5),(2,3,10)) v(t,p,m) returning id, theme, position`, [p2])).rows;
@@ -163,22 +163,21 @@ ok((await as(U.doc, `insert into assessment_items (assessment_id, theme, positio
 const itm = (t, p) => t2.find((r) => r.theme === t && r.position === p).id;
 const p2s = async (who = st) => (await db.query(`select score, theme from assessment_scores where assessment_id=$1 and student_id=$2`, [p2, who])).rows[0] ?? {};
 await as(U.doc, `insert into item_scores (item_id, student_id, points) values ($1,$3,8),($2,$3,9)`, [itm(1, 1), itm(1, 2), st]);
-ok((await p2s()).score == null, "con dos temas, el alumno sin tema asignado no tiene nota");
-ok(!(await as(U.doc, `insert into assessment_scores (assessment_id, student_id, theme) values ($1,$2,1)`, [p2, st])).error, "la docente le asigna el tema 1");
-ok(Number((await p2s()).score) === 8.5, `nota con los ítems del tema 1: 17/20 × 10 = ${(await p2s()).score}`);
-ok((await as(U.doc, `update assessment_scores set theme=3 where assessment_id=$1 and student_id=$2`, [p2, st])).error, "tema 3 rechazado");
+ok(Number((await p2s()).score) === 8.5 && (await p2s()).theme === 1, `alumno no configurado: Tema 1 automático, 17/20 × 10 = ${(await p2s()).score}`);
 await as(U.doc, `update assessment_scores set theme=2 where assessment_id=$1 and student_id=$2`, [p2, st]);
-ok((await p2s()).score == null, "al pasarlo al tema 2 queda sin nota hasta cargar los ítems del tema 2");
+ok((await p2s()).theme === 1, "la docente no puede cambiar el tema");
+ok(!(await as(U.dir, `update students set configured=true where id=$1`, [st])).error && (await p2s()).theme === 2, "Dirección lo configura: pasa al Tema 2 solo");
+ok((await p2s()).score == null, "en el Tema 2 queda sin nota hasta cargar los ítems del tema 2");
 await as(U.doc, `insert into item_scores (item_id, student_id, points) values ($1,$4,5),($2,$4,4),($3,$4,7)`, [itm(2, 1), itm(2, 2), itm(2, 3), st]);
 ok(Number((await p2s()).score) === 8, `nota con los ítems del tema 2: 16/20 × 10 = ${(await p2s()).score}`);
 await as(U.doc, `update assessment_items set max_points=25 where id=$1`, [itm(1, 1)]);
 ok(Number((await p2s()).score) === 8, "cambiar un ítem del tema 1 no cambia la nota de un alumno del tema 2");
-await as(U.doc, `insert into item_scores (item_id, student_id, points) values ($1,$2,5)`, [itm(2, 1), s1[1].id]);
 await as(U.doc, `delete from item_scores where student_id=$1 and item_id=$2`, [st, itm(2, 3)]);
-ok((await p2s()).theme === 2, "si la nota queda incompleta, el tema asignado se conserva");
+ok((await p2s()).theme === 2 && (await p2s()).score == null, "si la nota queda incompleta, sigue en el Tema 2");
 ok((await as(U.con, `update assessment_scores set theme=1 where assessment_id=$1 returning 1`, [p2])).rows?.length === 0, "consulta no cambia temas");
 await as(U.doc, `delete from assessment_items where assessment_id=$1 and theme=2`, [p2]);
-ok(Number((await p2s(s1[1].id)).score ?? 0) === 0 && (await p2s()).score == null, "sin tema 2: los del tema 2 quedan sin nota");
+ok((await p2s()).theme === 1 && (await p2s()).score != null, "sin ítems del tema 2, todos hacen el Tema 1");
+await as(U.dir, `update students set configured=false where id=$1`, [st]);
 await as(U.doc, `delete from assessments where id=$1`, [p2]);
 
 
@@ -528,12 +527,13 @@ ok((await as(U.fam2, `select familias.thread($1)`, [c1])).error, "otra familia N
 ok(!(await call(U.doc, `select familias.start_conversation('Tarea', 'Recordamos la tarea', $1) r`, [famId])).error, "docente escribe a una familia de su curso");
 ok((await call(U.doc, `select familias.start_conversation('X', 'Y', $1) r`, [fam2Id])).error, "docente NO escribe a familias de otros cursos");
 ok((await call(U.con, `select familias.start_conversation('X', 'Y', $1) r`, [fam2Id])).error, "consulta NO escribe");
-const c2 = (await call(U.fam, `select familias.start_conversation('Consulta', 'Hola profe', null, null, $1) r`, [U.doc])).rows[0]?.r;
+const c2 = (await call(U.fam, `select familias.start_conversation('Consulta', 'Hola profe', null, null, array[$1]::uuid[]) r`, [U.doc])).rows[0]?.r;
 ok(c2 && await sees(U.doc, c2) && !(await sees(U.pre, c2)), "la familia le escribe a la docente de su hijo (solo la ve ella y Dirección)");
-ok((await call(U.fam, `select familias.start_conversation('X', 'Y', null, null, $1) r`, [U.con])).error, "la familia NO le escribe a quien no es docente de sus hijos");
-const c3 = (await call(U.fam, `select familias.start_conversation('Certificado', 'Adjunto certificado', null, null, null, true) r`)).rows[0]?.r;
-ok(c3 && await sees(U.pre, c3) && await sees(U.dir, c3), "la familia le escribe al colegio (Dirección y Preceptoría)");
-ok((await call(U.fam, `select familias.start_conversation('X', 'Y', $1, null, null, true) r`, [fam2Id])).error, "la familia NO escribe en nombre de otra familia");
+ok((await call(U.fam, `select familias.start_conversation('X', 'Y', null, null, array[$1]::uuid[]) r`, [U.con])).error, "la familia NO le escribe a quien no es docente de sus hijos");
+const c3 = (await call(U.fam, `select familias.start_conversation('Certificado', 'Adjunto certificado', null, null, array[$1]::uuid[]) r`, [U.pre])).rows[0]?.r;
+ok(c3 && await sees(U.pre, c3) && await sees(U.dir, c3) && !(await sees(U.doc, c3)), "la familia le escribe a Preceptoría: la ven Preceptoría y Dirección, no otros");
+ok((await call(U.fam, `select familias.start_conversation('X', 'Y', null, null, '{}') r`)).error, "la familia tiene que elegir a quién escribe");
+ok((await call(U.fam, `select familias.start_conversation('X', 'Y', $1, null, array[$2]::uuid[]) r`, [fam2Id, U.pre])).error, "la familia NO escribe en nombre de otra familia");
 
 // Comunicados
 const a1 = (await call(U.doc, `select familias.send_announcement('Acto', 'El viernes acto en el SUM', array['J1A']) r`)).rows[0]?.r;
@@ -542,16 +542,16 @@ ok((await call(U.doc, `select familias.send_announcement('X', 'Y', array['J2A'])
 const a2 = (await call(U.pre, `select familias.send_announcement('Vacaciones', 'Las clases terminan el 18/12') r`)).rows[0].r;
 ok(await sees(U.fam, a2) && await sees(U.fam2, a2), "comunicado a todo el colegio: lo ven todas las familias");
 ok(await notif(U.fam2, a2) === 1, "aviso por mail del comunicado");
-ok(await sees(U.doc, a2) && await sees(U.con, a2), "las docentes y Consulta ven los comunicados a todo el colegio");
+ok(!(await sees(U.doc, a2)) && !(await sees(U.con, a2)), "el personal ve un comunicado solo si lo copiaron (Dirección ve todo)");
 ok((await call(U.fam, `select familias.post_message($1, 'Gracias')`, [a1])).error, "las familias NO responden en grupo a un comunicado");
-const a3 = (await call(U.pre, `select familias.send_announcement('Solo 2A', 'Hola 2A', array['J2A']) r`)).rows[0].r;
-ok(await sees(U.con, a3) && !(await as(U.con, `select familias.can_post($1) r`, [a3])).rows[0].r, "consulta ve los comunicados de su curso sin escribir");
+const a3 = (await call(U.pre, `select familias.send_announcement('Solo 2A', 'Hola 2A', array['J2A'], '[]', null, false, array[$1]::uuid[]) r`, [U.con])).rows[0].r;
+ok(await sees(U.con, a3) && !(await as(U.con, `select familias.can_post($1) r`, [a3])).rows[0].r, "consulta copiada ve el comunicado sin escribir");
 th = (await as(U.pre, `select familias.thread($1) r`, [a2])).rows[0].r;
 ok(th.reads.total === 2 && th.reads.read === 0, "el colegio ve cuántas familias leyeron el comunicado");
 
 // Programados y borradores
 const fut = new Date(Date.now() + 864e5).toISOString();
-const c4 = (await call(U.pre, `select familias.start_conversation('Programado', 'Sale mañana', $1, null, null, false, '[]', $2) r`, [famId, fut])).rows[0].r;
+const c4 = (await call(U.pre, `select familias.start_conversation('Programado', 'Sale mañana', $1, null, '{}', '[]', $2) r`, [famId, fut])).rows[0].r;
 ok(!(await sees(U.fam, c4)) || (await as(U.fam, `select familias.thread($1) r`, [c4])).rows[0].r.messages.length === 0, "la familia NO ve un mensaje programado antes de hora");
 ok((await as(U.pre, `select * from familias.inbox('scheduled')`)).rows.some((r) => r.id === c4), "el autor lo ve en Programados");
 ok(await notif(U.fam, c4) === 0, "no se avisa antes de hora");
@@ -587,10 +587,11 @@ ok((await ev(U.fam, ["J1A"])).error, "la familia NO publica eventos");
 const e2 = await ev(U.pre, null);
 const evs = async (u) => (await as(u, `select count(*)::int n from familias.events`)).rows[0].n;
 ok(await evs(U.fam) === 2 && await evs(U.fam2) === 1, "cada familia ve los eventos del colegio y de los cursos de sus hijos");
-ok(await notif(U.fam, e1.rows[0].id) === 1, "aviso por mail del evento nuevo");
+ok((await as(U.fam, `select count(*)::int n from familias.inbox('announcements') where subject = 'Nuevo evento: Evento'`)).rows[0].n === 2, "el evento nuevo llega a las familias como comunicado (no por mail)");
+ok((await as(U.fam2, `select count(*)::int n from familias.inbox('announcements') where subject = 'Nuevo evento: Evento'`)).rows[0].n === 1, "cada familia recibe solo el aviso de los eventos de sus cursos");
 ok((await as(U.doc, `update familias.events set title='Cambiado' where id=$1 returning 1`, [e2.rows[0].id])).rows?.length === 0, "docente NO cambia eventos del colegio");
 await sys(`update familias.notifications set status='sent' where ref_id = any($1::uuid[])`, [[e1.rows[0].id, e2.rows[0].id]]);
-ok((await sys(`select familias.enqueue_event_reminders() r`))[0].r >= 3, "recordatorio el día anterior");
+ok((await sys(`select familias.enqueue_event_reminders() r`))[0].r === 2 && (await as(U.fam, `select count(*)::int n from familias.inbox('announcements') where subject like 'Recordatorio: mañana%'`)).rows[0].n === 2, "recordatorio el día anterior, como comunicado");
 ok((await sys(`select familias.enqueue_event_reminders() r`))[0].r === 0, "el recordatorio se manda una sola vez");
 
 // Envío de avisos (servidor)
@@ -604,6 +605,60 @@ ok((await sys(`select status from familias.notifications where id=$1`, [cn.notif
 const mc = (await as(U.fam, `select familias.my_contacts() r`)).rows[0].r;
 ok(mc.teachers.some((t) => t.user_id === U.doc) && !mc.teachers.some((t) => t.user_id === U.con), "la familia ve a las docentes de sus hijos");
 ok((await as(U.doc, `select * from familias.families_of_course('J1A')`)).rows.length > 0 && (await as(U.doc, `select * from familias.families_of_course('J2A')`)).rows.length === 0, "la docente elige familias solo de sus cursos");
+
+// ============================================================
+// 022: destinatarios, Tema 2 automático, informes por mensaje, exportar, contraseña provisoria
+// ============================================================
+const ci1 = (await call(U.doc, `select familias.start_conversation('Planilla', 'Te paso la planilla', null, null, array[$1]::uuid[]) r`, [U.pre])).rows[0]?.r;
+ok(ci1 && await sees(U.pre, ci1) && await sees(U.dir, ci1) && !(await sees(U.con, ci1)) && !(await sees(U.fam, ci1)), "mensaje interno: lo ven solo los destinatarios y Dirección");
+ok((await as(U.pre, `select title from familias.inbox('inbox') where id=$1`, [ci1])).rows[0]?.title.startsWith("Interno"), "se ve como mensaje interno");
+ok((await call(U.doc, `select familias.start_conversation('X', 'Y', null, null, '{}') r`)).error, "hay que elegir al menos un destinatario");
+ok(!(await as(U.dir, `select count(*)::int n from familias.inbox('inbox', true) where id=$1`, [ci1])).rows[0].n, "Dirección filtra: solo donde la copiaron");
+const ci2 = (await call(U.doc, `select familias.start_conversation('Copia', 'Para Dirección', null, null, array[$1]::uuid[]) r`, [U.dir])).rows[0].r;
+ok((await as(U.dir, `select count(*)::int n from familias.inbox('inbox', true) where id=$1`, [ci2])).rows[0].n === 1, "y ahí aparece cuando la copian");
+const cf = (await call(U.pre, `select familias.start_conversation('Con copia', 'Familia y docente', $1, null, array[$2]::uuid[]) r`, [famId, U.doc])).rows[0].r;
+ok(await sees(U.doc, cf) && await sees(U.fam, cf) && !(await sees(U.fam2, cf)), "mensaje a una familia con copia a una docente");
+const ex = await as(U.dir, `select * from familias.export_messages(null)`);
+ok(ex.rows.length > 5 && ex.rows.some((r) => r.tipo === "Interno"), "Dirección exporta todos los mensajes");
+ok((await as(U.dir, `select count(distinct conversation_id)::int n from familias.export_messages($1)`, [cf])).rows[0].n === 1, "y uno solo");
+ok((await as(U.pre, `select count(*)::int n from familias.export_messages(null)`)).rows[0].n === 0, "solo Dirección exporta");
+const sd = (await as(U.doc, `select * from familias.staff_directory()`)).rows;
+ok(sd.some((x) => x.user_id === U.pre) && !sd.some((x) => x.role === "familia"), "la docente elige destinatarios entre el personal");
+ok((await as(U.fam, `select * from familias.staff_directory()`)).rows.length === 0, "la familia no ve el directorio del personal");
+const mc2 = (await as(U.fam, `select familias.my_contacts() r`)).rows[0].r;
+ok(mc2.teachers.some((t) => t.user_id === U.pre) && mc2.teachers.some((t) => t.user_id === U.dir), "la familia puede escribirle a Dirección y Preceptoría");
+
+// Informes por mensaje
+await rp(U.dir, `update familias.monthly_reports set status='Approved' where id=$1`, [rid.id]);
+ok((await as(U.doc, `select familias.share_reports($1::uuid[]) r`, [[rid.id]])).error, "la docente NO envía informes a las familias");
+const sh = (await as(U.pre, `select familias.share_reports($1::uuid[]) r`, [[rid.id]])).rows[0].r;
+ok(sh.reports === 1 && sh.families === 1, "Preceptoría envía el informe a la familia por mensaje");
+const shc = (await as(U.fam, `select * from familias.inbox('inbox') where subject like 'Informe de abril 2027%'`)).rows[0];
+ok(shc && (await as(U.fam, `select familias.thread($1) r`, [shc.id])).rows[0].r.messages[0].attachments[0].kind === "report", "la familia recibe el mensaje con el informe adjunto");
+ok((await as(U.pre, `select familias.share_reports($1::uuid[]) r`, [[rid.id]])).rows[0].r.already_sent === 1, "no se manda dos veces (salvo reenviar)");
+await sys(`update familias.settings set auto_send = true, auto_send_day = extract(day from (now() at time zone 'America/Argentina/Buenos_Aires'))`);
+ok((await sys(`select familias.auto_monthly() r`))[0].r.skipped !== true, "el envío mensual automático ahora es por mensaje");
+await sys(`update familias.settings set auto_send = false`);
+
+// Tema 2 automático para alumnos configurados
+const other = s1[1].id;
+const docCfg = await as(U.doc, `update students set configured=true where id=$1 returning 1`, [st]);
+ok(docCfg.error || docCfg.rows.length === 0, "la docente NO marca alumnos configurados");
+ok(!(await as(U.dir, `update students set configured=true where id=$1`, [st])).error, "Dirección marca un alumno configurado");
+const ex2 = (await as(U.doc, `insert into assessments (course_id, subject_id, term, date, name) values ('J1A','use_of_english',2,'2027-06-10','Práctica autónoma 9') returning id`)).rows[0].id;
+const it1 = (await as(U.doc, `insert into assessment_items (assessment_id, theme, position, max_points) values ($1,1,1,10) returning id`, [ex2])).rows[0].id;
+const it2 = (await as(U.doc, `insert into assessment_items (assessment_id, theme, position, max_points) values ($1,2,1,10) returning id`, [ex2])).rows[0].id;
+await as(U.doc, `insert into assessment_scores (assessment_id, student_id, theme) values ($1,$2,1), ($1,$3,2) on conflict (assessment_id, student_id) do update set theme = excluded.theme`, [ex2, st, other]);
+const thOf = async (sid) => (await sys(`select theme, score from assessment_scores where assessment_id=$1 and student_id=$2`, [ex2, sid]))[0];
+ok((await thOf(st)).theme === 2 && (await thOf(other)).theme === 1, "el tema lo pone el sistema: configurado = Tema 2, el resto Tema 1 (la docente no lo cambia)");
+await as(U.doc, `insert into item_scores (item_id, student_id, points) values ($1,$2,8), ($3,$2,4), ($3,$4,6)`, [it2, st, it1, other]);
+ok(Number((await thOf(st)).score) === 8 && Number((await thOf(other)).score) === 6, "la nota sale de los ítems del tema de cada alumno");
+await as(U.dir, `update students set configured=false where id=$1`, [st]);
+ok((await thOf(st)).theme === 1 && Number((await thOf(st)).score) === 4, "si Dirección lo saca de configurados, pasa al Tema 1 y se recalcula");
+
+// Contraseña provisoria
+await sys(`update profiles set must_change_password = true where id=$1`, [U.pre]);
+ok(!(await as(U.pre, `select public.password_changed()`)).error && (await sys(`select must_change_password m from profiles where id=$1`, [U.pre]))[0].m === false, "al cambiar la contraseña provisoria se desmarca");
 
 // Perfiles
 ok((await as(U.doc, `update profiles set role='direccion' where id='${U.doc}'`)).error || (await db.query(`select role from profiles where id='${U.doc}'`)).rows[0].role === "docente", "docente NO puede subirse de rol");
