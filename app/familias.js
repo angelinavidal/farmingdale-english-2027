@@ -109,6 +109,16 @@
     $("#fam-tabs").innerHTML = tabs.map(([k, l]) => `<button data-fam-tab="${k}" class="${F.tab === k ? "active" : ""}">${l}</button>`).join("");
     renderFam();
   };
+  // Abre la pantalla de un cambio del registro (Administrator → Registro de cambios).
+  window.famGo = async (l) => {
+    F.tab = l.tab || "msg"; F.repOpen = null;
+    if (l.course) F.course = l.course;
+    if (l.tab === "asis" && l.date) { F.date = l.date; F.view = "lista"; }
+    if (l.tab === "inf") { if (l.month) F.repMonth = l.month; if (l.student) F.repOpen = l.student; }
+    if (l.tab === "fam") { F.famQuery = ""; if (l.course) F.famCourse = l.course; if (l.student) F.famStudent = l.student; }
+    if (l.tab === "msg") window.MSG.focus(l.conv);
+    await window.enterFam();
+  };
   document.addEventListener("click", (e) => {
     const b = e.target.closest("[data-fam-tab]"); if (!b) return;
     F.tab = b.dataset.famTab; F.repOpen = null;

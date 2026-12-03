@@ -682,3 +682,8 @@ button.chip.linkchip { border: 0; cursor: pointer; font-weight: 600; }
 .theme-badge { display: inline-block; border-radius: 99px; padding: .1rem .5rem; font-size: .78rem; font-weight: 600; }
 .theme-badge.t1 { background: #e8eff7; color: #2f5d8a; } .theme-badge.t2 { background: #fff1e0; color: #8a4b00; }
 .cfg-chip { background: #fff1e0; color: #8a4b00; }
+
+/* Registro de cambios */
+.log-table td { vertical-align: top; }
+.log-changes .log-ch { display: block; font-size: .88rem; line-height: 1.35; }
+.log-changes s { color: var(--muted); }
