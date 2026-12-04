@@ -364,6 +364,7 @@
       schema: (n) => ({ from: (t) => new Q(n + "." + t), rpc: async (f, args) => n === "familias" && window.MOCK_FAM ? window.MOCK_FAM.rpc(f, args, CTX) : f === "print_queue" ? { data: printQueue(), error: null } : { data: null, error: { message: "no rpc" } } }),
       // Storage en memoria. La aplicación de planificación se toma de Planificacion/prototipo_privado/.
       storage: { from: () => ({
+        remove: async (paths) => (paths.forEach((p) => FILES.delete(p)), { data: [], error: null }),
         upload: async (path, blob) => (FILES.set(path, blob), { data: { path }, error: null }),
         download: async (path) => {
           if (path === "app-privada/planificacion/index.html") {

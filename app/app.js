@@ -317,7 +317,7 @@ const SECTION_LIST = [
   ["evaluaciones", "Student Assessment & Progress", "Evaluaciones, notas, Report Cards y alumnos"],
   ["planificacion", "Curriculum & Planning", "Planificación e impresión"],
   ["familias", "Families & Attendance", "Incluye el portal de los padres", [
-    ["fam_msg", "Mensajes"], ["fam_cal", "Calendario"], ["fam_asis", "Asistencia"], ["fam_fam", "Familias / Contactos"],
+    ["fam_msg", "Mensajes"], ["fam_cal", "Calendario"], ["fam_asis", "Asistencia"], ["fam_fam", "Legajos / Contactos"],
     ["fam_inf", "Informes mensuales"], ["fam_app", "App familias"], ["fam_imp", "Importar Excel"], ["fam_cfg", "Ajustes"]]],
   ["admin", "Administrator", "Usuarios, roles y registro de cambios (Dirección)"],
 ];
