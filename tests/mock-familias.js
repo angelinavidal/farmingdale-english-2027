@@ -2,12 +2,13 @@
 // copia en JavaScript las reglas de la base (permisos, flujo de informes, importación). ?role=preceptoria
 (function () {
   const T = window.MOCK_DB;
-  const TABLES = ["settings", "days_off", "attendance", "attendance_days", "families", "guardians", "family_students", "monthly_reports", "email_queue", "invites", "conversations", "conv_staff", "messages", "conv_reads", "events"];
+  const TABLES = ["settings", "days_off", "attendance", "attendance_days", "families", "guardians", "family_students", "monthly_reports", "email_queue", "invites", "conversations", "conv_staff", "messages", "conv_reads", "events", "student_guardians", "student_records", "student_health", "authorized_pickups", "document_types", "student_documents"];
   for (const t of TABLES) T["familias." + t] ??= [];
   const F = (t) => T["familias." + t];
   F("settings").push({ id: 1, late_weight: 0.5, early_weight: 0.5, yearly_limit: 20, warn_pct: 80, mail_from_name: "Farmingdale College", mail_reply_to: null, auto_send: false, auto_send_day: 5, daily_limit: 280, invite_hourly_limit: 25, mail_enabled: new URLSearchParams(location.search).get("mail") !== "0" });
   const KEY = { settings: ["id"], days_off: ["date"], attendance: ["student_id", "date"], attendance_days: ["course_id", "date"],
-    families: ["id"], guardians: ["id"], family_students: ["family_id", "student_id"], monthly_reports: ["id"], email_queue: ["id"], invites: ["id"], conversations: ["id"], messages: ["id"], events: ["id"], conv_staff: ["conversation_id", "user_id"], conv_reads: ["conversation_id", "user_id"] };
+    families: ["id"], guardians: ["id"], family_students: ["family_id", "student_id"], monthly_reports: ["id"], email_queue: ["id"], invites: ["id"], conversations: ["id"], messages: ["id"], events: ["id"], conv_staff: ["conversation_id", "user_id"], conv_reads: ["conversation_id", "user_id"],
+    student_guardians: ["student_id", "guardian_id"], student_records: ["student_id"], student_health: ["student_id"], authorized_pickups: ["id"], document_types: ["key"], student_documents: ["id"] };
   const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const weekend = (s) => { const [y, m, d] = s.split("-").map(Number); return [0, 6].includes(new Date(y, m - 1, d).getDay()); };
   const norm = (t) => String(t ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
@@ -57,6 +58,37 @@
         if (st) F("attendance").push({ student_id: s.id, date: day, status: st, justified: st === "absent" && rnd() < 0.5, reason: null, ...meta });
       }
     });
+  }
+
+  // ---------- legajos (026) ----------
+  ["DNI del Alumno (Frente)", "DNI del Alumno (Dorso)", "Partida de Nacimiento", "Permiso de Imagen", "Reglamento Firmado", "Carnet de Vacunación", "Libre Deuda (Institución Anterior)", "DNI del Responsable", "Foto Carnet", "Otro"]
+    .forEach((name, i) => F("document_types").push({ key: "d" + i, name, required: i < 7, sort: i + 1 }));
+  F("families").forEach((f, i) => (f.code = i + 1));
+  function legajo(sid) {
+    const r = F("student_records").find((x) => x.student_id === sid) ?? {}, h = F("student_health").find((x) => x.student_id === sid) ?? {};
+    const fams = F("family_students").filter((l) => l.student_id === sid).map((l) => l.family_id);
+    const gs = F("guardians").filter((g) => fams.includes(g.family_id)).map((g) => ({ ...g, ...F("student_guardians").find((x) => x.student_id === sid && x.guardian_id === g.id) }));
+    const req = F("document_types").filter((t) => t.required), have = (k) => F("student_documents").some((d) => d.student_id === sid && d.type_key === k);
+    const c = [[0, "Nombre", true], [0, "Apellido", true], [0, "DNI del alumno", r.dni], [0, "Fecha de nacimiento", r.birth_date],
+      [1, "Responsable del alumno", gs.length], [1, "Teléfono de los responsables", gs.length && gs.every((g) => g.phone)], [1, "Contacto de emergencia", gs.some((g) => g.emergency)],
+      [2, "Tipo de cobertura médica", h.coverage_type], [2, "Teléfono de emergencia", h.emergency_phone], ...req.map((t) => [3, t.name, have(t.key)]),
+      [4, "Curso", true], [4, "Fecha de inicio de clases", r.start_date]];
+    const done = c.filter((x) => x[2]).length;
+    return { student_id: sid, done, total: c.length, pct: Math.floor((100 * done) / c.length), pending: c.filter((x) => !x[2]).map(([s, label]) => ({ s, label })),
+      docs_done: req.filter((t) => have(t.key)).length, docs_total: req.length, file_status: r.file_status ?? "draft" };
+  }
+  function legajoRpc(f, args, ctx) {
+    const role = ctx.me().role, staff = ["direccion", "preceptoria"].includes(role);
+    if (!staff) return f === "set_file_status" ? err("Solo Dirección o Preceptoría.") : { data: [], error: null };
+    if (f === "legajo_summary") return { data: args.p_ids.map(legajo), error: null };
+    if (f === "legajo_history") return { data: T.audit_log.filter((l) => /^(student_|authorized|guardians|family_students)/.test(l.table_name) && (l.new_data ?? l.old_data)?.student_id === args.p_student)
+      .reverse().map((l) => ({ at: l.at, who: l.user_email, table_name: l.table_name, action: l.action })), error: null };
+    let r = F("student_records").find((x) => x.student_id === args.p_student);
+    if (!r) F("student_records").push((r = { student_id: args.p_student, file_status: "draft" }));
+    if (args.p_status === "review" && legajo(args.p_student).pct < 70) return err("Para enviar a revisión el legajo tiene que estar al 70 % o más.");
+    if (["approved", "observed"].includes(args.p_status) && role !== "direccion") return err("Solo Dirección aprueba u observa legajos.");
+    Object.assign(r, { file_status: args.p_status, review_note: args.p_note });
+    return { data: null, error: null };
   }
 
   // ---------- familias con cuenta (017) ----------
@@ -407,6 +439,7 @@
   }
   async function rpc(f, args, ctx) {
     const R = rules(ctx);
+    if (["legajo_summary", "legajo_history", "set_file_status"].includes(f)) return legajoRpc(f, args, ctx);
     if (f === "course_contacts") {
       if (!R.staff && !ctx.canView(args.p_course)) return { data: [], error: null };
       const out = [];

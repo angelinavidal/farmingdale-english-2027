@@ -19,7 +19,7 @@ create table storage.objects (id uuid primary key default gen_random_uuid(), buc
 alter table storage.objects enable row level security;
 grant usage on schema storage to authenticated, anon; grant select, insert, update, delete on storage.objects to authenticated, anon;
 `);
-for (const f of ["supabase/migrations/001_esquema.sql", "supabase/migrations/002_permisos.sql", "supabase/migrations/003_alertas.sql", "supabase/migrations/004_nota_trimestral_automatica.sql", "supabase/migrations/005_practicas_por_items.sql", "supabase/migrations/006_endurecer_permisos.sql", "supabase/migrations/007_search_path.sql", "supabase/migrations/008_report_cards.sql", "supabase/migrations/009_report_comments.sql", "supabase/migrations/010_reading_descriptor.sql", "supabase/migrations/011_planificacion.sql", "supabase/migrations/012_recuperatorio.sql", "supabase/migrations/013_practicas_dos_temas.sql", "supabase/migrations/014_familias.sql", "supabase/migrations/015_envio_informes.sql", "supabase/migrations/017_portal_familias.sql", "supabase/migrations/019_mensajes.sql", "supabase/migrations/021_comunicados_generales.sql", "supabase/migrations/022_modificaciones_dic.sql", "supabase/migrations/023_registro_detallado.sql", "supabase/migrations/024_registro_sin_link.sql", "supabase/migrations/025_super_admin.sql", "datos/carga_alumnos_2027.sql"])
+for (const f of ["supabase/migrations/001_esquema.sql", "supabase/migrations/002_permisos.sql", "supabase/migrations/003_alertas.sql", "supabase/migrations/004_nota_trimestral_automatica.sql", "supabase/migrations/005_practicas_por_items.sql", "supabase/migrations/006_endurecer_permisos.sql", "supabase/migrations/007_search_path.sql", "supabase/migrations/008_report_cards.sql", "supabase/migrations/009_report_comments.sql", "supabase/migrations/010_reading_descriptor.sql", "supabase/migrations/011_planificacion.sql", "supabase/migrations/012_recuperatorio.sql", "supabase/migrations/013_practicas_dos_temas.sql", "supabase/migrations/014_familias.sql", "supabase/migrations/015_envio_informes.sql", "supabase/migrations/017_portal_familias.sql", "supabase/migrations/019_mensajes.sql", "supabase/migrations/021_comunicados_generales.sql", "supabase/migrations/022_modificaciones_dic.sql", "supabase/migrations/023_registro_detallado.sql", "supabase/migrations/024_registro_sin_link.sql", "supabase/migrations/025_super_admin.sql", "supabase/migrations/026_legajos.sql", "datos/carga_alumnos_2027.sql"])
   await db.exec(readFileSync(`${P}/${f}`, "utf8"));
 
 const U = { dir: "00000000-0000-0000-0000-000000000001", doc: "00000000-0000-0000-0000-000000000002",
@@ -690,6 +690,31 @@ ok(feed.filter((r) => r.table_name === "assessment_scores" && r.action === "UPDA
 ok((await as(U.dir, `select count(*)::int n from audit_feed(500, 0, null, 'fam', false) where area <> 'fam'`)).rows[0].n === 0, "filtra por área");
 ok((await as(U.dir, `select count(*)::int n from audit_feed(500, 0, null, null, true) where who = 'Sistema'`)).rows[0].n === 0, "puede ocultar los cambios automáticos");
 ok((await as(U.doc, `select count(*)::int n from audit_feed()`)).rows[0].n === 0, "solo Dirección ve el registro detallado");
+
+// 026: legajos
+const kid = j1[0];
+const sum = async (u) => (await as(u, `select * from familias.legajo_summary(array[$1]::uuid[])`, [kid])).rows;
+ok((await sum(U.pre))?.length === 1 && (await sum(U.doc)).length === 0, "resumen del legajo: solo Dirección y Preceptoría");
+ok((await as(U.pre, `select familias.set_file_status($1,'review')`, [kid])).error, "no se envía a revisión con menos del 70 %");
+ok(!(await as(U.pre, `insert into familias.student_records (student_id, dni, birth_date, start_date, file_status) values ($1,'50111222','2015-04-12','2027-03-01','approved')`, [kid])).error
+   && (await db.query(`select file_status from familias.student_records where student_id=$1`, [kid])).rows[0].file_status === "draft", "un legajo nace en borrador");
+ok(!(await as(U.pre, `insert into familias.student_health (student_id, coverage_type, emergency_phone, allergies) values ($1,'Obra Social','107','Penicilina')`, [kid])).error, "Preceptoría carga salud");
+for (const t of ["student_health", "student_records", "student_documents", "authorized_pickups"])
+  for (const u of [U.doc, U.con]) ok(((await as(u, `select * from familias.${t}`)).rows?.length ?? 0) === 0, `docente/consulta no ve ${t}`);
+ok((await as(U.doc, `insert into familias.student_health (student_id) values ($1)`, [j1[1]])).error, "docente NO carga salud");
+ok((await as(U.doc, `select * from familias.legajo_history($1)`, [kid])).rows.length === 0 && (await as(U.pre, `select * from familias.legajo_history($1)`, [kid])).rows.length > 0, "historial del legajo solo para Dirección y Preceptoría");
+ok(!(await as(U.pre, `insert into familias.student_documents (student_id, type_key, path, file_name) select $1::uuid, key, 's/' || $1 || '/' || key || '.pdf', key || '.pdf' from familias.document_types where required`, [kid])).error, "Preceptoría registra documentos");
+ok((await as(U.pre, `insert into familias.student_documents (student_id, type_key, path, file_name) values ($1,'photo','s/otro/x.pdf','x.pdf')`, [kid])).error, "la ruta del archivo tiene que ser la del alumno");
+const up = `insert into storage.objects (bucket_id, name) values ('legajos', 's/${kid}/a.pdf') returning id`;
+ok((await as(U.doc, up)).error && !(await as(U.pre, up)).error, "solo Dirección y Preceptoría suben archivos");
+ok((await as(U.doc, `select count(*)::int n from storage.objects where bucket_id='legajos'`)).rows[0].n === 0, "docente no ve los archivos");
+ok(!(await as(U.pre, `select familias.set_file_status($1,'review')`, [kid])).error, "Preceptoría envía a revisión");
+ok((await as(U.pre, `select familias.set_file_status($1,'approved')`, [kid])).error, "Preceptoría NO aprueba");
+ok((await as(U.dir, `select familias.set_file_status($1,'observed','')`, [kid])).error, "observar exige un texto");
+ok(!(await as(U.dir, `select familias.set_file_status($1,'approved')`, [kid])).error, "Dirección aprueba");
+ok((await as(U.pre, `update familias.document_types set required=false returning key`)).rows.length === 0, "Preceptoría no cambia la lista de documentos");
+const lf = (await as(U.dir, `select * from audit_feed(500, 0, null, 'fam', false) where table_name like 'student_%'`)).rows;
+ok(lf.length > 0 && lf.every((r) => r.place.includes("Legajos")), "el registro de cambios nombra los legajos");
 
 // 025: Super Administrador y secciones
 const SUP = "00000000-0000-0000-0000-000000000009";

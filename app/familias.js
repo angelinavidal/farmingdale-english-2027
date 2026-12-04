@@ -95,6 +95,10 @@
   }
 
   // ---------- entrada al módulo ----------
+  // Lo que usa Legajos (legajos.js).
+  window.FAMX = { get F() { return F; }, get famData() { return famData; }, box, courseSelect: (...a) => courseSelect(...a), courseName: (id) => courseName(id),
+    loadFamilies: () => loadFamilies(), allStudents: () => allStudents(), renderFamilyDetail: (sid) => renderFamilyDetail(sid), renderFam: () => renderFam() };
+
   window.enterFam = async function enterFam() {
     show("fam");
     paintWho();
@@ -103,7 +107,7 @@
     F.date ??= todayIso();
     F.calMonth ??= monthStart(F.date);
     F.repMonth ??= addMonths(todayIso(), -1);
-    const tabs = [["msg", "Mensajes"], ["cal", "Calendario"], ["asis", "Asistencia"], ["fam", isStaff() ? "Familias" : "Contactos"], ["inf", "Informes mensuales"]];
+    const tabs = [["msg", "Mensajes"], ["cal", "Calendario"], ["asis", "Asistencia"], ["fam", isStaff() ? "Legajos" : "Contactos"], ["inf", "Informes mensuales"]];
     if (isStaff()) tabs.push(["app", "App familias"], ["imp", "Importar Excel"], ["cfg", "Ajustes"]);
     for (let i = tabs.length - 1; i >= 0; i--) if (!sectionOn("fam_" + tabs[i][0])) tabs.splice(i, 1);   // 025
     if (!tabs.some(([k]) => k === F.tab)) F.tab = "msg";
@@ -112,13 +116,13 @@
   };
   document.addEventListener("click", (e) => {
     const b = e.target.closest("[data-fam-tab]"); if (!b) return;
-    F.tab = b.dataset.famTab; F.repOpen = null;
+    F.tab = b.dataset.famTab; F.repOpen = null; F.famStudent = null;
     $$("[data-fam-tab]").forEach((x) => x.classList.toggle("active", x === b));
     renderFam();
   });
   function renderFam() {
     if (!sectionOn("fam_" + F.tab)) return (box().innerHTML = `<div class="empty">Esta sección no está habilitada.</div>`);
-    const v = { msg: () => window.MSG.inbox(box()), cal: () => window.MSG.calendar(box()), asis: renderAsis, fam: isStaff() ? renderFamilias : renderContactos, inf: renderInformes, app: renderAppFamilias, imp: renderImport, cfg: renderAjustes }[F.tab];
+    const v = { msg: () => window.MSG.inbox(box()), cal: () => window.MSG.calendar(box()), asis: renderAsis, fam: isStaff() ? window.LEG.render : renderContactos, inf: renderInformes, app: renderAppFamilias, imp: renderImport, cfg: renderAjustes }[F.tab];
     run(v);
   }
   const courseSelect = (id, val) => `<label>Curso <select id="${id}">${S.courses.map((c) => `<option value="${c.id}" ${c.id === val ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>`;
@@ -283,36 +287,6 @@
     return famData.all;
   }
 
-  async function renderFamilias() {
-    F.famCourse ??= F.course;
-    await Promise.all([loadFamilies(), allStudents()]);
-    const q = F.famQuery.trim().toLowerCase();
-    const norm = (t) => String(t ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-    const famOf = (sid) => famData.links.filter((l) => l.student_id === sid).map((l) => l.family_id);
-    let list;
-    if (q) {
-      const nq = norm(q);
-      const gMatch = new Set(famData.guardians.filter((g) => norm(`${g.last_name} ${g.first_name} ${g.dni ?? ""} ${g.email ?? ""}`).includes(nq)).map((g) => g.family_id));
-      list = famData.all.filter((s) => norm(s.full_name).includes(nq) || famOf(s.id).some((f) => gMatch.has(f)));
-    } else list = famData.all.filter((s) => s.course_id === F.famCourse);
-    if (!F.famStudent || !famData.all.some((s) => s.id === F.famStudent)) F.famStudent = list[0]?.id ?? null;
-    const withoutFam = famData.all.filter((s) => !famOf(s.id).length).length;
-    box().innerHTML = `
-      <div class="toolbar">${courseSelect("ff-course", F.famCourse)}
-        <label>Buscar alumno, tutor, DNI o email <input id="ff-q" value="${esc(F.famQuery)}" placeholder="Ej.: Pérez"></label>
-        <div class="spacer"></div><span class="hint">${famData.families.length} familias · ${famData.guardians.length} tutores · ${withoutFam} alumnos sin familia cargada</span></div>
-      <div class="fam-grid">
-        <div class="panel fam-list">${list.length ? list.map((s) => { const n = famData.guardians.filter((g) => famOf(s.id).includes(g.family_id)).length;
-          return `<button data-fs="${s.id}" class="${s.id === F.famStudent ? "on" : ""}">${esc(s.full_name)}<small>${esc(s.course_id)} · ${n ? n + (n === 1 ? " tutor" : " tutores") : '<span class="warn-t">sin familia</span>'}</small></button>`; }).join("")
-          : `<div class="empty">Sin resultados.</div>`}</div>
-        <div id="ff-detail"></div>
-      </div>`;
-    $("#ff-course").onchange = (e) => { F.famCourse = e.target.value; F.famQuery = ""; F.famStudent = null; renderFam(); };
-    let t; $("#ff-q").oninput = (e) => { clearTimeout(t); t = setTimeout(() => { F.famQuery = e.target.value; F.famStudent = null; renderFam(); setTimeout(() => { const i = $("#ff-q"); i?.focus(); i?.setSelectionRange(i.value.length, i.value.length); }); }, 350); };
-    $$("[data-fs]").forEach((b) => (b.onclick = () => { F.famStudent = b.dataset.fs; renderFam(); }));
-    if (F.famStudent) await renderFamilyDetail(F.famStudent);
-  }
-
   async function renderFamilyDetail(sid) {
     const gids = famData.guardians.filter((g) => famData.links.some((l) => l.student_id === sid && l.family_id === g.family_id)).map((g) => g.id);
     famData.access = Object.fromEntries((gids.length ? check(await fa().rpc("guardian_access", { p_guardian_ids: gids })) : []).map((a) => [a.guardian_id, a]));
@@ -382,11 +356,13 @@
     const el = $("#ff-editor");
     const v = (k) => esc(g[k] ?? "");
     el.innerHTML = `<div class="panel"><h2>${g.id ? "Editar tutor" : "Nuevo tutor"}</h2>
+      <div class="row"><label>DNI (primero: si ya está cargado, avisa) <input id="g-dni" value="${v("dni")}" inputmode="numeric" maxlength="12"></label></div>
       <div class="row"><label>Apellido <input id="g-last" value="${v("last_name")}" maxlength="80"></label><label>Nombre <input id="g-first" value="${v("first_name")}" maxlength="80"></label>
         <label>Vínculo <input id="g-rel" list="g-rels" value="${v("relation") || "Madre"}" maxlength="40"><datalist id="g-rels"><option>Madre</option><option>Padre</option><option>Tutor/a</option><option>Abuela</option><option>Abuelo</option></datalist></label></div>
-      <div class="row"><label>DNI (solo números) <input id="g-dni" value="${v("dni")}" inputmode="numeric" maxlength="12"></label><label>Email <input id="g-email" type="email" value="${v("email")}"></label></div>
+      <div class="row"><label>Email <input id="g-email" type="email" value="${v("email")}"></label></div>
       <div class="row"><label>Teléfono <input id="g-phone" value="${v("phone")}" maxlength="40"></label><label>Otro teléfono <input id="g-phone2" value="${v("phone2")}" maxlength="40"></label></div>
-      <div class="row"><label>Dirección <input id="g-addr" value="${v("address")}" maxlength="200"></label></div>
+      <div class="row"><label>Dirección <input id="g-addr" value="${v("address")}" maxlength="200"></label><label>Ciudad <input id="g-city" value="${v("city")}" maxlength="80"></label><label>Código postal <input id="g-zip" value="${v("postal_code")}" maxlength="12"></label></div>
+      <div class="row"><label>Nacionalidad <input id="g-nat" value="${v("nationality")}" maxlength="60"></label><label>Ocupación <input id="g-occ" value="${v("occupation")}" maxlength="80"></label><label>Empresa <input id="g-comp" value="${v("company")}" maxlength="80"></label></div>
       <div class="row"><label class="check"><input type="checkbox" id="g-rep" ${g.receives_reports ? "checked" : ""}> Recibe informes</label>
         <label class="check"><input type="checkbox" id="g-em" ${g.emergency ? "checked" : ""}> Contacto de emergencia</label>
         <label class="check"><input type="checkbox" id="g-pick" ${g.can_pick_up ? "checked" : ""}> Puede retirar al alumno</label></div>
@@ -394,10 +370,16 @@
       <div class="toolbar"><button class="primary" id="g-save">Guardar</button>${g.id ? `<button class="danger" id="g-del">Eliminar tutor</button>` : ""}<div class="spacer"></div><button id="g-cancel">Cancelar</button></div></div>`;
     el.scrollIntoView({ behavior: "smooth", block: "nearest" });
     $("#g-cancel").onclick = () => (el.innerHTML = "");
+    $("#g-dni").onchange = (e) => {
+      const dni = e.target.value.replace(/\D/g, ""), other = dni && famData.guardians.find((x) => x.dni === dni && x.id !== g.id);
+      if (other) toast(`Ese DNI ya es de ${other.last_name}, ${other.first_name} (familia ${famData.families.find((f) => f.id === other.family_id)?.name ?? ""}). Usá "Sumar a una familia existente" en vez de cargarlo de nuevo.`, true);
+    };
     $("#g-save").onclick = () => run(async () => {
       const row = { family_id: g.family_id, last_name: $("#g-last").value.trim(), first_name: $("#g-first").value.trim(), relation: $("#g-rel").value.trim() || "Tutor/a",
         dni: $("#g-dni").value.replace(/\D/g, "") || null, email: $("#g-email").value.trim().toLowerCase() || null, phone: $("#g-phone").value.trim() || null,
         phone2: $("#g-phone2").value.trim() || null, address: $("#g-addr").value.trim() || null, receives_reports: $("#g-rep").checked,
+        city: $("#g-city").value.trim() || null, postal_code: $("#g-zip").value.trim() || null, nationality: $("#g-nat").value.trim() || null,
+        occupation: $("#g-occ").value.trim() || null, company: $("#g-comp").value.trim() || null,
         emergency: $("#g-em").checked, can_pick_up: $("#g-pick").checked, notes: $("#g-notes").value.trim() || null };
       if (!row.last_name || !row.first_name) return toast("Completá apellido y nombre.", true);
       if (row.dni && !/^\d{6,9}$/.test(row.dni)) return toast("El DNI tiene que tener entre 6 y 9 números.", true);
@@ -829,8 +811,10 @@
           ${dir ? `<button class="primary" id="st-save">Guardar</button>` : ""}
         </div>
       </div>
+      ${dir && sectionOn("fam_fam") ? '<div class="panel" id="lg-doctypes"></div>' : ""}
       <div class="panel" id="mail-panel"></div>`;
     renderAutoPanel(cfg, dir);
+    if ($("#lg-doctypes")) run(() => window.LEG.settings($("#lg-doctypes")));
     $("#do-add").onclick = () => run(async () => {
       const from = $("#do-from").value, to = $("#do-to").value || from, reason = $("#do-reason").value.trim();
       if (!from || !reason) return toast("Elegí la fecha y escribí el motivo.", true);
