@@ -724,3 +724,5 @@ button.chip.linkchip { border: 0; cursor: pointer; font-weight: 600; }
 .leg-fields textarea { display: block; width: 100%; margin-top: .25rem; }
 .leg-wide { grid-column: 1 / -1; }
 @media (max-width: 820px) { .leg-layout { grid-template-columns: minmax(0, 1fr); } }
+/* En el celular: botón para pasar a la versión de Mensajes para el teléfono (mensajes.html) */
+.msg-mobile { display: block; width: 100%; margin: 0 0 .7rem; padding: .8rem; border-radius: 12px; background: var(--navy); color: #fff; border-color: var(--navy); font-weight: 600; font-size: 1rem; }

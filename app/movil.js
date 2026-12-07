@@ -1,0 +1,557 @@
+/* Farmingdale – Mensajes para el celular (mensajes.html).
+ * Es la misma bandeja que Families & Attendance → Mensajes y que el portal de familias, en pantallas
+ * pensadas para el teléfono: lista → conversación a pantalla completa, respuesta fija abajo, botón "+".
+ * Usa las mismas funciones de la base (migraciones 019 y 022): quién ve y escribe qué lo decide la base.
+ * Lo poco usado desde el teléfono (exportar, imprimir, borradores nuevos, programar) queda en la app completa. */
+"use strict";
+(function () {
+  const CFG = window.FARMINGDALE_CONFIG;
+  const sb = supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY);
+  const fa = () => sb.schema("familias");
+  const BUCKET = "familias-adjuntos";
+  const USER_DOMAIN = "usuarios.farmingdale.invalid";
+  const S = { user: null, profile: null, access: [], courses: [], box: "inbox", q: "", onlyMine: false, conv: null, list: [], thread: null };
+
+  // ---------- utilidades ----------
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const norm = (t) => String(t ?? "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  const role = () => S.profile?.role;
+  const isFamily = () => role() === "familia";
+  const isDir = () => role() === "direccion";
+  const isStaffRole = () => ["direccion", "preceptoria"].includes(role());
+  const canWrite = () => ["direccion", "preceptoria", "docente", "familia"].includes(role());
+  const ROLE_ES = { direccion: "Dirección", preceptoria: "Preceptoría", docente: "Docente", consulta: "Consulta", familia: "Familia" };
+  const COLORS = ["#2f5d8a", "#1f7a4d", "#7a1f2b", "#9a7438", "#5b4a8a", "#2b6f8f"];
+  const color = (s) => COLORS[[...String(s)].reduce((a, c) => a + c.charCodeAt(0), 0) % COLORS.length];
+  const initials = (n) => String(n ?? "?").split(/[\s,–-]+/).filter((x) => /\p{L}/u.test(x)).slice(0, 2).map((x) => x[0]).join("").toUpperCase();
+  const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const parse = (s) => { const [y, m, d] = s.slice(0, 10).split("-").map(Number); return new Date(y, m - 1, d); };
+  const monthName = (s) => { const t = parse(s.slice(0, 7) + "-01").toLocaleDateString("es-AR", { month: "long", year: "numeric" }); return t[0].toUpperCase() + t.slice(1); };
+  const hhmm = (t) => new Date(t).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" });
+  const full = (t) => new Date(t).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" });
+  const when = (t) => {
+    if (!t) return "";
+    const d = new Date(t), now = new Date(), y = new Date(now); y.setDate(now.getDate() - 1);
+    if (d.toDateString() === now.toDateString()) return hhmm(t);
+    if (d.toDateString() === y.toDateString()) return "Ayer";
+    if (now - d < 6 * 864e5) return d.toLocaleDateString("es-AR", { weekday: "short" });
+    return d.toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit", ...(d.getFullYear() !== now.getFullYear() ? { year: "2-digit" } : {}) });
+  };
+  const dayLabel = (t) => {
+    const d = new Date(t), now = new Date(), y = new Date(now); y.setDate(now.getDate() - 1);
+    if (d.toDateString() === now.toDateString()) return "Hoy";
+    if (d.toDateString() === y.toDateString()) return "Ayer";
+    const s = d.toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long", ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) });
+    return s[0].toUpperCase() + s.slice(1);
+  };
+  const size = (n) => (n >= 1048576 ? (n / 1048576).toLocaleString("es-AR", { maximumFractionDigits: 1 }) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB");
+  const SEND_SVG = `<svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2.5-6.5z"/></svg>`;
+  const CLIP_SVG = `<svg viewBox="0 0 24 24"><path d="M20 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/></svg>`;
+
+  function toast(msg, error = false) {
+    const t = $("#toast");
+    t.textContent = msg; t.className = "mv-toast" + (error ? " error" : ""); t.hidden = false;
+    clearTimeout(toast._t); toast._t = setTimeout(() => (t.hidden = true), error ? 5000 : 2200);
+  }
+  function traducir(m) {
+    if (/row-level security|permission denied/i.test(m)) return "No tenés permiso para hacer esto.";
+    if (/Invalid login/i.test(m)) return "Email, usuario o contraseña incorrectos.";
+    if (/Failed to fetch|NetworkError|network/i.test(m)) return "Sin conexión. Revisá internet y probá de nuevo.";
+    if (/rate limit|too many/i.test(m)) return "Demasiados intentos. Esperá unos minutos.";
+    return m;
+  }
+  const check = ({ data, error }) => { if (error) throw new Error(traducir(error.message)); return data; };
+  async function run(fn) { try { return await fn(); } catch (e) { console.error(e); toast(e.message, true); } }
+  const toLogin = (x) => { x = String(x ?? "").trim().toLowerCase(); return x.includes("@") ? x : x + "@" + USER_DOMAIN; };
+
+  // Volver a propósito a la app completa: ahí Mensajes ya no manda de nuevo acá (hasta cerrar la pestaña).
+  function goFull() { try { sessionStorage.setItem("fd_msg_full", "1"); } catch { /* nada */ } location.href = "./"; }
+  function show(v) { for (const x of ["login", "note", "inbox", "thread", "compose"]) $("#v-" + x).hidden = x !== v; }
+  function note(text) { $("#note-text").textContent = text; show("note"); }
+
+  // Hoja que sube desde abajo (menús, selectores de destinatarios, informes).
+  function sheet(title, html, { done } = {}) {
+    const el = $("#sheet");
+    el.innerHTML = `<div class="mv-sheet-box"><div class="mv-sheet-head"><b>${esc(title)}</b><button data-done>${esc(done ?? "Cerrar")}</button></div><div class="mv-sheet-body">${html}</div></div>`;
+    el.hidden = false;
+    const close = () => { el.hidden = true; el.innerHTML = ""; };
+    el.onclick = (e) => { if (e.target === el) close(); };
+    if (!done) $("[data-done]", el).onclick = close;
+    return { el, close };
+  }
+
+  // ============================================================
+  // Navegación: el botón "atrás" del teléfono vuelve a la pantalla anterior
+  // ============================================================
+  function go(view, conv = null) {
+    history.pushState({ v: view, conv }, "");
+    route({ v: view, conv });
+  }
+  function route(st) {
+    $("#sheet").hidden = true;
+    if (st?.v === "thread" && st.conv) { S.conv = st.conv; show("thread"); run(openThread); }
+    else if (st?.v === "compose") { if ($("#v-compose").hidden) history.back(); }   // el formulario no se puede reabrir con "adelante"
+    else { S.conv = null; show("inbox"); run(loadInbox); }
+  }
+  window.addEventListener("popstate", (e) => route(e.state));
+  document.addEventListener("click", (e) => { if (e.target.closest("[data-back]")) history.back(); });
+
+  // ============================================================
+  // Ingreso
+  // ============================================================
+  $("#login-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target), btn = $("button[type=submit]", e.target);
+    $("#login-msg").textContent = ""; btn.disabled = true;
+    try {
+      const { error } = await sb.auth.signInWithPassword({ email: toLogin(f.get("email")), password: f.get("password") });
+      if (error) return ($("#login-msg").textContent = traducir(error.message));
+      e.target.reset();
+      await start();
+    } finally { btn.disabled = false; }
+  });
+  document.addEventListener("click", async (e) => {
+    if (!e.target.closest("[data-logout]")) return;
+    await sb.auth.signOut(); location.replace(location.pathname);
+  });
+
+  async function start() {
+    // Links de invitación o de "olvidé mi contraseña": los resuelve la app completa.
+    if (/type=(invite|recovery)|error_code=/.test(location.hash)) return location.replace("./" + location.hash);
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session) return show("login");
+    S.user = session.user;
+    await run(async () => {
+      S.profile = check(await sb.from("profiles").select("*").eq("id", S.user.id).maybeSingle());
+      if (!S.profile || !S.profile.active || !S.profile.role) return note("Tu cuenta todavía no está habilitada. Consultá con el colegio.");
+      if (S.profile.must_change_password) return note("Tu contraseña es provisoria. Entrá a la app completa para elegir una nueva y después volvé acá.");
+      if (!["direccion", "preceptoria", "docente", "consulta", "familia"].includes(role())) return note("Tu usuario no tiene acceso a Mensajes.");
+      // Secciones habilitadas por el Super Administrador (025).
+      const [secs, sup] = await Promise.all([sb.from("app_sections").select("key, enabled"), sb.rpc("is_super")]);
+      const on = Object.fromEntries((secs.data ?? []).map((r) => [r.key, r.enabled]));
+      if (sup.data !== true && (on.familias === false || on.fam_msg === false)) return note("Mensajes no está habilitado por el momento.");
+      if (!isFamily()) {
+        S.access = check(await sb.from("course_access").select("course_id, can_edit").eq("user_id", S.user.id)) ?? [];
+        S.courses = check(await sb.from("courses").select("*").order("level").order("division")) ?? [];
+      }
+      $("#who").textContent = `${S.profile.full_name || S.profile.email.replace("@" + USER_DOMAIN, "")} · ${ROLE_ES[role()] ?? ""}`;
+      $("#btn-new").hidden = !canWrite();
+      history.replaceState({ v: "inbox" }, "");
+      show("inbox");
+      await loadInbox();
+    });
+  }
+
+  // ============================================================
+  // Bandeja
+  // ============================================================
+  const BOXES = () => isFamily() ? [["inbox", "Todos"], ["announcements", "Comunicados"]]
+    : [["inbox", "Todos"], ["announcements", "Comunicados"], ["scheduled", "Programados"], ["drafts", "Borradores"]];
+  async function fetchBox() {
+    const mine = isDir() && S.onlyMine;
+    if (S.box !== "inbox") return check(await fa().rpc("inbox", { p_box: S.box, p_only_mine: mine })) ?? [];
+    const [a, b] = await Promise.all([fa().rpc("inbox", { p_box: "inbox", p_only_mine: mine }), fa().rpc("inbox", { p_box: "announcements", p_only_mine: mine })]);
+    return [...(check(a) ?? []), ...(check(b) ?? [])].sort((x, y) => String(y.last_at ?? "").localeCompare(String(x.last_at ?? "")));
+  }
+  async function loadInbox() {
+    if (!S.list.length) $("#list").innerHTML = `<p class="mv-loading">Cargando…</p>`;
+    S.list = await fetchBox();
+    paintInbox();
+  }
+  function paintInbox() {
+    $("#boxes").innerHTML = BOXES().map(([k, l]) => `<button data-box="${k}" class="${S.box === k ? "on" : ""}">${l}</button>`).join("")
+      + (isDir() && S.onlyMine ? `<button data-mine class="on">Solo donde me copiaron ✕</button>` : "");
+    const q = norm(S.q.trim());
+    const shown = q ? S.list.filter((c) => norm(`${c.subject} ${c.title} ${c.student_name} ${c.last_body}`).includes(q)) : S.list;
+    const unread = S.list.reduce((a, c) => a + (c.unread || 0), 0);
+    document.title = (unread ? `(${unread}) ` : "") + "Mensajes · Farmingdale College";
+    $("#list").innerHTML = shown.length ? shown.map((c) => {
+      const av = c.kind === "announcement" ? "📣" : c.internal ? "🏫" : esc(initials(String(c.title).replace(/^Familia /, "")));
+      const tag = S.box === "scheduled" ? `<span class="mv-tag info">Programado</span>` : S.box === "drafts" ? `<span class="mv-tag warn">Borrador</span>` : "";
+      return `<button class="mv-item ${c.unread ? "unread" : ""}" data-conv="${c.id}">
+        <span class="mv-av" style="background:${c.kind === "announcement" ? "#e8eff7" : color(c.title)}">${av}</span>
+        <span class="mv-item-main">
+          <span class="mv-row"><span class="who">${esc(c.title)}</span><span class="when">${when(c.pending_at ?? c.last_at)}</span></span>
+          <span class="mv-subj">${esc(c.subject)}${c.has_attachments ? " 📎" : ""}</span>
+          <span class="mv-row"><span class="mv-prev">${c.student_name ? esc(c.student_name) + " · " : ""}${esc(c.last_body ?? "")}</span>${tag}${c.unread ? `<span class="mv-badge">${c.unread}</span>` : ""}</span>
+        </span></button>`;
+    }).join("")
+      : `<p class="mv-empty">${q ? "No hay resultados para esa búsqueda." : S.box === "inbox" ? "Todavía no hay mensajes." : S.box === "announcements" ? "No hay comunicados." : S.box === "scheduled" ? "No hay mensajes programados." : "No hay borradores."}</p>`;
+    $$("[data-box]").forEach((b) => (b.onclick = () => { S.box = b.dataset.box; S.list = []; run(loadInbox); }));
+    $("[data-mine]")?.addEventListener("click", () => { S.onlyMine = false; S.list = []; run(loadInbox); });
+    $$("[data-conv]").forEach((b) => (b.onclick = () => go("thread", b.dataset.conv)));
+  }
+  let qt; $("#q").addEventListener("input", (e) => { clearTimeout(qt); qt = setTimeout(() => { S.q = e.target.value; paintInbox(); }, 150); });
+  $("#btn-refresh").onclick = () => run(async () => { await loadInbox(); toast("Actualizado"); });
+  $("#btn-new").onclick = () => run(() => (isFamily() ? composeFamily() : composeStaff()));
+  $("#btn-menu").onclick = () => {
+    const s = sheet(S.profile.full_name || "Menú", `<div class="mv-menu">
+      ${isDir() ? `<button data-m="mine">${S.onlyMine ? "Ver todos los mensajes" : "Ver solo donde me copiaron"}</button>` : ""}
+      <button data-m="full">Abrir la app completa</button>
+      <button data-m="install">Agregar a la pantalla de inicio</button>
+      <button data-m="out" class="danger">Salir</button></div>`);
+    $$("[data-m]", s.el).forEach((b) => (b.onclick = () => {
+      s.close();
+      const k = b.dataset.m;
+      if (k === "mine") { S.onlyMine = !S.onlyMine; S.list = []; run(loadInbox); }
+      if (k === "full") goFull();
+      if (k === "out") sb.auth.signOut().then(() => location.replace(location.pathname));
+      if (k === "install") {
+        if (installPrompt) { installPrompt.prompt(); installPrompt = null; return; }
+        const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+        sheet("Agregar a la pantalla de inicio", `<div class="mv-report"><p>${ios
+          ? "En Safari tocá el botón <b>Compartir</b> (el cuadrado con la flecha) y elegí <b>Agregar a inicio</b>."
+          : "En Chrome tocá el menú <b>⋮</b> y elegí <b>Agregar a la pantalla principal</b> (o <b>Instalar app</b>)."}</p>
+          <p>Así Mensajes queda como una app más en tu teléfono.</p></div>`);
+      }
+    }));
+  };
+  let installPrompt = null;
+  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installPrompt = e; });
+
+  // Se actualiza sola: al volver a la pestaña y cada minuto.
+  const refresh = () => {
+    if (document.hidden || !S.profile) return;
+    if (!$("#v-inbox").hidden) run(loadInbox);
+    else if (!$("#v-thread").hidden) run(() => openThread(true));
+  };
+  document.addEventListener("visibilitychange", refresh);
+  setInterval(refresh, 60000);
+
+  // ============================================================
+  // Adjuntos
+  // ============================================================
+  const OK_TYPES = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png" };
+  function tray(el) {
+    const items = [];
+    const paint = () => {
+      el.innerHTML = items.map((it, i) => {
+        const img = it.file.type.startsWith("image/");
+        return `<div class="mv-att"><span class="ic ${img ? "img" : ""}">${img ? `<img src="${it.url}" alt="">` : "PDF"}</span>
+          <span class="t"><b>${esc(it.file.name)}</b><small>${img ? "Imagen" : "PDF"} · ${size(it.file.size)}</small></span>
+          <button type="button" class="x" data-rm="${i}" aria-label="Quitar">×</button></div>`;
+      }).join("");
+      el.hidden = !items.length;
+      $$("[data-rm]", el).forEach((b) => (b.onclick = () => { const [x] = items.splice(Number(b.dataset.rm), 1); if (x.url) URL.revokeObjectURL(x.url); paint(); }));
+    };
+    return {
+      add(list) {
+        for (const f of list) {
+          if (!OK_TYPES[f.type]) { toast(`${f.name}: solo PDF, JPG o PNG.`, true); continue; }
+          if (f.size > 10 * 1024 * 1024) { toast(`${f.name}: el máximo es 10 MB.`, true); continue; }
+          if (items.length >= 10) { toast("Máximo 10 adjuntos.", true); break; }
+          items.push({ file: f, url: f.type.startsWith("image/") ? URL.createObjectURL(f) : null });
+        }
+        paint();
+      },
+      count: () => items.length,
+      async upload() {
+        const out = [];
+        for (const { file: f } of items) {
+          const safe = f.name.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^\w.\-]+/g, "_").slice(-80);
+          const path = `u/${S.user.id}/${crypto.randomUUID()}-${safe.replace(/\.[^.]*$/, "")}.${OK_TYPES[f.type]}`;
+          const { error } = await sb.storage.from(BUCKET).upload(path, f, { contentType: f.type });
+          if (error) throw new Error(`${f.name}: ${error.message}`);
+          out.push({ path, name: f.name, type: f.type, size: f.size });
+        }
+        return out;
+      },
+    };
+  }
+  function attHTML(a) {
+    if (a.path) {
+      const img = (a.type ?? "").startsWith("image/");
+      return `<button class="mv-att" data-file="${esc(a.path)}"><span class="ic ${img ? "img" : ""}">${img ? "IMG" : "PDF"}</span><span class="t"><b>${esc(a.name)}</b>${a.size ? `<small>${size(a.size)}</small>` : ""}</span></button>`;
+    }
+    if (a.kind === "report") return `<button class="mv-att" data-report="${esc(a.student_id)}|${esc(a.month)}"><span class="ic rep">INF</span><span class="t"><b>Informe mensual · ${esc(monthName(a.month))}</b><small>${esc(a.student_name ?? "")}</small></span></button>`;
+    if (a.kind === "attendance") return `<button class="mv-att" data-attendance="${esc(a.student_id)}|${esc(a.month)}"><span class="ic asis">AS</span><span class="t"><b>Asistencia · ${esc(monthName(a.month))}</b><small>${esc(a.student_name ?? "")}</small></span></button>`;
+    return "";
+  }
+  function bindAtts(root) {
+    $$("[data-file]", root).forEach((b) => (b.onclick = () => run(async () => {
+      // La pestaña se abre antes de pedir el link: si no, el teléfono la bloquea como ventana emergente.
+      const w = window.open("", "_blank");
+      const { data, error } = await sb.storage.from(BUCKET).createSignedUrl(b.dataset.file, 300);
+      if (error) { w?.close(); throw new Error("No se pudo abrir el archivo."); }
+      if (w) w.location.href = data.signedUrl; else location.href = data.signedUrl;
+    })));
+    $$("[data-report]", root).forEach((b) => (b.onclick = () => {
+      const [, month] = b.dataset.report.split("|");
+      const s = sheet("Informe mensual", `<div class="mv-report"><h3>${esc(monthName(month))}</h3>
+        <p>El informe completo, con las notas y para imprimir, se ve mejor en la app completa${isFamily() ? ", en la pestaña <b>Informes</b>" : ""}.</p>
+        <a class="mv-btn primary" href="./">Abrir la app completa</a></div>`);
+      void s;
+    }));
+    $$("[data-attendance]", root).forEach((b) => (b.onclick = () => run(() => openAttendance(...b.dataset.attendance.split("|")))));
+  }
+  async function openAttendance(student, month) {
+    const d0 = parse(month), m1 = iso(new Date(d0.getFullYear(), d0.getMonth() + 1, 0));
+    const rows = check(await fa().from("attendance").select("date, status, justified, reason").eq("student_id", student).gte("date", month).lte("date", m1)) ?? [];
+    const L = { absent: "Ausente", late: "Llegó tarde", early_leave: "Se retiró antes" };
+    const n = (k) => rows.filter((r) => r.status === k).length;
+    sheet("Asistencia", `<div class="mv-report"><h3>${esc(monthName(month))}</h3>
+      <div class="mv-stats"><div><b>${n("absent")}</b>ausencias</div><div><b>${n("late")}</b>tardes</div><div><b>${n("early_leave")}</b>retiros</div></div>
+      ${rows.length ? `<ul>${rows.sort((a, b) => (a.date < b.date ? -1 : 1)).map((r) => `<li>${r.date.split("-").reverse().join("/")} · ${L[r.status]}${r.justified ? " (justificada)" : ""}${r.reason ? " — " + esc(r.reason) : ""}</li>`).join("")}</ul>` : "<p>Asistencia perfecta en el mes. 🎉</p>"}</div>`);
+  }
+
+  // ============================================================
+  // Conversación
+  // ============================================================
+  async function openThread(quiet = false) {
+    const id = S.conv;
+    if (!quiet) {
+      const c = S.list.find((x) => x.id === id);
+      $("#th-title").innerHTML = `<b>${esc(c?.subject ?? "")}</b><small>${esc(c?.title ?? "")}</small>`;
+      $("#th-body").innerHTML = `<p class="mv-loading">Cargando…</p>`; $("#th-foot").innerHTML = "";
+    }
+    const th = check(await fa().rpc("thread", { p_conv: id }));
+    if (S.conv !== id) return;   // el usuario ya se fue de esta conversación
+    await fa().rpc("mark_read", { p_conv: id });
+    const c = S.list.find((x) => x.id === id); if (c) c.unread = 0;
+    const changed = !S.thread || S.thread.id !== th.id || S.thread.messages.length !== th.messages.length;
+    S.thread = th;
+    paintThread(th, !quiet || changed);
+    if (!quiet) paintFoot(th);
+  }
+  function headOf(th) {
+    const fam = isFamily(), staff = th.staff.join(", ");
+    return th.kind === "announcement" ? `Comunicado · ${th.audience_label} · de ${th.created_by_name}`
+      : fam ? `Con ${staff || "el colegio"}`
+      : th.internal ? `Interno · ${staff}`
+      : `Familia ${th.family_name}${staff ? " · " + staff : ""}`;
+  }
+  function readsOf(th) {
+    const fam = isFamily();
+    return fam ? (th.reads?.school_read_at ? `✓✓ Leído por el colegio · ${full(th.reads.school_read_at)}` : "")
+      : th.internal ? (th.reads.staff_readers?.length ? `✓✓ Leído por ${th.reads.staff_readers.map((r) => r.name).join(", ")}` : "Todavía no lo leyeron")
+      : th.kind === "announcement" ? `Leído por ${th.reads.read} de ${th.reads.total} cuentas de familias`
+      : th.reads.total ? (th.reads.read ? `✓✓ Leído por ${th.reads.readers.map((r) => r.name).join(", ")}` : "Todavía no lo leyó la familia")
+      : "La familia todavía no tiene cuenta en la app: no lo va a ver hasta que la invites.";
+  }
+  function paintThread(th, scroll) {
+    const head = headOf(th);
+    $("#th-title").innerHTML = `<b>${esc(th.subject)}</b><small>${esc(head)}</small>`;
+    let lastDay = "";
+    const bubbles = th.messages.map((m) => {
+      const day = new Date(m.send_at).toDateString(), sep = day !== lastDay ? `<div class="mv-day">${esc(dayLabel(m.send_at))}</div>` : "";
+      lastDay = day;
+      return `${sep}<div class="mv-bub ${m.mine ? "mine" : m.from_family ? "fam" : ""} ${m.status !== "sent" ? "pend" : ""}">
+        ${m.mine ? "" : `<div class="au">${esc(m.author ?? "")}</div>`}
+        ${m.body ? `<div class="tx">${esc(m.body)}</div>` : ""}
+        ${(m.attachments ?? []).map(attHTML).join("")}
+        <div class="tm">${m.status === "scheduled" ? `<span class="mv-tag info">Programado · ${full(m.send_at)}</span>` : m.status === "draft" ? `<span class="mv-tag warn">Borrador</span>` : hhmm(m.send_at)}</div>
+        ${m.mine && m.status !== "sent" ? `<div class="acts"><button data-pub="${m.id}">Enviar ahora</button><button class="del" data-del="${m.id}">Borrar</button></div>` : ""}
+      </div>`;
+    }).join("");
+    const reads = readsOf(th);
+    const body = $("#th-body"), atBottom = body.scrollHeight - body.scrollTop - body.clientHeight < 80;
+    body.innerHTML = `<div class="mv-info">${esc(head)}${th.student_name ? `<br>Alumno: <b>${esc(th.student_name)}</b>` : ""}${isDir() && !th.am_member ? "<br><i>Supervisión: no te copiaron</i>" : ""}</div>
+      ${bubbles}${reads ? `<div class="mv-info" ${!isFamily() && th.reads.readers?.length ? "data-reads" : ""}>${esc(reads)}</div>` : ""}`;
+    if (scroll || atBottom) body.scrollTop = body.scrollHeight;
+    bindAtts(body);
+    $("[data-reads]", body)?.addEventListener("click", () => sheet("Quién lo leyó", `<div class="mv-report"><ul>${th.reads.readers.map((r) => `<li>${esc(r.name)} · ${full(r.at)}</li>`).join("")}</ul><p>${th.reads.read} de ${th.reads.total}.</p></div>`));
+    $$("[data-pub]", body).forEach((b) => (b.onclick = () => run(async () => { check(await fa().rpc("publish_message", { p_msg: b.dataset.pub })); toast("Enviado"); openThread(true); })));
+    $$("[data-del]", body).forEach((b) => (b.onclick = () => run(async () => {
+      if (!confirm("¿Borrar este mensaje?")) return;
+      check(await fa().rpc("delete_message", { p_msg: b.dataset.del })); toast("Borrado"); S.list = []; history.back();
+    })));
+  }
+  function paintFoot(th) {
+    const foot = $("#th-foot");
+    if (th.can_post) {
+      foot.innerHTML = `<div class="mv-reply"><div class="mv-tray" id="r-tray" hidden></div>
+        <div class="mv-reply-row">
+          <label class="mv-clip" aria-label="Adjuntar archivo">${CLIP_SVG}<input type="file" id="r-files" multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"></label>
+          <textarea id="r-txt" rows="1" placeholder="${th.kind === "announcement" ? "Agregar al comunicado…" : "Mensaje"}"></textarea>
+          <button class="mv-send" id="r-send" aria-label="Enviar">${SEND_SVG}</button></div></div>`;
+      const t = tray($("#r-tray")), txt = $("#r-txt");
+      const grow = () => { txt.style.height = "auto"; txt.style.height = Math.min(txt.scrollHeight, 140) + "px"; };
+      txt.addEventListener("input", grow);
+      $("#r-files").onchange = (e) => { t.add([...e.target.files]); e.target.value = ""; };
+      $("#r-send").onclick = () => run(async () => {
+        const text = txt.value.trim();
+        if (!text && !t.count()) return txt.focus();
+        const b = $("#r-send"); b.disabled = true;
+        try {
+          const atts = await t.upload();
+          check(await fa().rpc("post_message", { p_conv: th.id, p_body: text, p_attachments: atts }));
+          S.list = [];
+          await openThread();
+        } finally { if ($("#r-send")) $("#r-send").disabled = false; }
+      });
+    } else if (isFamily() && th.kind === "announcement") {
+      foot.innerHTML = `<div class="mv-reply"><div class="mv-reply-note"><span>Los comunicados no se responden en grupo.</span><button id="r-private">Responder en privado</button></div></div>`;
+      $("#r-private").onclick = () => run(() => composeFamily({ subject: "Re: " + th.subject, to: th.created_by }));
+    } else foot.innerHTML = `<div class="mv-reply"><div class="mv-reply-note"><span>Solo lectura.</span></div></div>`;
+  }
+
+  // ============================================================
+  // Mensaje nuevo
+  // ============================================================
+  function openCompose(title, html) {
+    $("#cm-title").textContent = title;
+    $("#cm-body").innerHTML = html;
+    history.pushState({ v: "compose" }, "");
+    show("compose");
+    $("#cm-body").scrollTop = 0;
+  }
+  const fileField = (id) => `<div class="mv-field"><div class="mv-tray" id="${id}-tray" hidden></div>
+    <label class="mv-filebtn">${CLIP_SVG} Adjuntar PDF o foto<input type="file" id="${id}-files" multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"></label></div>`;
+  async function sent(id, msg) {
+    toast(msg);
+    S.box = "inbox"; S.list = [];
+    // Reemplaza el formulario en el historial: "atrás" desde la conversación vuelve a la bandeja.
+    if (id) { history.replaceState({ v: "thread", conv: id }, ""); route({ v: "thread", conv: id }); }
+    else { history.replaceState({ v: "inbox" }, ""); route({ v: "inbox" }); }
+  }
+
+  // ---------- familia: a Dirección, Preceptoría o docentes de sus hijos ----------
+  async function composeFamily(pre = {}) {
+    const c = check(await fa().rpc("my_contacts"));
+    const groups = [["direccion", "Dirección"], ["preceptoria", "Preceptoría"], ["docente", "Docentes de tus hijos"]];
+    openCompose("Escribir al colegio", `
+      <div class="mv-field">Para <span>(podés elegir a más de una persona)</span>
+        <div class="mv-checks">${groups.map(([r, l]) => {
+          const list = c.teachers.filter((t) => (t.role ?? "docente") === r);
+          return list.length ? `<div class="mv-group">${l}</div>${list.map((t) => `<label class="mv-check"><input type="checkbox" data-to="${t.user_id}" ${pre.to === t.user_id ? "checked" : ""}><span>${esc(t.name)}${r === "docente" && t.courses ? `<small>${esc(t.courses)}</small>` : ""}</span></label>`).join("")}` : "";
+        }).join("") || `<p class="mv-empty">No hay contactos disponibles.</p>`}</div></div>
+      ${c.families.length > 1 ? `<label>Familia<select id="cf-fam">${c.families.map((f) => `<option value="${f.id}">${esc(f.name)}</option>`).join("")}</select></label>` : ""}
+      <label>Asunto<input id="cf-subj" maxlength="150" value="${esc(pre.subject ?? "")}"></label>
+      <label>Mensaje<textarea id="cf-text"></textarea></label>
+      ${fileField("cf")}
+      <p class="mv-hint">Lo ven solo las personas que elegiste.</p>`);
+    const t = tray($("#cf-tray"));
+    $("#cf-files").onchange = (e) => { t.add([...e.target.files]); e.target.value = ""; };
+    $("#cm-send").onclick = () => run(async () => {
+      const to = $$("[data-to]:checked").map((x) => x.dataset.to);
+      const subject = $("#cf-subj").value.trim(), body = $("#cf-text").value.trim();
+      if (!to.length) return toast("Elegí a quién le escribís.", true);
+      if (!subject) return toast("Escribí el asunto.", true);
+      if (!body && !t.count()) return toast("Escribí el mensaje.", true);
+      const b = $("#cm-send"); b.disabled = true;
+      try {
+        const atts = await t.upload();
+        const id = check(await fa().rpc("start_conversation", { p_subject: subject, p_body: body, p_family: $("#cf-fam")?.value ?? null, p_staff: to, p_attachments: atts }));
+        await sent(id, "Mensaje enviado");
+      } finally { b.disabled = false; }
+    });
+  }
+
+  // ---------- colegio: a personal y/o familias, o comunicado a cursos ----------
+  async function composeStaff() {
+    const staff = (check(await fa().rpc("staff_directory")) ?? []).filter((p) => p.user_id !== S.user.id);
+    const myCourses = role() === "docente" ? S.courses.filter((c) => S.access.some((a) => a.course_id === c.id)) : S.courses;
+    const annCourses = role() === "docente" ? S.courses.filter((c) => S.access.some((a) => a.course_id === c.id && a.can_edit)) : S.courses;
+    const sel = { staff: new Map(), fams: new Map(), courses: new Set(), all: true };
+    let kind = "msg";
+    openCompose("Mensaje nuevo", `
+      ${annCourses.length ? `<div class="mv-seg" id="cm-kind"><button data-k="msg" class="on">Mensaje</button><button data-k="ann">Comunicado</button></div>` : ""}
+      <div class="mv-field" id="cm-aud" hidden>Familias de<div class="mv-to" id="cm-aud-chips"></div><button class="mv-add" id="cm-aud-pick">Elegir cursos</button></div>
+      <div class="mv-field"><span id="cm-tolabel">Para</span><div class="mv-to" id="cm-chips"></div>
+        <button class="mv-add" id="cm-add-staff">+ Personal del colegio</button>
+        <button class="mv-add" id="cm-add-fam">+ Familias</button></div>
+      <p class="mv-hint" id="cm-note"></p>
+      <label>Asunto<input id="cm-subj" maxlength="150"></label>
+      <label>Mensaje<textarea id="cm-text"></textarea></label>
+      ${fileField("cm")}`);
+    const t = tray($("#cm-tray"));
+    $("#cm-files").onchange = (e) => { t.add([...e.target.files]); e.target.value = ""; };
+
+    const paint = () => {
+      const chips = [...[...sel.staff].map(([id, n]) => `<span class="mv-chip">${esc(n)}<button data-unstaff="${id}" aria-label="Quitar">×</button></span>`),
+        ...[...sel.fams].map(([id, f]) => `<span class="mv-chip fam">${esc(f.label)}<button data-unfam="${id}" aria-label="Quitar">×</button></span>`)];
+      $("#cm-chips").innerHTML = chips.join("") || `<span class="ph">${kind === "ann" ? "Nadie (opcional)" : "Elegí los destinatarios"}</span>`;
+      $$("[data-unstaff]").forEach((b) => (b.onclick = () => { sel.staff.delete(b.dataset.unstaff); paint(); }));
+      $$("[data-unfam]").forEach((b) => (b.onclick = () => { sel.fams.delete(b.dataset.unfam); paint(); }));
+      $("#cm-aud").hidden = kind !== "ann"; $("#cm-add-fam").hidden = kind === "ann";
+      $("#cm-tolabel").textContent = kind === "ann" ? "Copia al personal del colegio" : "Para";
+      $("#cm-aud-chips").innerHTML = isStaffRole() && sel.all ? `<span class="mv-chip">Todo el colegio</span>`
+        : [...sel.courses].map((id) => `<span class="mv-chip fam">${esc(S.courses.find((c) => c.id === id)?.name ?? id)}</span>`).join("") || `<span class="ph">Elegí los cursos</span>`;
+      const nf = sel.fams.size;
+      $("#cm-note").textContent = kind === "ann" ? "Lo ven las familias de los cursos elegidos y el personal que copies. Las familias no responden en grupo."
+        : nf > 1 ? `Se crean ${nf} conversaciones separadas: cada familia ve solo la suya.`
+        : "Lo ven solo los destinatarios que elegiste (y Dirección, que supervisa todo).";
+    };
+    $$("#cm-kind button").forEach((b) => (b.onclick = () => {
+      kind = b.dataset.k; $$("#cm-kind button").forEach((x) => x.classList.toggle("on", x === b));
+      if (kind === "ann") { sel.fams.clear(); if (!isStaffRole()) sel.all = false; }
+      paint();
+    }));
+
+    // Personal del colegio: lista con buscador.
+    $("#cm-add-staff").onclick = () => {
+      const s = sheet("Personal del colegio", `<div class="mv-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg><input id="pk-q" type="search" placeholder="Buscar por nombre o curso"></div><div class="mv-checks" id="pk-list"></div>`, { done: "Listo" });
+      const draw = () => {
+        const q = norm($("#pk-q").value.trim());
+        const hits = staff.filter((p) => !q || norm(`${p.name} ${ROLE_ES[p.role]} ${p.courses ?? ""}`).includes(q));
+        $("#pk-list").innerHTML = hits.map((p) => `<label class="mv-check"><input type="checkbox" data-p="${p.user_id}" ${sel.staff.has(p.user_id) ? "checked" : ""}><span>${esc(p.name)}<small>${ROLE_ES[p.role] ?? ""}${p.courses ? " · " + esc(p.courses) : ""}</small></span></label>`).join("") || `<p class="mv-empty">Sin resultados.</p>`;
+        $$("[data-p]", s.el).forEach((c) => (c.onchange = () => { const p = staff.find((x) => x.user_id === c.dataset.p); if (c.checked) sel.staff.set(p.user_id, p.name); else sel.staff.delete(p.user_id); }));
+      };
+      $("#pk-q").oninput = draw; draw();
+      $("[data-done]", s.el).onclick = () => { s.close(); paint(); };
+    };
+
+    // Familias: por curso, con buscador y "elegir todas".
+    $("#cm-add-fam").onclick = () => {
+      if (!myCourses.length) return toast("No tenés cursos asignados.", true);
+      const s = sheet("Familias", `<label class="mv-field">Curso<select id="fk-course">${myCourses.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select></label>
+        <div class="mv-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg><input id="fk-q" type="search" placeholder="Buscar alumno o familia"></div>
+        <div id="fk-list"></div>`, { done: "Listo" });
+      let fams = [];
+      const label = (f) => `${f.family_name} (${f.student_name})`;
+      const draw = () => {
+        const q = norm($("#fk-q").value.trim());
+        const hits = fams.filter((f) => !q || norm(`${f.student_name} ${f.family_name}`).includes(q));
+        $("#fk-list").innerHTML = fams.length ? `${!q ? `<button class="mv-add" id="fk-all" style="margin:0 0 .5rem">Elegir todas las familias del curso (${fams.length})</button>` : ""}
+          <div class="mv-checks">${hits.map((f) => `<label class="mv-check"><input type="checkbox" data-f="${f.family_id}" ${sel.fams.has(f.family_id) ? "checked" : ""}><span>${esc(f.student_name)}<small>Familia ${esc(f.family_name)}${f.with_app ? "" : " · todavía sin la app"}</small></span></label>`).join("") || `<p class="mv-empty">Sin resultados.</p>`}</div>`
+          : `<p class="mv-empty">No hay familias cargadas en este curso.</p>`;
+        $$("[data-f]", s.el).forEach((c) => (c.onchange = () => {
+          const f = fams.find((x) => x.family_id === c.dataset.f);
+          if (c.checked) sel.fams.set(f.family_id, { student_id: f.student_id, label: label(f) }); else sel.fams.delete(f.family_id);
+        }));
+        $("#fk-all")?.addEventListener("click", () => { fams.forEach((f) => sel.fams.set(f.family_id, { student_id: f.student_id, label: label(f) })); draw(); });
+      };
+      const load = () => run(async () => { $("#fk-list").innerHTML = `<p class="mv-loading">Cargando…</p>`; fams = check(await fa().rpc("families_of_course", { p_course: $("#fk-course").value })) ?? []; draw(); });
+      $("#fk-course").onchange = load; $("#fk-q").oninput = draw; load();
+      $("[data-done]", s.el).onclick = () => { s.close(); paint(); };
+    };
+
+    // Cursos del comunicado.
+    $("#cm-aud-pick").onclick = () => {
+      const s = sheet("Familias de", `${isStaffRole() ? `<div class="mv-checks" style="margin-bottom:.7rem"><label class="mv-check"><input type="checkbox" id="ak-all" ${sel.all ? "checked" : ""}><span><b>Todo el colegio</b></span></label></div>` : ""}
+        <div class="mv-checks" id="ak-list">${annCourses.map((c) => `<label class="mv-check"><input type="checkbox" data-c="${c.id}" ${sel.courses.has(c.id) ? "checked" : ""}><span>${esc(c.name)}</span></label>`).join("")}</div>`, { done: "Listo" });
+      const sync = () => { const all = $("#ak-all")?.checked; $$("[data-c]", s.el).forEach((x) => (x.disabled = !!all)); $("#ak-list").style.opacity = all ? .45 : 1; };
+      $("#ak-all")?.addEventListener("change", sync); sync();
+      $("[data-done]", s.el).onclick = () => {
+        sel.all = !!$("#ak-all")?.checked;
+        sel.courses = new Set($$("[data-c]:checked", s.el).map((x) => x.dataset.c));
+        s.close(); paint();
+      };
+    };
+    paint();
+
+    $("#cm-send").onclick = () => run(async () => {
+      const subject = $("#cm-subj").value.trim(), body = $("#cm-text").value.trim(), staffIds = [...sel.staff.keys()];
+      if (kind === "msg" && !staffIds.length && !sel.fams.size) return toast("Elegí al menos un destinatario.", true);
+      if (kind === "ann" && !sel.all && !sel.courses.size) return toast("Elegí al menos un curso.", true);
+      if (!subject) return toast("Escribí el asunto.", true);
+      if (!body && !t.count()) return toast("Escribí el mensaje.", true);
+      if (kind === "msg" && sel.fams.size > 1 && !confirm(`Se envía a ${sel.fams.size} familias (una conversación por familia). ¿Seguir?`)) return;
+      if (kind === "ann" && !confirm("¿Enviar el comunicado?")) return;
+      const b = $("#cm-send"); b.disabled = true;
+      try {
+        const atts = await t.upload();
+        let id;
+        if (kind === "ann") id = check(await fa().rpc("send_announcement", { p_subject: subject, p_body: body, p_courses: isStaffRole() && sel.all ? null : [...sel.courses], p_attachments: atts, p_send_at: null, p_draft: false, p_staff: staffIds }));
+        else if (!sel.fams.size) id = check(await fa().rpc("start_conversation", { p_subject: subject, p_body: body, p_staff: staffIds, p_attachments: atts, p_send_at: null, p_draft: false }));
+        else for (const [famId, f] of sel.fams)
+          id = check(await fa().rpc("start_conversation", { p_subject: subject, p_body: body, p_family: famId, p_student: f.student_id, p_staff: staffIds, p_attachments: atts, p_send_at: null, p_draft: false }));
+        await sent(sel.fams.size > 1 ? null : id, kind === "ann" ? "Comunicado enviado" : sel.fams.size > 1 ? `Enviado a ${sel.fams.size} familias` : "Enviado");
+      } finally { b.disabled = false; }
+    });
+  }
+
+  start();
+})();

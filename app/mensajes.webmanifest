@@ -1,0 +1,12 @@
+{
+  "name": "Farmingdale · Mensajes",
+  "short_name": "Mensajes",
+  "start_url": "mensajes.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f6f2",
+  "theme_color": "#1f4d36",
+  "icons": [
+    { "src": "img/escudo.png", "sizes": "any", "type": "image/png", "purpose": "any" }
+  ]
+}

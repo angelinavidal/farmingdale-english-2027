@@ -180,14 +180,26 @@
     return [...(check(msgs) ?? []), ...(check(anns) ?? [])].sort((a, b) => String(b.last_at ?? "").localeCompare(String(a.last_at ?? "")));
   };
 
+  // Versión para el celular (mensajes.html). En un teléfono, tocar Mensajes lleva ahí; quien vuelve a
+  // propósito a la app completa ("Abrir la app completa" en su menú) sigue acá hasta cerrar la pestaña.
+  const isPhone = () => matchMedia("(max-width: 760px) and (pointer: coarse)").matches;
+  const fullChosen = () => { try { return sessionStorage.getItem("fd_msg_full") === "1"; } catch { return false; } };
+  const goMobile = () => { location.href = "mensajes.html"; };
+
   window.MSG = {
+    // Para las pestañas: true si mandó al usuario a la versión celular (entonces no hay que dibujar nada).
+    openMobile() {
+      if (!isPhone() || fullChosen()) return false;
+      goMobile(); return true;
+    },
     async inbox(el) {
       const list = await loadBox();
       const q = norm(M.q.trim());
       const shown = q ? list.filter((c) => norm(`${c.subject} ${c.title} ${c.student_name} ${c.last_body}`).includes(q)) : list;
       if (M.conv && !list.some((c) => c.id === M.conv)) M.conv = null;
       const narrow = isFamily() || window.innerWidth < 800;
-      el.innerHTML = `<div class="msg-wrap ${narrow ? "narrow" : ""} ${M.conv ? "has-conv" : ""}">
+      el.innerHTML = `${isPhone() ? `<button class="msg-mobile" id="msg-mobile">📱 Ver Mensajes en la versión para el celular</button>` : ""}
+        <div class="msg-wrap ${narrow ? "narrow" : ""} ${M.conv ? "has-conv" : ""}">
         <aside class="msg-side">
           <div class="msg-tabs">${BOXES().map(([k, l]) => `<button data-box="${k}" class="${M.box === k ? "on" : ""}">${l}</button>`).join("")}</div>
           <div class="msg-tools"><input id="msg-q" placeholder="Buscar…" value="${esc(M.q)}">${canWrite() ? `<button class="primary" id="msg-new">+ Nuevo</button>` : ""}</div>
@@ -203,6 +215,7 @@
         </aside>
         <section class="msg-main" id="msg-main">${M.conv ? `<p class="hint" style="padding:1rem">Cargando…</p>` : `<div class="msg-empty">Elegí una conversación${canWrite() ? " o escribí un mensaje nuevo" : ""}.</div>`}</section>
       </div>`;
+      $("#msg-mobile", el)?.addEventListener("click", () => { try { sessionStorage.removeItem("fd_msg_full"); } catch { /* nada */ } goMobile(); });
       $$("[data-box]", el).forEach((b) => (b.onclick = () => { M.box = b.dataset.box; M.conv = null; MSG.inbox(el); }));
       $$("[data-conv]", el).forEach((b) => (b.onclick = () => { M.conv = b.dataset.conv; MSG.inbox(el); }));
       let t; $("#msg-q", el).oninput = (e) => { clearTimeout(t); t = setTimeout(() => { M.q = e.target.value; MSG.inbox(el).then(() => { const i = $("#msg-q", el); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }); }, 300); };
