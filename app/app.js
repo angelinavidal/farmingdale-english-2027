@@ -5,7 +5,7 @@
 
 const CFG = window.FARMINGDALE_CONFIG;
 // Se captura antes de que supabase-js limpie la URL (invitación / recuperación).
-const ARRIVAL = new URLSearchParams(location.hash.slice(1)).get("type");
+let ARRIVAL = new URLSearchParams(location.hash.slice(1)).get("type");
 // Link del mail vencido, ya usado o anulado por un pedido más nuevo: Supabase vuelve con #error=...
 const ARRIVAL_ERROR = (() => { const h = new URLSearchParams(location.hash.slice(1)); return h.get("error_code") || h.get("error"); })();
 // "Ver como" (Dirección abre la sesión de otro usuario en una pestaña nueva): la sesión se guarda en
@@ -179,7 +179,7 @@ $("#password-form").addEventListener("submit", async (e) => {
   if (f.get("p1") !== f.get("p2")) return ($("#password-msg").textContent = "Las contraseñas no coinciden.");
   const { error } = await sb.auth.updateUser({ password: f.get("p1") });
   if (error) return ($("#password-msg").textContent = traducir(error.message));
-  S.mustSetPassword = false;
+  S.mustSetPassword = false; ARRIVAL = null;   // ya eligió la contraseña: no volver a pedirla
   await sb.rpc("password_changed");   // si era una contraseña provisoria, deja de pedirla
   toast("Contraseña guardada");
   start();

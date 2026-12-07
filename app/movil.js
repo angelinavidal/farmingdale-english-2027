@@ -2,15 +2,19 @@
  * Es la misma bandeja que Families & Attendance → Mensajes y que el portal de familias, en pantallas
  * pensadas para el teléfono: lista → conversación a pantalla completa, respuesta fija abajo, botón "+".
  * Usa las mismas funciones de la base (migraciones 019 y 022): quién ve y escribe qué lo decide la base.
- * Lo poco usado desde el teléfono (exportar, imprimir, borradores nuevos, programar) queda en la app completa. */
+ * Desde un celular es lo único que se usa (dispositivo.js manda acá); exportar, imprimir, programar y el resto
+ * del sistema quedan para la computadora. */
 "use strict";
 (function () {
   const CFG = window.FARMINGDALE_CONFIG;
+  // Se captura antes de que supabase-js limpie la dirección (links de invitación y de "olvidé mi contraseña").
+  const HASH = new URLSearchParams(location.hash.slice(1));
+  let ARRIVAL = HASH.get("type"); const ARRIVAL_ERROR = HASH.get("error_code") || HASH.get("error");
   const sb = supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY);
   const fa = () => sb.schema("familias");
   const BUCKET = "familias-adjuntos";
   const USER_DOMAIN = "usuarios.farmingdale.invalid";
-  const S = { user: null, profile: null, access: [], courses: [], box: "inbox", q: "", onlyMine: false, conv: null, list: [], thread: null };
+  const S = { mustSetPassword: false, user: null, profile: null, access: [], courses: [], box: "inbox", q: "", onlyMine: false, conv: null, list: [], thread: null };
 
   // ---------- utilidades ----------
   const $ = (s, el = document) => el.querySelector(s);
@@ -59,16 +63,17 @@
     if (/row-level security|permission denied/i.test(m)) return "No tenés permiso para hacer esto.";
     if (/Invalid login/i.test(m)) return "Email, usuario o contraseña incorrectos.";
     if (/Failed to fetch|NetworkError|network/i.test(m)) return "Sin conexión. Revisá internet y probá de nuevo.";
-    if (/rate limit|too many/i.test(m)) return "Demasiados intentos. Esperá unos minutos.";
+    if (/rate limit|too many|security purposes/i.test(m)) return "Demasiados intentos. Esperá unos minutos y probá de nuevo.";
+    if (/should be different/i.test(m)) return "La nueva contraseña tiene que ser distinta de la anterior.";
+    if (/at least \d+ characters|weak|too short/i.test(m)) return "La contraseña es muy corta: usá al menos 8 caracteres.";
+    if (/Email not confirmed/i.test(m)) return "Todavía no confirmaste tu email: abrí el enlace de la invitación.";
     return m;
   }
   const check = ({ data, error }) => { if (error) throw new Error(traducir(error.message)); return data; };
   async function run(fn) { try { return await fn(); } catch (e) { console.error(e); toast(e.message, true); } }
   const toLogin = (x) => { x = String(x ?? "").trim().toLowerCase(); return x.includes("@") ? x : x + "@" + USER_DOMAIN; };
 
-  // Volver a propósito a la app completa: ahí Mensajes ya no manda de nuevo acá (hasta cerrar la pestaña).
-  function goFull() { try { sessionStorage.setItem("fd_msg_full", "1"); } catch { /* nada */ } location.href = "./"; }
-  function show(v) { for (const x of ["login", "note", "inbox", "thread", "compose"]) $("#v-" + x).hidden = x !== v; }
+  function show(v) { for (const x of ["login", "password", "note", "inbox", "thread", "compose"]) $("#v-" + x).hidden = x !== v; }
   function note(text) { $("#note-text").textContent = text; show("note"); }
 
   // Hoja que sube desde abajo (menús, selectores de destinatarios, informes).
@@ -112,22 +117,73 @@
       await start();
     } finally { btn.disabled = false; }
   });
+  // "Olvidé mi contraseña": el link del mail vuelve a la dirección de la app; en el celular, dispositivo.js lo trae acá.
+  $("#forgot").addEventListener("click", async () => {
+    const btn = $("#forgot"), m = $("#login-msg");
+    const email = $("#login-form [name=email]").value.trim();
+    m.className = "mv-err";
+    if (!email) return (m.textContent = "Escribí tu email arriba y volvé a tocar “Olvidé mi contraseña”.");
+    if (!email.includes("@")) return (m.textContent = "Tu usuario no tiene email: pedile al colegio una contraseña provisoria nueva.");
+    btn.disabled = true; btn.textContent = "Enviando…";
+    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname.replace(/mensajes\.html$/, "") });
+    m.className = "mv-err" + (error ? "" : " ok");
+    m.textContent = error ? traducir(error.message)
+      : "Listo. Si el email está registrado te va a llegar un enlace para elegir una contraseña nueva (puede tardar unos minutos). Usá el del último mail.";
+    let left = 60;
+    const tick = () => {
+      if (left <= 0) { btn.disabled = false; btn.textContent = "Olvidé mi contraseña"; return; }
+      btn.textContent = `Podés pedir otro enlace en ${left} s`; left--; setTimeout(tick, 1000);
+    };
+    tick();
+  });
+  $("#password-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target), btn = $("button[type=submit]", e.target);
+    $("#password-msg").textContent = "";
+    if (f.get("p1") !== f.get("p2")) return ($("#password-msg").textContent = "Las contraseñas no coinciden.");
+    btn.disabled = true;
+    try {
+      const { error } = await sb.auth.updateUser({ password: f.get("p1") });
+      if (error) return ($("#password-msg").textContent = traducir(error.message));
+      S.mustSetPassword = false; ARRIVAL = null;   // ya eligió la contraseña: no volver a pedirla
+      await sb.rpc("password_changed");   // si era provisoria, deja de pedirla
+      e.target.reset();
+      toast("Contraseña guardada");
+      await start();
+    } finally { btn.disabled = false; }
+  });
+  sb.auth.onAuthStateChange((event) => { if (event === "PASSWORD_RECOVERY") { S.mustSetPassword = true; show("password"); } });
   document.addEventListener("click", async (e) => {
     if (!e.target.closest("[data-logout]")) return;
     await sb.auth.signOut(); location.replace(location.pathname);
   });
 
   async function start() {
-    // Links de invitación o de "olvidé mi contraseña": los resuelve la app completa.
-    if (/type=(invite|recovery)|error_code=/.test(location.hash)) return location.replace("./" + location.hash);
     const { data: { session } } = await sb.auth.getSession();
-    if (!session) return show("login");
+    if (!session) {
+      show("login");
+      if (ARRIVAL_ERROR) {
+        history.replaceState(null, "", location.pathname);
+        $("#login-msg").textContent = "El enlace del mail venció o ya fue usado. Escribí tu email y tocá “Olvidé mi contraseña” para recibir uno nuevo.";
+      }
+      return;
+    }
     S.user = session.user;
+    // Llegó desde el mail de invitación o de "olvidé mi contraseña": primero elige la contraseña.
+    if (S.mustSetPassword || ARRIVAL === "invite" || ARRIVAL === "recovery") {
+      S.mustSetPassword = true;
+      history.replaceState(null, "", location.pathname);
+      $("#password-intro").textContent = ARRIVAL === "invite" ? "¡Bienvenido/a! Elegí la contraseña con la que vas a entrar." : "Elegí una contraseña nueva.";
+      return show("password");
+    }
     await run(async () => {
       S.profile = check(await sb.from("profiles").select("*").eq("id", S.user.id).maybeSingle());
       if (!S.profile || !S.profile.active || !S.profile.role) return note("Tu cuenta todavía no está habilitada. Consultá con el colegio.");
-      if (S.profile.must_change_password) return note("Tu contraseña es provisoria. Entrá a la app completa para elegir una nueva y después volvé acá.");
-      if (!["direccion", "preceptoria", "docente", "consulta", "familia"].includes(role())) return note("Tu usuario no tiene acceso a Mensajes.");
+      if (S.profile.must_change_password) {
+        $("#password-intro").textContent = "Tu contraseña es provisoria: elegí una nueva para seguir.";
+        return show("password");
+      }
+      if (!["direccion", "preceptoria", "docente", "consulta", "familia"].includes(role())) return note("Desde el celular solo está Mensajes, y tu usuario no tiene acceso. Entrá desde una computadora.");
       // Secciones habilitadas por el Super Administrador (025).
       const [secs, sup] = await Promise.all([sb.from("app_sections").select("key, enabled"), sb.rpc("is_super")]);
       const on = Object.fromEntries((secs.data ?? []).map((r) => [r.key, r.enabled]));
@@ -189,14 +245,12 @@
   $("#btn-menu").onclick = () => {
     const s = sheet(S.profile.full_name || "Menú", `<div class="mv-menu">
       ${isDir() ? `<button data-m="mine">${S.onlyMine ? "Ver todos los mensajes" : "Ver solo donde me copiaron"}</button>` : ""}
-      <button data-m="full">Abrir la app completa</button>
       <button data-m="install">Agregar a la pantalla de inicio</button>
       <button data-m="out" class="danger">Salir</button></div>`);
     $$("[data-m]", s.el).forEach((b) => (b.onclick = () => {
       s.close();
       const k = b.dataset.m;
       if (k === "mine") { S.onlyMine = !S.onlyMine; S.list = []; run(loadInbox); }
-      if (k === "full") goFull();
       if (k === "out") sb.auth.signOut().then(() => location.replace(location.pathname));
       if (k === "install") {
         if (installPrompt) { installPrompt.prompt(); installPrompt = null; return; }
@@ -277,14 +331,38 @@
       if (error) { w?.close(); throw new Error("No se pudo abrir el archivo."); }
       if (w) w.location.href = data.signedUrl; else location.href = data.signedUrl;
     })));
-    $$("[data-report]", root).forEach((b) => (b.onclick = () => {
-      const [, month] = b.dataset.report.split("|");
-      const s = sheet("Informe mensual", `<div class="mv-report"><h3>${esc(monthName(month))}</h3>
-        <p>El informe completo, con las notas y para imprimir, se ve mejor en la app completa${isFamily() ? ", en la pestaña <b>Informes</b>" : ""}.</p>
-        <a class="mv-btn primary" href="./">Abrir la app completa</a></div>`);
-      void s;
-    }));
+    $$("[data-report]", root).forEach((b) => (b.onclick = () => run(() => openReport(...b.dataset.report.split("|")))));
     $$("[data-attendance]", root).forEach((b) => (b.onclick = () => run(() => openAttendance(...b.dataset.attendance.split("|")))));
+  }
+  // Informe mensual: el aprobado (familia) o el del sistema (colegio), armado para leer en el teléfono.
+  async function openReport(student, month) {
+    let d, rep;
+    if (isFamily()) {
+      const r = (check(await fa().rpc("my_reports", { p_student: student })) ?? []).find((x) => x.month === month);
+      if (!r) throw new Error("Ese informe todavía no está publicado.");
+      d = r.snapshot; rep = { comment: r.comment, status: "Approved", reviewed_at: r.reviewed_at };
+    } else {
+      rep = check(await fa().from("monthly_reports").select("*").eq("student_id", student).eq("month", month).maybeSingle());
+      d = rep?.status === "Approved" ? rep.snapshot : check(await fa().rpc("report_data", { p_student: student, p_month: month }));
+    }
+    if (!d) throw new Error("No hay datos para ese informe.");
+    const num = (n) => (n == null || n === "" ? "–" : Number(n).toLocaleString("es-AR", { maximumFractionDigits: 2 }));
+    const grade = (n) => `<span class="${n != null && Number(n) <= 6 ? "mv-low" : ""}">${num(n)}</span>`;
+    const a = d.attendance ?? {}, ev = d.evaluations ?? [], tg = (d.term_grades ?? []).filter((t) => t.score != null);
+    const sc = (e) => e.recovery_score != null ? `<s style="color:var(--muted);font-weight:400">${num(e.score)}</s> ${grade(e.recovery_score)}` : grade(e.score);
+    sheet("Informe mensual", `<div class="mv-report">
+      <div class="mv-rep-head"><img src="img/escudo.png" alt=""><div><b>${esc(d.student?.full_name ?? "")}</b><small>${esc(d.student?.course ?? "")} · ${esc(monthName(d.month ?? month))}</small></div></div>
+      <h4>Evaluaciones del mes</h4>
+      ${ev.length ? `<div class="mv-rows">${ev.map((e) => `<div><span>${esc(e.subject)}<small>${esc(e.name)}${e.date ? " · " + e.date.split("-").reverse().join("/") : ""}${e.recovery_score != null ? " · recuperatorio" : ""}</small></span><b>${sc(e)}</b></div>`).join("")}</div>` : `<p class="mv-hint">No hubo evaluaciones en el mes.</p>`}
+      <h4>Promedio parcial del trimestre</h4>
+      ${tg.length ? `<div class="mv-rows">${tg.map((t) => `<div><span>${esc(t.subject)}</span><b>${grade(t.score)}</b></div>`).join("")}
+        ${d.official_avg != null ? `<div class="off"><span><b style="font-size:.9rem">Nota oficial de Inglés</b><small>parcial</small></span><b>${grade(d.official_avg)}</b></div>` : ""}</div>` : `<p class="mv-hint">Todavía no hay notas del trimestre.</p>`}
+      <h4>Asistencia</h4>
+      <div class="mv-stats"><div><b>${a.absent ?? 0}</b>ausencias</div><div><b>${a.late ?? 0}</b>tardes</div><div><b>${a.early_leave ?? 0}</b>retiros</div></div>
+      <p class="mv-hint" style="margin:0">${a.school_days ?? 0} días de clase · ${num(a.year_total)} de ${num(a.yearly_limit)} faltas en el año</p>
+      ${rep?.comment?.trim() ? `<h4>Comentarios de la docente</h4><p class="mv-rep-comment">${esc(rep.comment)}</p>` : ""}
+      ${rep?.status === "Approved" && rep.reviewed_at ? `<p class="mv-rep-foot">Aprobado por Dirección el ${full(rep.reviewed_at)}</p>` : isFamily() ? "" : `<p class="mv-rep-foot">Todavía no fue aprobado por Dirección.</p>`}
+    </div>`);
   }
   async function openAttendance(student, month) {
     const d0 = parse(month), m1 = iso(new Date(d0.getFullYear(), d0.getMonth() + 1, 0));

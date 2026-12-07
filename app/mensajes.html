@@ -6,6 +6,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
+  <script src="dispositivo.js"></script>
   <meta name="theme-color" content="#1f4d36">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -28,17 +29,31 @@
         <label>Contraseña<input type="password" name="password" required autocomplete="current-password"></label>
         <button type="submit" class="mv-btn primary">Ingresar</button>
       </form>
-      <a class="mv-link" href="./">¿Olvidaste tu contraseña? Entrá a la app completa</a>
+      <button type="button" class="mv-link" id="forgot">Olvidé mi contraseña</button>
       <p id="login-msg" class="mv-err"></p>
     </div>
   </section>
 
-  <!-- Aviso (sin permiso, sección apagada, contraseña provisoria…) -->
+  <!-- Elegir contraseña (invitación, "olvidé mi contraseña" o contraseña provisoria) -->
+  <section id="v-password" class="mv-center" hidden>
+    <div class="mv-login">
+      <img src="img/escudo.png" alt="" class="mv-crest">
+      <h1>Elegí tu contraseña</h1>
+      <p id="password-intro" class="mv-sub">Vas a usarla para entrar desde ahora.</p>
+      <form id="password-form">
+        <label>Nueva contraseña<input type="password" name="p1" minlength="8" required autocomplete="new-password"></label>
+        <label>Repetir contraseña<input type="password" name="p2" minlength="8" required autocomplete="new-password"></label>
+        <button type="submit" class="mv-btn primary">Guardar contraseña</button>
+      </form>
+      <p id="password-msg" class="mv-err"></p>
+    </div>
+  </section>
+
+  <!-- Aviso (sin permiso, sección apagada…) -->
   <section id="v-note" class="mv-center" hidden>
     <div class="mv-login">
       <img src="img/escudo.png" alt="" class="mv-crest">
       <p id="note-text"></p>
-      <a class="mv-btn primary" href="./">Ir a la app completa</a>
       <button class="mv-btn" data-logout>Salir</button>
     </div>
   </section>
