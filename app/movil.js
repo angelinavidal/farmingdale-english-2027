@@ -423,7 +423,7 @@
     return th.kind === "announcement" ? `Comunicado · ${th.audience_label} · de ${th.created_by_name}`
       : fam ? `Con ${staff || "el colegio"}`
       : th.internal ? `Interno · ${staff}`
-      : `Familia ${th.family_name}${staff ? " · " + staff : ""}`;
+      : `Familia ${th.family_name}${th.guardians?.length ? ` (solo ${th.guardians.join(", ")})` : ""}${staff ? " · " + staff : ""}`;
   }
   function readsOf(th) {
     const fam = isFamily();
@@ -548,6 +548,8 @@
     const myCourses = role() === "docente" ? S.courses.filter((c) => S.access.some((a) => a.course_id === c.id)) : S.courses;
     const annCourses = role() === "docente" ? S.courses.filter((c) => S.access.some((a) => a.course_id === c.id && a.can_edit)) : S.courses;
     const sel = { staff: new Map(), fams: new Map(), courses: new Set(), all: true };
+    // Tutores elegidos de una familia: null = todos (toda la familia).
+    const guardIds = (f) => (!f.guard || f.guard.size >= (f.all?.length ?? 0) ? null : [...f.guard]);
     let kind = "msg";
     openCompose("Mensaje nuevo", `
       ${annCourses.length ? `<div class="mv-seg" id="cm-kind"><button data-k="msg" class="on">Mensaje</button><button data-k="ann">Comunicado</button></div>` : ""}
@@ -564,7 +566,7 @@
 
     const paint = () => {
       const chips = [...[...sel.staff].map(([id, n]) => `<span class="mv-chip">${esc(n)}<button data-unstaff="${id}" aria-label="Quitar">×</button></span>`),
-        ...[...sel.fams].map(([id, f]) => `<span class="mv-chip fam">${esc(f.label)}<button data-unfam="${id}" aria-label="Quitar">×</button></span>`)];
+        ...[...sel.fams].map(([id, f]) => `<span class="mv-chip fam">${esc(f.label)}${guardIds(f) ? ` · solo ${esc(f.all.filter((g) => f.guard.has(g.id)).map((g) => g.relation).join(" y "))}` : ""}<button data-unfam="${id}" aria-label="Quitar">×</button></span>`)];
       $("#cm-chips").innerHTML = chips.join("") || `<span class="ph">${kind === "ann" ? "Nadie (opcional)" : "Elegí los destinatarios"}</span>`;
       $$("[data-unstaff]").forEach((b) => (b.onclick = () => { sel.staff.delete(b.dataset.unstaff); paint(); }));
       $$("[data-unfam]").forEach((b) => (b.onclick = () => { sel.fams.delete(b.dataset.unfam); paint(); }));
@@ -604,17 +606,26 @@
         <div id="fk-list"></div>`, { done: "Listo" });
       let fams = [];
       const label = (f) => `${f.family_name} (${f.student_name})`;
+      // Al elegir una familia le llega a todos sus tutores; se puede dejar solo al padre o a la madre.
+      const pick = (f) => sel.fams.set(f.family_id, { student_id: f.student_id, label: label(f), all: f.guardian_list ?? [], guard: new Set((f.guardian_list ?? []).map((g) => g.id)) });
       const draw = () => {
         const q = norm($("#fk-q").value.trim());
         const hits = fams.filter((f) => !q || norm(`${f.student_name} ${f.family_name}`).includes(q));
         $("#fk-list").innerHTML = fams.length ? `${!q ? `<button class="mv-add" id="fk-all" style="margin:0 0 .5rem">Elegir todas las familias del curso (${fams.length})</button>` : ""}
-          <div class="mv-checks">${hits.map((f) => `<label class="mv-check"><input type="checkbox" data-f="${f.family_id}" ${sel.fams.has(f.family_id) ? "checked" : ""}><span>${esc(f.student_name)}<small>Familia ${esc(f.family_name)}${f.with_app ? "" : " · todavía sin la app"}</small></span></label>`).join("") || `<p class="mv-empty">Sin resultados.</p>`}</div>`
+          <div class="mv-checks">${hits.map((f) => { const sf = sel.fams.get(f.family_id);
+            return `<label class="mv-check"><input type="checkbox" data-f="${f.family_id}" ${sf ? "checked" : ""}><span>${esc(f.student_name)}<small>Familia ${esc(f.family_name)}${f.with_app ? "" : " · todavía sin la app"}</small></span></label>`
+              + (sf && sf.all.length > 1 ? `<div class="mv-guard"><small>Le llega a:</small>${sf.all.map((g) => `<label class="mv-check"><input type="checkbox" data-g="${f.family_id}|${g.id}" ${sf.guard.has(g.id) ? "checked" : ""}><span>${esc(g.relation)}<small>${esc(g.name)}${g.with_app ? "" : " · todavía sin la app"}</small></span></label>`).join("")}</div>` : ""); }).join("") || `<p class="mv-empty">Sin resultados.</p>`}</div>`
           : `<p class="mv-empty">No hay familias cargadas en este curso.</p>`;
         $$("[data-f]", s.el).forEach((c) => (c.onchange = () => {
           const f = fams.find((x) => x.family_id === c.dataset.f);
-          if (c.checked) sel.fams.set(f.family_id, { student_id: f.student_id, label: label(f) }); else sel.fams.delete(f.family_id);
+          if (c.checked) pick(f); else sel.fams.delete(f.family_id);
+          draw();
         }));
-        $("#fk-all")?.addEventListener("click", () => { fams.forEach((f) => sel.fams.set(f.family_id, { student_id: f.student_id, label: label(f) })); draw(); });
+        $$("[data-g]", s.el).forEach((c) => (c.onchange = () => {
+          const [famId, gId] = c.dataset.g.split("|"), sf = sel.fams.get(famId);
+          if (c.checked) sf.guard.add(gId); else if (sf.guard.size > 1) sf.guard.delete(gId); else { c.checked = true; toast("Tiene que llegarle al menos a un tutor.", true); }
+        }));
+        $("#fk-all")?.addEventListener("click", () => { fams.forEach(pick); draw(); });
       };
       const load = () => run(async () => { $("#fk-list").innerHTML = `<p class="mv-loading">Cargando…</p>`; fams = check(await fa().rpc("families_of_course", { p_course: $("#fk-course").value })) ?? []; draw(); });
       $("#fk-course").onchange = load; $("#fk-q").oninput = draw; load();
@@ -650,7 +661,7 @@
         if (kind === "ann") id = check(await fa().rpc("send_announcement", { p_subject: subject, p_body: body, p_courses: isStaffRole() && sel.all ? null : [...sel.courses], p_attachments: atts, p_send_at: null, p_draft: false, p_staff: staffIds }));
         else if (!sel.fams.size) id = check(await fa().rpc("start_conversation", { p_subject: subject, p_body: body, p_staff: staffIds, p_attachments: atts, p_send_at: null, p_draft: false }));
         else for (const [famId, f] of sel.fams)
-          id = check(await fa().rpc("start_conversation", { p_subject: subject, p_body: body, p_family: famId, p_student: f.student_id, p_staff: staffIds, p_attachments: atts, p_send_at: null, p_draft: false }));
+          id = check(await fa().rpc("start_conversation", { p_subject: subject, p_body: body, p_family: famId, p_student: f.student_id, p_staff: staffIds, p_attachments: atts, p_send_at: null, p_draft: false, p_guardians: guardIds(f) }));
         await sent(sel.fams.size > 1 ? null : id, kind === "ann" ? "Comunicado enviado" : sel.fams.size > 1 ? `Enviado a ${sel.fams.size} familias` : "Enviado");
       } finally { b.disabled = false; }
     });

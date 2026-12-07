@@ -151,6 +151,9 @@ button.mv-link:disabled { text-decoration: none; color: var(--muted); }
 .mv-check:last-child { border-bottom: 0; }
 .mv-check input { width: 22px; height: 22px; flex: none; margin: 0; accent-color: var(--navy); }
 .mv-check span { flex: 1; min-width: 0; }
+.mv-guard { background: #f3f8f5; padding: .3rem 0 .3rem 2.2rem; border-bottom: 1px solid var(--line); }
+.mv-guard > small { color: #667; font-size: .8rem; }
+.mv-guard .mv-check { padding: .5rem .6rem; font-size: .9rem; border-bottom: 0; }
 .mv-check small { display: block; color: var(--muted); font-size: .8rem; }
 .mv-group { font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding: .7rem .85rem .3rem; background: #f7f9f6; border-bottom: 1px solid var(--line); }
 .mv-hint { font-size: .82rem; color: var(--muted); line-height: 1.4; margin: -.4rem 0 .9rem; }

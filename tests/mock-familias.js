@@ -106,7 +106,7 @@
     const role = ctx.me().role;
     if (role === "direccion") return true;
     if (role === "familia") {
-      if (c.kind === "direct") return myFams(ctx).includes(c.family_id);
+      if (c.kind === "direct") return myFams(ctx).includes(c.family_id) && (!c.guardian_ids || F("guardians").some((g) => g.user_id === ctx.uid && c.guardian_ids.includes(g.id)));
       return (!c.audience || c.audience.some((x) => kidCourses(ctx).includes(x))) && F("messages").some((m) => m.conversation_id === c.id && m.status !== "draft" && m.send_at <= new Date().toISOString());
     }
     return c.created_by === ctx.uid || F("conv_staff").some((s) => s.conversation_id === c.id && s.user_id === ctx.uid);
@@ -145,10 +145,11 @@
     }
     if (f === "thread") {
       const c = conv(args.p_conv); if (!c || !canSee(ctx, c)) return fail("No podés ver esta conversación.");
-      const famU = c.kind === "direct" ? [...new Set(F("guardians").filter((g) => g.family_id === c.family_id && g.user_id).map((g) => g.user_id))] : famUsersOf(c.audience);
+      const famU = c.kind === "direct" ? [...new Set(F("guardians").filter((g) => g.family_id === c.family_id && g.user_id && (!c.guardian_ids || c.guardian_ids.includes(g.id))).map((g) => g.user_id))] : famUsersOf(c.audience);
       const reads = F("conv_reads").filter((r) => r.conversation_id === c.id);
       return { data: { id: c.id, kind: c.kind, subject: c.subject, created_by: c.created_by, created_by_name: name(c.created_by), to_school: c.to_school, audience: c.audience, audience_label: audLabel(c.audience),
-        family_id: c.family_id, family_name: F("families").find((x) => x.id === c.family_id)?.name ?? null, student_id: c.student_id ?? null, student_name: T.students.find((s) => s.id === c.student_id)?.full_name ?? null,
+        family_id: c.family_id, family_name: F("families").find((x) => x.id === c.family_id)?.name ?? null,
+        guardians: role !== "familia" && c.guardian_ids ? F("guardians").filter((g) => c.guardian_ids.includes(g.id)).map((g) => `${g.first_name} ${g.last_name} (${g.relation})`) : null, student_id: c.student_id ?? null, student_name: T.students.find((s) => s.id === c.student_id)?.full_name ?? null,
         staff: F("conv_staff").filter((s) => s.conversation_id === c.id).map((s) => name(s.user_id)), staff_ids: F("conv_staff").filter((s) => s.conversation_id === c.id).map((s) => s.user_id),
         internal: c.kind === "direct" && !c.family_id, am_member: amMember(ctx, c), can_post: canPost(ctx, c),
         messages: F("messages").filter((m) => m.conversation_id === c.id && visMsg(ctx, m)).sort((a, b) => (a.send_at < b.send_at ? -1 : 1)).map((m) => ({ id: m.id, author: name(m.author_id), mine: m.author_id === ctx.uid,
@@ -166,8 +167,16 @@
         if (!fam && !staff.filter((u) => u !== ctx.uid).length) return fail("Elegí al menos un destinatario.");
         staff.push(ctx.uid);
       } else return fail("No tenés permiso para escribir mensajes.");
+      let guard = args.p_guardians ?? null;
+      if (guard) {
+        if (role === "familia") return fail("La familia no elige tutores.");
+        const fg = F("guardians").filter((g) => g.family_id === fam).map((g) => g.id);
+        if (!guard.length) return fail("Elegí al menos un tutor de la familia.");
+        if (guard.some((x) => !fg.includes(x))) return fail("Ese tutor no es de la familia.");
+        if (fg.every((x) => guard.includes(x))) guard = null;
+      }
       const id = crypto.randomUUID();
-      F("conversations").push({ id, kind: "direct", subject: args.p_subject, family_id: fam, student_id: args.p_student ?? null, to_school: false, audience: null, created_by: ctx.uid, created_at: now });
+      F("conversations").push({ id, kind: "direct", subject: args.p_subject, family_id: fam, student_id: args.p_student ?? null, to_school: false, audience: null, created_by: ctx.uid, created_at: now, guardian_ids: guard });
       [...new Set(staff)].forEach((u) => F("conv_staff").push({ conversation_id: id, user_id: u }));
       addMsg(ctx, id, args.p_body, args.p_attachments, args.p_send_at, args.p_draft);
       return { data: id, error: null };
@@ -243,7 +252,8 @@
       for (const s of T.students.filter((x) => x.course_id === args.p_course && x.active).sort((a, b) => a.full_name.localeCompare(b.full_name)))
         for (const l of F("family_students").filter((x) => x.student_id === s.id)) {
           const gs = F("guardians").filter((g) => g.family_id === l.family_id);
-          out.push({ student_id: s.id, student_name: s.full_name, family_id: l.family_id, family_name: F("families").find((x) => x.id === l.family_id)?.name, guardians: gs.map((g) => `${g.first_name} ${g.last_name} (${g.relation})`).join(", "), with_app: gs.filter((g) => g.user_id).length });
+          out.push({ student_id: s.id, student_name: s.full_name, family_id: l.family_id, family_name: F("families").find((x) => x.id === l.family_id)?.name, guardians: gs.map((g) => `${g.first_name} ${g.last_name} (${g.relation})`).join(", "), with_app: gs.filter((g) => g.user_id).length,
+            guardian_list: gs.map((g) => ({ id: g.id, name: `${g.first_name} ${g.last_name}`, relation: g.relation, with_app: !!g.user_id })) });
         }
       return { data: out, error: null };
     }
