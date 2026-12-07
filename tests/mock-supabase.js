@@ -49,6 +49,7 @@
   // 025: ?super=1 (con role=direccion) es el Super Administrador; ?off=familias,fam_msg arranca con secciones ocultas.
   const params = new URLSearchParams(location.search), off = (params.get("off") ?? "").split(",");
   const isSuper = params.get("super") === "1" && role === "direccion";
+  T.custom_roles = [];   // 029
   T.app_sections = ["evaluaciones", "planificacion", "familias", "mensajes", "admin", "fam_msg", "fam_cal", "fam_asis", "fam_fam", "fam_inf", "fam_app", "fam_imp", "fam_cfg"].map((key) => ({ key, enabled: !off.includes(key) }));
   // Notas de prueba (igual que supabase/demo/cargar_notas_demo.sql). Desactivar con ?demo=0
   if (new URLSearchParams(location.search).get("demo") !== "0") {
@@ -141,7 +142,7 @@
   function visible(table, r) {
     if (table === "planificacion.print_jobs" && ["impresion", "direccion"].includes(me().role)) return true;
     if (table.startsWith("planificacion.")) return viewGrade(gradeOf(table, r));
-    if (["subjects", "report_descriptors", "app_sections"].includes(table)) return true;
+    if (["subjects", "report_descriptors", "app_sections", "custom_roles"].includes(table)) return true;
     if (me().role === "familia" && table !== "profiles" && table !== "course_access") return !!window.MOCK_FAM?.famVisible(table, r, CTX);
     if (me().role === "preceptoria" && ["courses", "students"].includes(table)) return true;
     if (table === "profiles") return r.id === uid || me().role === "direccion";
@@ -150,7 +151,7 @@
     return canView(courseOf(table, r));
   }
   function writable(table, r) {
-    if (table === "app_sections") return isSuper;
+    if (table === "app_sections" || table === "custom_roles") return isSuper;
     if (table === "planificacion.print_jobs") return ["impresion", "direccion"].includes(me().role);
     if (table.startsWith("planificacion.")) return editGrade(gradeOf(table, r));
     if (["students", "profiles", "course_access", "alert_reviews", "report_descriptors"].includes(table)) return me().role === "direccion";
@@ -393,7 +394,7 @@
         }
         if (n === "send-report-emails" && window.MOCK_FAM) return window.MOCK_FAM.mail(body, CTX);
         if (n === "family-invites" && window.MOCK_FAM) return window.MOCK_FAM.invites(body, CTX);
-        if (body.action === "invite") { T.profiles.push({ id: uuid(), email: body.email, full_name: body.full_name, role: body.role, active: true }); }
+        if (body.action === "invite") { const id = uuid(); T.profiles.push({ id, email: body.email, full_name: body.full_name, role: body.role, active: true }); return { data: { ok: true, user_id: id }, error: null }; }
         if (body.action === "set_active") T.profiles.find((p) => p.id === body.user_id).active = body.active;
         if (body.action === "view_as") {
           const t = T.profiles.find((p) => p.id === body.user_id);
