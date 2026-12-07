@@ -19,7 +19,7 @@ create table storage.objects (id uuid primary key default gen_random_uuid(), buc
 alter table storage.objects enable row level security;
 grant usage on schema storage to authenticated, anon; grant select, insert, update, delete on storage.objects to authenticated, anon;
 `);
-for (const f of ["supabase/migrations/001_esquema.sql", "supabase/migrations/002_permisos.sql", "supabase/migrations/003_alertas.sql", "supabase/migrations/004_nota_trimestral_automatica.sql", "supabase/migrations/005_practicas_por_items.sql", "supabase/migrations/006_endurecer_permisos.sql", "supabase/migrations/007_search_path.sql", "supabase/migrations/008_report_cards.sql", "supabase/migrations/009_report_comments.sql", "supabase/migrations/010_reading_descriptor.sql", "supabase/migrations/011_planificacion.sql", "supabase/migrations/012_recuperatorio.sql", "supabase/migrations/013_practicas_dos_temas.sql", "supabase/migrations/014_familias.sql", "supabase/migrations/015_envio_informes.sql", "supabase/migrations/017_portal_familias.sql", "supabase/migrations/019_mensajes.sql", "supabase/migrations/021_comunicados_generales.sql", "supabase/migrations/022_modificaciones_dic.sql", "supabase/migrations/023_registro_detallado.sql", "supabase/migrations/024_registro_sin_link.sql", "supabase/migrations/025_super_admin.sql", "supabase/migrations/026_legajos.sql", "datos/carga_alumnos_2027.sql"])
+for (const f of ["supabase/migrations/001_esquema.sql", "supabase/migrations/002_permisos.sql", "supabase/migrations/003_alertas.sql", "supabase/migrations/004_nota_trimestral_automatica.sql", "supabase/migrations/005_practicas_por_items.sql", "supabase/migrations/006_endurecer_permisos.sql", "supabase/migrations/007_search_path.sql", "supabase/migrations/008_report_cards.sql", "supabase/migrations/009_report_comments.sql", "supabase/migrations/010_reading_descriptor.sql", "supabase/migrations/011_planificacion.sql", "supabase/migrations/012_recuperatorio.sql", "supabase/migrations/013_practicas_dos_temas.sql", "supabase/migrations/014_familias.sql", "supabase/migrations/015_envio_informes.sql", "supabase/migrations/017_portal_familias.sql", "supabase/migrations/019_mensajes.sql", "supabase/migrations/021_comunicados_generales.sql", "supabase/migrations/022_modificaciones_dic.sql", "supabase/migrations/023_registro_detallado.sql", "supabase/migrations/024_registro_sin_link.sql", "supabase/migrations/025_super_admin.sql", "supabase/migrations/026_legajos.sql", "supabase/migrations/027_mensajes_tutores.sql", "datos/carga_alumnos_2027.sql"])
   await db.exec(readFileSync(`${P}/${f}`, "utf8"));
 
 const U = { dir: "00000000-0000-0000-0000-000000000001", doc: "00000000-0000-0000-0000-000000000002",
@@ -523,6 +523,22 @@ ok((await as(U.pre, `select * from familias.inbox('inbox')`)).rows.find((r) => r
 let th = (await as(U.pre, `select familias.thread($1) r`, [c1])).rows[0].r;
 ok(th.messages.length === 2 && th.reads.read === 1 && th.reads.total === 1, "el colegio ve los mensajes y que la familia leyó");
 ok((await as(U.fam2, `select familias.thread($1)`, [c1])).error, "otra familia NO abre la conversación");
+
+// Elegir a qué tutores de la familia le llega (padre, madre o ambos).
+ok((await sys(`select family_id from familias.guardians where id=$1`, [luisId]))[0].family_id === famId, "Ana y Luis son de la misma familia");
+const famRow = (await as(U.pre, `select * from familias.families_of_course('J1A') where family_id=$1`, [famId])).rows[0];
+ok(famRow && famRow.guardian_list.length === 2 && famRow.guardian_list.some((g) => g.id === anaId && g.with_app), "el colegio ve los tutores de cada familia para elegir");
+const cL = (await call(U.pre, `select familias.start_conversation('Solo papá', 'Hola Luis', $1, null, '{}', '[]', null, false, array[$2]::uuid[]) r`, [famId, luisId])).rows[0]?.r;
+ok(cL && !(await sees(U.fam, cL)), "un mensaje solo para el padre NO lo ve la madre");
+ok(await notif(U.fam, cL) === 0, "y a la madre no le llega el aviso");
+ok((await as(U.pre, `select familias.thread($1) r`, [cL])).rows[0].r.guardians[0].startsWith("Luis"), "el colegio ve a quién de la familia le llegó");
+const cA = (await call(U.pre, `select familias.start_conversation('Solo mamá', 'Hola Ana', $1, null, '{}', '[]', null, false, array[$2]::uuid[]) r`, [famId, anaId])).rows[0]?.r;
+ok(cA && await sees(U.fam, cA) && await notif(U.fam, cA) === 1, "un mensaje solo para la madre lo ve ella");
+const cB = (await call(U.pre, `select familias.start_conversation('Ambos', 'Hola a los dos', $1, null, '{}', '[]', null, false, array[$2, $3]::uuid[]) r`, [famId, anaId, luisId])).rows[0]?.r;
+ok(cB && (await sys(`select guardian_ids from familias.conversations where id=$1`, [cB]))[0].guardian_ids === null && await sees(U.fam, cB), "a los dos = toda la familia");
+ok((await call(U.pre, `select familias.start_conversation('X', 'Y', $1, null, '{}', '[]', null, false, array[$2]::uuid[]) r`, [fam2Id, anaId])).error, "NO se elige un tutor de otra familia");
+ok((await call(U.pre, `select familias.start_conversation('X', 'Y', $1, null, '{}', '[]', null, false, '{}'::uuid[]) r`, [famId])).error, "hay que elegir al menos un tutor");
+ok((await call(U.fam, `select familias.start_conversation('X', 'Y', null, null, array[$1]::uuid[], '[]', null, false, array[$2]::uuid[]) r`, [U.pre, luisId])).error, "la familia NO elige tutores");
 
 ok(!(await call(U.doc, `select familias.start_conversation('Tarea', 'Recordamos la tarea', $1) r`, [famId])).error, "docente escribe a una familia de su curso");
 ok((await call(U.doc, `select familias.start_conversation('X', 'Y', $1) r`, [fam2Id])).error, "docente NO escribe a familias de otros cursos");

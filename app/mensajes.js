@@ -227,7 +227,7 @@
     const head = th.kind === "announcement" ? `Comunicado · ${esc(th.audience_label)} · de ${esc(th.created_by_name)}${th.staff.length > 1 ? ` · copia: ${esc(th.staff.filter((n) => n !== th.created_by_name).join(", "))}` : ""}`
       : fam ? `Con ${esc(staffNames || "el colegio")}`
       : th.internal ? `Mensaje interno · ${esc(staffNames)}`
-      : `Familia ${esc(th.family_name)}${staffNames ? " · " + esc(staffNames) : ""}`;
+      : `Familia ${esc(th.family_name)}${th.guardians?.length ? ` (solo ${esc(th.guardians.join(", "))})` : ""}${staffNames ? " · " + esc(staffNames) : ""}`;
     const reads = fam ? (th.reads?.school_read_at ? `✓✓ Leído por el colegio · ${full(th.reads.school_read_at)}` : "")
       : th.internal ? (th.reads.staff_readers?.length ? `✓✓ Leído por ${th.reads.staff_readers.map((r) => esc(r.name)).join(", ")}` : "Todavía no lo leyeron")
       : th.kind === "announcement" ? `Leído por ${th.reads.read} de ${th.reads.total} cuentas de familias`
@@ -308,10 +308,14 @@
     $$(`input[name="${id}-all"]`, m).forEach((r) => (r.onchange = () => $$(`#${id} .msg-courses input`, m).forEach((x) => (x.disabled = r.value === "all" && r.checked))));
   }
 
+  // Tutores elegidos de una familia: null = todos (toda la familia).
+  const guardIds = (f) => (!f.guard || f.guard.size >= (f.all?.length ?? 0) ? null : [...f.guard]);
+  const guardText = (f) => { const ids = guardIds(f); return ids ? ` · solo ${esc(f.all.filter((g) => ids.includes(g.id)).map((g) => g.relation).join(" y "))}` : ""; };
+
   async function composeStaff(root) {
     const staff = (check(await fa().rpc("staff_directory")) ?? []).filter((p) => p.user_id !== S.user.id);
     const courses = role() === "docente" ? S.courses.filter((c) => S.access.some((a) => a.course_id === c.id)) : S.courses;
-    const sel = { staff: new Map(), fams: new Map() };   // staff: id → nombre; fams: family_id → { student_id, student_name, label }
+    const sel = { staff: new Map(), fams: new Map() };   // staff: id → nombre; fams: family_id → { student_id, student_name, label, all, guard }
     const m = modal(`<h3>Mensaje nuevo</h3>
       <div class="seg" id="cm-kind"><button data-k="msg" class="on">Mensaje</button><button data-k="ann">Comunicado a cursos</button></div>
       <div id="cm-ann" hidden><label>Familias de</label>${courseChecks("cm-aud")}</div>
@@ -339,7 +343,7 @@
     let kind = "msg", fams = [];
     const paintChips = () => {
       $("#cm-chips", m).innerHTML = [...[...sel.staff].map(([id, n]) => `<span class="rcpt-chip staff">${esc(n)}<button data-unstaff="${id}">×</button></span>`),
-        ...[...sel.fams].map(([id, f]) => `<span class="rcpt-chip fam">Familia ${esc(f.label)}<button data-unfam="${id}">×</button></span>`)].join("")
+        ...[...sel.fams].map(([id, f]) => `<span class="rcpt-chip fam">Familia ${esc(f.label)}${guardText(f)}<button data-unfam="${id}">×</button></span>`)].join("")
         || `<span class="hint">Todavía no elegiste destinatarios.</span>`;
       $$("[data-unstaff]", m).forEach((b) => (b.onclick = () => { sel.staff.delete(b.dataset.unstaff); paintChips(); }));
       $$("[data-unfam]", m).forEach((b) => (b.onclick = () => { sel.fams.delete(b.dataset.unfam); paintChips(); paintFams(); }));
@@ -350,16 +354,28 @@
       // Informe / asistencia: solo con una única familia y su alumno.
       $("#cm-studentatt", m).hidden = !(kind === "msg" && nf === 1);
     };
+    // Al elegir una familia se eligen todos sus tutores; se puede dejar solo al padre o a la madre.
+    const pickFam = (f) => sel.fams.set(f.family_id, { student_id: f.student_id, student_name: f.student_name, label: `${f.family_name} (${f.student_name})`,
+      all: f.guardian_list ?? [], guard: new Set((f.guardian_list ?? []).map((g) => g.id)) });
     const paintFams = () => {
       $("#cm-fams", m).innerHTML = fams.length ? `<button class="link" id="cm-allfams">Elegir todas las familias del curso (${fams.length})</button>`
-        + fams.map((f) => `<label class="check"><input type="checkbox" data-fam="${f.family_id}" ${sel.fams.has(f.family_id) ? "checked" : ""}> ${esc(f.student_name)} · Familia ${esc(f.family_name)}${f.with_app ? "" : ' <span class="chip">sin app</span>'}</label>`).join("")
+        + fams.map((f) => {
+          const s = sel.fams.get(f.family_id);
+          return `<label class="check"><input type="checkbox" data-fam="${f.family_id}" ${s ? "checked" : ""}> ${esc(f.student_name)} · Familia ${esc(f.family_name)}${f.with_app ? "" : ' <span class="chip">sin app</span>'}</label>`
+            + (s && s.all.length > 1 ? `<div class="rcpt-guard"><span class="hint">Le llega a:</span>${s.all.map((g) => `<label class="check"><input type="checkbox" data-guard="${f.family_id}|${g.id}" ${s.guard.has(g.id) ? "checked" : ""}> ${esc(g.relation)} · ${esc(g.name)}${g.with_app ? "" : ' <span class="chip">sin app</span>'}</label>`).join("")}</div>` : "");
+        }).join("")
         : `<p class="hint">Sin familias cargadas en este curso.</p>`;
       $$("[data-fam]", m).forEach((c) => (c.onchange = () => {
         const f = fams.find((x) => x.family_id === c.dataset.fam);
-        if (c.checked) sel.fams.set(f.family_id, { student_id: f.student_id, student_name: f.student_name, label: `${f.family_name} (${f.student_name})` }); else sel.fams.delete(f.family_id);
+        if (c.checked) pickFam(f); else sel.fams.delete(f.family_id);
+        paintChips(); paintFams();
+      }));
+      $$("[data-guard]", m).forEach((c) => (c.onchange = () => {
+        const [famId, gId] = c.dataset.guard.split("|"), s = sel.fams.get(famId);
+        if (c.checked) s.guard.add(gId); else if (s.guard.size > 1) s.guard.delete(gId); else { c.checked = true; return toast("Tiene que llegarle al menos a un tutor.", true); }
         paintChips();
       }));
-      $("#cm-allfams", m)?.addEventListener("click", () => { fams.forEach((f) => sel.fams.set(f.family_id, { student_id: f.student_id, student_name: f.student_name, label: `${f.family_name} (${f.student_name})` })); paintChips(); paintFams(); });
+      $("#cm-allfams", m)?.addEventListener("click", () => { fams.forEach(pickFam); paintChips(); paintFams(); });
     };
     const loadFams = () => run(async () => { fams = check(await fa().rpc("families_of_course", { p_course: $("#cm-course", m).value })) ?? []; paintFams(); });
     $("#cm-course", m).onchange = loadFams; loadFams();
@@ -399,7 +415,7 @@
         if (kind === "ann") id = check(await fa().rpc("send_announcement", { p_subject: subject, p_body: body, p_courses: aud, p_attachments: atts, p_send_at: sendAt, p_draft: draft, p_staff: staffIds }));
         else if (!sel.fams.size) id = check(await fa().rpc("start_conversation", { p_subject: subject, p_body: body, p_staff: staffIds, p_attachments: atts, p_send_at: sendAt, p_draft: draft }));
         else for (const [famId, f] of sel.fams)
-          id = check(await fa().rpc("start_conversation", { p_subject: subject, p_body: body, p_family: famId, p_student: f.student_id, p_staff: staffIds, p_attachments: atts, p_send_at: sendAt, p_draft: draft }));
+          id = check(await fa().rpc("start_conversation", { p_subject: subject, p_body: body, p_family: famId, p_student: f.student_id, p_staff: staffIds, p_attachments: atts, p_send_at: sendAt, p_draft: draft, p_guardians: guardIds(f) }));
         m.remove();
         toast(draft ? "Borrador guardado" : sendAt ? "Mensaje programado" : sel.fams.size > 1 ? `Enviado a ${sel.fams.size} familias` : "Enviado");
         M.box = draft ? "drafts" : sendAt ? "scheduled" : "inbox"; M.conv = sel.fams.size > 1 ? null : id; MSG.inbox(root);
