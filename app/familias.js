@@ -116,7 +116,6 @@
   };
   document.addEventListener("click", (e) => {
     const b = e.target.closest("[data-fam-tab]"); if (!b) return;
-    if (b.dataset.famTab === "msg" && window.MSG.openMobile()) return;   // en el celular: versión para el teléfono
     F.tab = b.dataset.famTab; F.repOpen = null; F.famStudent = null;
     $$("[data-fam-tab]").forEach((x) => x.classList.toggle("active", x === b));
     renderFam();

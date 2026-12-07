@@ -24,7 +24,25 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 .mv-icon { border: 0; background: none; color: inherit; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; cursor: pointer; flex: none; }
 .mv-icon:active { background: rgba(255,255,255,.15); }
 .mv-link { display: block; text-align: center; color: var(--navy-2); margin-top: 1rem; font-size: .9rem; }
-.mv-err { color: var(--accent); text-align: center; min-height: 1.2em; font-size: .9rem; }
+.mv-err { color: var(--accent); text-align: center; min-height: 1.2em; font-size: .9rem; line-height: 1.4; }
+.mv-err.ok { color: var(--navy-2); }
+button.mv-link { border: 0; background: none; width: 100%; text-decoration: underline; cursor: pointer; padding: .4rem; }
+button.mv-link:disabled { text-decoration: none; color: var(--muted); }
+.mv-sub { color: var(--muted); font-size: .92rem; margin: -.6rem 0 1.1rem; }
+/* Informe mensual */
+.mv-rep-head { display: flex; gap: .7rem; align-items: center; margin-bottom: .6rem; }
+.mv-rep-head img { width: 40px; }
+.mv-rep-head small { display: block; color: var(--muted); }
+.mv-report h4 { margin: 1.1rem 0 .4rem; color: var(--navy); font-size: .95rem; }
+.mv-rows { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.mv-rows div { display: flex; gap: .6rem; justify-content: space-between; align-items: baseline; padding: .55rem .7rem; border-bottom: 1px solid var(--line); font-size: .9rem; }
+.mv-rows div:last-child { border-bottom: 0; }
+.mv-rows small { display: block; color: var(--muted); font-size: .78rem; }
+.mv-rows b { font-size: 1.05rem; flex: none; }
+.mv-rows .off { background: var(--hl); }
+.mv-low { color: var(--accent); }
+.mv-rep-comment { background: var(--hl); border-radius: 10px; padding: .7rem; white-space: pre-wrap; margin: 0; }
+.mv-rep-foot { color: var(--muted); font-size: .8rem; margin-top: .8rem; }
 
 /* ---------- ingreso ---------- */
 .mv-center { min-height: 100dvh; display: grid; place-items: center; padding: calc(16px + var(--top)) 16px calc(16px + var(--bot)); }

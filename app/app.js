@@ -5,7 +5,7 @@
 
 const CFG = window.FARMINGDALE_CONFIG;
 // Se captura antes de que supabase-js limpie la URL (invitación / recuperación).
-const ARRIVAL = new URLSearchParams(location.hash.slice(1)).get("type");
+let ARRIVAL = new URLSearchParams(location.hash.slice(1)).get("type");
 // Link del mail vencido, ya usado o anulado por un pedido más nuevo: Supabase vuelve con #error=...
 const ARRIVAL_ERROR = (() => { const h = new URLSearchParams(location.hash.slice(1)); return h.get("error_code") || h.get("error"); })();
 // "Ver como" (Dirección abre la sesión de otro usuario en una pestaña nueva): la sesión se guarda en
@@ -179,7 +179,7 @@ $("#password-form").addEventListener("submit", async (e) => {
   if (f.get("p1") !== f.get("p2")) return ($("#password-msg").textContent = "Las contraseñas no coinciden.");
   const { error } = await sb.auth.updateUser({ password: f.get("p1") });
   if (error) return ($("#password-msg").textContent = traducir(error.message));
-  S.mustSetPassword = false;
+  S.mustSetPassword = false; ARRIVAL = null;   // ya eligió la contraseña: no volver a pedirla
   await sb.rpc("password_changed");   // si era una contraseña provisoria, deja de pedirla
   toast("Contraseña guardada");
   start();
@@ -193,7 +193,10 @@ $$(".logout").forEach((b) => b.addEventListener("click", async () => {
     window.close();
     return location.replace(location.pathname + location.search);
   }
-  await sb.auth.signOut(); location.reload();
+  await sb.auth.signOut();
+  // En el celular la app completa solo se abre desde Mensajes: al salir, vuelve ahí.
+  if (window.FD_IS_PHONE) return location.replace("mensajes.html");
+  location.reload();
 }));
 
 sb.auth.onAuthStateChange((event) => {
@@ -253,7 +256,11 @@ async function start() {
     sel.value = S.course ?? ""; $("#sel-term").value = S.term;
     // Impresión entra directo a su lista y Preceptoría a Families & Attendance (no ven Evaluaciones).
     const r = S.profile.role;
-    if (r === "familia") enterPortal();
+    // Desde el celular se llega acá solo eligiendo una sección en Mensajes (?seccion=...).
+    const want = new URLSearchParams(location.search).get("seccion");
+    if (window.FD_IS_PHONE) showPhoneBack();
+    if (want && r !== "familia") goSection(want);
+    else if (r === "familia") enterPortal();
     else if (r === "impresion" && sectionOn("planificacion")) enterPlan();
     else if (r === "preceptoria" && sectionOn("familias")) enterFam();
     else enterHub();
@@ -395,8 +402,10 @@ async function flushPlan() {
 // Botones de navegación: "Entrar" en las tarjetas del hub y "← Inicio" en cada módulo.
 document.addEventListener("click", async (e) => {
   const g = e.target.closest("[data-enter],[data-go]"); if (!g) return;
-  const target = g.dataset.enter || g.dataset.go;
   await flushPlan();
+  goSection(g.dataset.enter || g.dataset.go);
+});
+function goSection(target) {
   const role = S.profile?.role;
   if (role === "familia") return;   // las familias solo usan su portal
   if (target === "super") return enterSuper();
@@ -406,7 +415,16 @@ document.addEventListener("click", async (e) => {
   else if (target === "familias" && role !== "impresion") enterFam();
   else if (target === "admin") enterAdmin();
   else if (target === "hub" && (!["impresion", "preceptoria"].includes(role) || !sectionOn(role === "impresion" ? "planificacion" : "familias"))) enterHub();
-});
+  else if (target !== "hub") enterHub();   // sección desconocida o sin permiso: al inicio
+}
+// En el celular: botón fijo para volver a Mensajes (la versión para el teléfono).
+function showPhoneBack() {
+  if ($("#phone-back")) return;
+  const a = document.createElement("a");
+  a.id = "phone-back"; a.className = "phone-back"; a.href = "mensajes.html";
+  a.innerHTML = "💬 Mensajes";
+  document.body.appendChild(a);
+}
 function localGet(k) { try { return localStorage.getItem("fd_" + k); } catch { return null; } }
 function localSet(k, v) { try { localStorage.setItem("fd_" + k, v); } catch { /* sin almacenamiento */ } }
 
