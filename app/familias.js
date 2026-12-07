@@ -99,18 +99,21 @@
   window.FAMX = { get F() { return F; }, get famData() { return famData; }, box, courseSelect: (...a) => courseSelect(...a), courseName: (id) => courseName(id),
     loadFamilies: () => loadFamilies(), allStudents: () => allStudents(), renderFamilyDetail: (sid) => renderFamilyDetail(sid), renderFam: () => renderFam() };
 
-  window.enterFam = async function enterFam() {
+  // mode "msg" = tarjeta Mensajes (Mensajes + Calendario); "fam" = Families & Attendance (lo demás).
+  window.enterFam = async function enterFam(mode = "fam") {
     show("fam");
     paintWho();
-    $("#view-fam [data-go=\"hub\"]").hidden = role() === "preceptoria";
+    F.mode = mode;
+    $("#fam-brand").textContent = mode === "msg" ? "Mensajes" : "Families & Attendance";
     F.course ??= S.course && S.courses.some((c) => c.id === S.course) ? S.course : S.courses[0]?.id ?? null;
     F.date ??= todayIso();
     F.calMonth ??= monthStart(F.date);
     F.repMonth ??= addMonths(todayIso(), -1);
-    const tabs = [["msg", "Mensajes"], ["cal", "Calendario"], ["asis", "Asistencia"], ["fam", isStaff() ? "Legajos" : "Contactos"], ["inf", "Informes mensuales"]];
-    if (isStaff()) tabs.push(["app", "App familias"], ["imp", "Importar Excel"], ["cfg", "Ajustes"]);
+    const tabs = mode === "msg" ? [["msg", "Mensajes"], ["cal", "Calendario"]] : [["asis", "Asistencia"], ["fam", isStaff() ? "Legajos" : "Contactos"], ["inf", "Informes mensuales"]];
+    if (mode !== "msg" && isStaff()) tabs.push(["app", "App familias"], ["imp", "Importar Excel"], ["cfg", "Ajustes"]);
     for (let i = tabs.length - 1; i >= 0; i--) if (!sectionOn("fam_" + tabs[i][0])) tabs.splice(i, 1);   // 025
-    if (!tabs.some(([k]) => k === F.tab)) F.tab = "msg";
+    if (!tabs.some(([k]) => k === F.tab)) F.tab = tabs[0]?.[0] ?? null;
+    if (!F.tab) return (box().innerHTML = `<div class="empty">No hay secciones habilitadas acá.</div>`, $("#fam-tabs").innerHTML = "");
     $("#fam-tabs").innerHTML = tabs.map(([k, l]) => `<button data-fam-tab="${k}" class="${F.tab === k ? "active" : ""}">${l}</button>`).join("");
     renderFam();
   };
@@ -121,7 +124,7 @@
     renderFam();
   });
   function renderFam() {
-    if (!sectionOn("fam_" + F.tab)) return (box().innerHTML = `<div class="empty">Esta sección no está habilitada.</div>`);
+    if (!F.tab || !sectionOn("fam_" + F.tab)) return (box().innerHTML = `<div class="empty">Esta sección no está habilitada.</div>`);
     const v = { msg: () => window.MSG.inbox(box()), cal: () => window.MSG.calendar(box()), asis: renderAsis, fam: isStaff() ? window.LEG.render : renderContactos, inf: renderInformes, app: renderAppFamilias, imp: renderImport, cfg: renderAjustes }[F.tab];
     run(v);
   }
