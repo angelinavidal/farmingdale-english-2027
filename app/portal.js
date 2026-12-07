@@ -37,6 +37,7 @@
   };
   document.addEventListener("click", (e) => {
     const b = e.target.closest("[data-ptab]"); if (!b) return;
+    if (b.dataset.ptab === "mensajes" && window.MSG.openMobile()) return;   // en el celular: versión para el teléfono
     P.tab = b.dataset.ptab; P.report = null; renderPortal(); window.scrollTo(0, 0);
   });
   // Secciones habilitadas (025).
