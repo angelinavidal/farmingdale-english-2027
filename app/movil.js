@@ -206,7 +206,7 @@
       S.secs = Object.fromEntries((secs.data ?? []).map((r) => [r.key, r.enabled])); S.isSuper = sup.data === true;
       const others = otherSections().length ? " Podés entrar a tus otras secciones:" : "";
       if (!["direccion", "preceptoria", "docente", "consulta", "familia"].includes(role())) return note("Tu usuario no usa Mensajes." + others);
-      if (!S.isSuper && (S.secs.familias === false || S.secs.fam_msg === false)) return note("Mensajes no está habilitado por el momento." + others);
+      if (!S.isSuper && (S.secs[isFamily() ? "familias" : "mensajes"] === false || S.secs.fam_msg === false)) return note("Mensajes no está habilitado por el momento." + others);
       if (!isFamily()) {
         S.access = check(await sb.from("course_access").select("course_id, can_edit").eq("user_id", S.user.id)) ?? [];
         S.courses = check(await sb.from("courses").select("*").order("level").order("division")) ?? [];

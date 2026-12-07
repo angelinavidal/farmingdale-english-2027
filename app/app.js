@@ -254,7 +254,7 @@ async function start() {
     S.course = S.courses.some((c) => c.id === saved) ? saved : S.courses[0]?.id ?? null;
     S.term = Number(localGet("term")) || 1;
     sel.value = S.course ?? ""; $("#sel-term").value = S.term;
-    // Impresión entra directo a su lista y Preceptoría a Families & Attendance (no ven Evaluaciones).
+    // Impresión entra directo a su lista; los demás (Preceptoría incluida) eligen en el inicio.
     const r = S.profile.role;
     // Desde el celular se llega acá solo eligiendo una sección en Mensajes (?seccion=...).
     const want = new URLSearchParams(location.search).get("seccion");
@@ -262,7 +262,6 @@ async function start() {
     if (want && r !== "familia") goSection(want);
     else if (r === "familia") enterPortal();
     else if (r === "impresion" && sectionOn("planificacion")) enterPlan();
-    else if (r === "preceptoria" && sectionOn("familias")) enterFam();
     else enterHub();
   });
 }
@@ -310,7 +309,7 @@ function paintHubCards() {
   const role = S.profile?.role;
   const allowed = {
     evaluaciones: !["impresion", "preceptoria"].includes(role), planificacion: role !== "preceptoria",
-    familias: role !== "impresion", admin: isDir(),
+    familias: role !== "impresion", mensajes: role !== "impresion", admin: isDir(),
   };
   let visible = 0;
   $$(".hub-card[data-enter]").forEach((c) => {
@@ -323,8 +322,9 @@ function paintHubCards() {
 const SECTION_LIST = [
   ["evaluaciones", "Student Assessment & Progress", "Evaluaciones, notas, Report Cards y alumnos"],
   ["planificacion", "Curriculum & Planning", "Planificación e impresión"],
+  ["mensajes", "Mensajes", "Mensajes, comunicados y calendario (personal del colegio)", [["fam_msg", "Mensajes"], ["fam_cal", "Calendario"]]],
   ["familias", "Families & Attendance", "Incluye el portal de los padres", [
-    ["fam_msg", "Mensajes"], ["fam_cal", "Calendario"], ["fam_asis", "Asistencia"], ["fam_fam", "Legajos / Contactos"],
+    ["fam_asis", "Asistencia"], ["fam_fam", "Legajos / Contactos"],
     ["fam_inf", "Informes mensuales"], ["fam_app", "App familias"], ["fam_imp", "Importar Excel"], ["fam_cfg", "Ajustes"]]],
   ["admin", "Administrator", "Usuarios, roles y registro de cambios (Dirección)"],
 ];
@@ -409,12 +409,13 @@ function goSection(target) {
   const role = S.profile?.role;
   if (role === "familia") return;   // las familias solo usan su portal
   if (target === "super") return enterSuper();
-  if (["evaluaciones", "planificacion", "familias"].includes(target) && !sectionOn(target)) return enterHub();
+  if (["evaluaciones", "planificacion", "familias", "mensajes"].includes(target) && !sectionOn(target)) return enterHub();
   if (target === "evaluaciones" && !["impresion", "preceptoria"].includes(role)) enterEvaluaciones();
   else if (target === "planificacion" && role !== "preceptoria") enterPlan();
-  else if (target === "familias" && role !== "impresion") enterFam();
+  else if (target === "familias" && role !== "impresion") enterFam("fam");
+  else if (target === "mensajes" && role !== "impresion") enterFam("msg");
   else if (target === "admin") enterAdmin();
-  else if (target === "hub" && (!["impresion", "preceptoria"].includes(role) || !sectionOn(role === "impresion" ? "planificacion" : "familias"))) enterHub();
+  else if (target === "hub" && (role !== "impresion" || !sectionOn("planificacion"))) enterHub();
   else if (target !== "hub") enterHub();   // sección desconocida o sin permiso: al inicio
 }
 // En el celular: botón fijo para volver a Mensajes (la versión para el teléfono).

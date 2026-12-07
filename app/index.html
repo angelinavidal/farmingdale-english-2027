@@ -93,8 +93,15 @@
         <button class="hub-card" data-enter="familias" style="--c:#2f5d8a;--c-soft:#e8eff7">
           <span class="hub-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="7" r="3" /><circle cx="17" cy="9" r="2.4" /><path d="M2.5 19.5c.5-3.4 2.7-5.3 5.5-5.3s5 1.9 5.5 5.3" /><path d="M13.5 15.2c1-.9 2.2-1.4 3.5-1.4 2.3 0 4 1.6 4.5 4.6" /></svg></span>
           <span class="hub-card-title">Families &amp; Attendance</span>
-          <span class="hub-card-text">Mensajes y comunicados con las familias, calendario, asistencia e informes mensuales.</span>
-          <span class="hub-tags"><span>Mensajes</span><span>Calendario</span><span>Asistencia</span><span>Informes</span></span>
+          <span class="hub-card-text">Asistencia, legajos e informes mensuales de los alumnos y sus familias.</span>
+          <span class="hub-tags"><span>Asistencia</span><span>Legajos</span><span>Informes</span></span>
+          <span class="hub-card-go">Entrar <span class="hub-arrow">→</span></span>
+        </button>
+        <button class="hub-card" data-enter="mensajes" style="--c:#2a7f8f;--c-soft:#e4f3f5">
+          <span class="hub-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z" /><path d="M8 9.5h8M8 12.5h5" /></svg></span>
+          <span class="hub-card-title">Mensajes</span>
+          <span class="hub-card-text">Mensajes y comunicados con las familias y el personal, y el calendario del colegio.</span>
+          <span class="hub-tags"><span>Mensajes</span><span>Comunicados</span><span>Calendario</span></span>
           <span class="hub-card-go">Entrar <span class="hub-arrow">→</span></span>
         </button>
         <button class="hub-card only-dir" data-enter="admin" hidden style="--c:#7a1f2b;--c-soft:#f6e9eb">
@@ -149,7 +156,7 @@
   <div id="view-fam" hidden>
     <header class="topbar">
       <button class="ghost" data-go="hub">← Inicio</button>
-      <div class="brand-sm"><span class="crest-badge"><img src="img/escudo.png" alt=""></span><span class="brand-name">Families &amp; Attendance</span> <span class="brand-sub">English 2027</span></div>
+      <div class="brand-sm"><span class="crest-badge"><img src="img/escudo.png" alt=""></span><span class="brand-name" id="fam-brand">Families &amp; Attendance</span> <span class="brand-sub">English 2027</span></div>
       <div class="spacer"></div>
       <div class="who"><span id="fam-who-name"></span> <span id="fam-who-role" class="pill"></span></div>
       <button class="logout ghost">Exit</button>
