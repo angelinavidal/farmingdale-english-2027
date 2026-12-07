@@ -19,7 +19,7 @@ create table storage.objects (id uuid primary key default gen_random_uuid(), buc
 alter table storage.objects enable row level security;
 grant usage on schema storage to authenticated, anon; grant select, insert, update, delete on storage.objects to authenticated, anon;
 `);
-for (const f of ["supabase/migrations/001_esquema.sql", "supabase/migrations/002_permisos.sql", "supabase/migrations/003_alertas.sql", "supabase/migrations/004_nota_trimestral_automatica.sql", "supabase/migrations/005_practicas_por_items.sql", "supabase/migrations/006_endurecer_permisos.sql", "supabase/migrations/007_search_path.sql", "supabase/migrations/008_report_cards.sql", "supabase/migrations/009_report_comments.sql", "supabase/migrations/010_reading_descriptor.sql", "supabase/migrations/011_planificacion.sql", "supabase/migrations/012_recuperatorio.sql", "supabase/migrations/013_practicas_dos_temas.sql", "supabase/migrations/014_familias.sql", "supabase/migrations/015_envio_informes.sql", "supabase/migrations/017_portal_familias.sql", "supabase/migrations/019_mensajes.sql", "supabase/migrations/021_comunicados_generales.sql", "supabase/migrations/022_modificaciones_dic.sql", "supabase/migrations/023_registro_detallado.sql", "supabase/migrations/024_registro_sin_link.sql", "supabase/migrations/025_super_admin.sql", "supabase/migrations/026_legajos.sql", "supabase/migrations/027_mensajes_tutores.sql", "supabase/migrations/028_seccion_mensajes.sql", "datos/carga_alumnos_2027.sql"])
+for (const f of ["supabase/migrations/001_esquema.sql", "supabase/migrations/002_permisos.sql", "supabase/migrations/003_alertas.sql", "supabase/migrations/004_nota_trimestral_automatica.sql", "supabase/migrations/005_practicas_por_items.sql", "supabase/migrations/006_endurecer_permisos.sql", "supabase/migrations/007_search_path.sql", "supabase/migrations/008_report_cards.sql", "supabase/migrations/009_report_comments.sql", "supabase/migrations/010_reading_descriptor.sql", "supabase/migrations/011_planificacion.sql", "supabase/migrations/012_recuperatorio.sql", "supabase/migrations/013_practicas_dos_temas.sql", "supabase/migrations/014_familias.sql", "supabase/migrations/015_envio_informes.sql", "supabase/migrations/017_portal_familias.sql", "supabase/migrations/019_mensajes.sql", "supabase/migrations/021_comunicados_generales.sql", "supabase/migrations/022_modificaciones_dic.sql", "supabase/migrations/023_registro_detallado.sql", "supabase/migrations/024_registro_sin_link.sql", "supabase/migrations/025_super_admin.sql", "supabase/migrations/026_legajos.sql", "supabase/migrations/027_mensajes_tutores.sql", "supabase/migrations/028_seccion_mensajes.sql", "supabase/migrations/029_roles_personalizados.sql", "datos/carga_alumnos_2027.sql"])
   await db.exec(readFileSync(`${P}/${f}`, "utf8"));
 
 const U = { dir: "00000000-0000-0000-0000-000000000001", doc: "00000000-0000-0000-0000-000000000002",
@@ -745,6 +745,29 @@ ok((await as(U.con, `select enabled from app_sections where key='familias'`)).ro
 ok((await as(null, `select * from app_sections`)).error, "sin login no se leen las secciones");
 ok((await as(SUP, `update app_sections set enabled=true where key='mensajes' returning key`)).rows?.length === 1, "Mensajes es una sección propia que el Super Administrador habilita");
 ok((await as(U.dir, `update profiles set active=false where id='${SUP}'`)).error && (await as(U.dir, `update profiles set role='docente' where id='${SUP}'`)).error, "Dirección no desactiva ni cambia el rol del super");
+
+// 029: Roles personalizados
+const mk = `insert into custom_roles (name, base_role, sections) values ('Coordinación', 'consulta', '{evaluaciones,planificacion}') returning id`;
+ok((await as(U.dir, mk)).error, "Dirección NO crea roles personalizados");
+const cr = await as(SUP, mk);
+ok(!cr.error, "el Super Administrador crea un rol personalizado");
+const crid = cr.rows?.[0]?.id;
+ok((await as(SUP, `insert into custom_roles (name, base_role) values (' coordinación ', 'docente')`)).error, "no se repite el nombre de un rol");
+ok((await as(SUP, `insert into custom_roles (name, base_role) values ('Padres', 'familia')`)).error, "un rol personalizado no puede ser de familia");
+ok((await as(U.con, `select name from custom_roles`)).rows?.length === 1, "los usuarios leen los roles");
+ok((await as(U.nad, `select name from custom_roles`)).rows?.length === 0, "un usuario sin rol no ve los roles");
+await as(U.con, `update profiles set custom_role_id='${crid}' where id='${U.con}'`);
+ok((await db.query(`select custom_role_id from profiles where id='${U.con}'`)).rows[0].custom_role_id === null, "consulta sigue sin rol personalizado");
+ok(!(await as(U.dir, `update profiles set custom_role_id='${crid}', role='direccion' where id='${U.con}'`)).error, "Dirección asigna el rol personalizado");
+ok((await db.query(`select role from profiles where id='${U.con}'`)).rows[0].role === "consulta", "el usuario toma el rol base (consulta), aunque se mande otro");
+ok((await as(U.con, `select c.name from custom_roles c join profiles p on p.custom_role_id = c.id where p.id = auth.uid()`)).rows?.[0]?.name === "Coordinación", "cada uno lee su rol personalizado");
+ok(!(await as(SUP, `update custom_roles set base_role='docente' where id='${crid}'`)).error
+  && (await db.query(`select role from profiles where id='${U.con}'`)).rows[0].role === "docente", "cambiar el rol base cambia a sus usuarios");
+ok((await as(U.dir, `update custom_roles set name='X' where id='${crid}' returning id`)).rows?.length === 0, "Dirección NO modifica roles personalizados");
+ok(!(await as(SUP, `delete from custom_roles where id='${crid}'`)).error
+  && (await db.query(`select role, custom_role_id from profiles where id='${U.con}'`)).rows[0].custom_role_id === null, "al borrar el rol, el usuario queda con su rol base");
+const rf = (await as(U.dir, `select * from audit_feed(500, 0, null, 'admin', false) where table_name = 'custom_roles'`)).rows;
+ok(rf?.length >= 2 && rf.every((r) => r.item === "Rol Coordinación"), "el registro de cambios muestra los roles en Administrator");
 
 console.log(fails ? `\n${fails} FALLAS` : "\nTodo OK");
 process.exit(fails ? 1 : 0);

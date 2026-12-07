@@ -204,6 +204,11 @@
       // Secciones habilitadas por el Super Administrador (025).
       const [secs, sup] = await Promise.all([sb.from("app_sections").select("key, enabled"), sb.rpc("is_super")]);
       S.secs = Object.fromEntries((secs.data ?? []).map((r) => [r.key, r.enabled])); S.isSuper = sup.data === true;
+      // Rol personalizado (029): lo que el rol no incluye queda como oculto.
+      if (!S.isSuper && S.profile.custom_role_id) {
+        const { data: cr } = await sb.from("custom_roles").select("name, sections").eq("id", S.profile.custom_role_id).maybeSingle();
+        if (cr) { S.customRoleName = cr.name; for (const k of Object.keys(S.secs)) if (!(cr.sections ?? []).includes(k)) S.secs[k] = false; }
+      }
       const others = otherSections().length ? " Podés entrar a tus otras secciones:" : "";
       if (!["direccion", "preceptoria", "docente", "consulta", "familia"].includes(role())) return note("Tu usuario no usa Mensajes." + others);
       if (!S.isSuper && (S.secs[isFamily() ? "familias" : "mensajes"] === false || S.secs.fam_msg === false)) return note("Mensajes no está habilitado por el momento." + others);
@@ -211,7 +216,7 @@
         S.access = check(await sb.from("course_access").select("course_id, can_edit").eq("user_id", S.user.id)) ?? [];
         S.courses = check(await sb.from("courses").select("*").order("level").order("division")) ?? [];
       }
-      $("#who").textContent = `${S.profile.full_name || S.profile.email.replace("@" + USER_DOMAIN, "")} · ${ROLE_ES[role()] ?? ""}`;
+      $("#who").textContent = `${S.profile.full_name || S.profile.email.replace("@" + USER_DOMAIN, "")} · ${S.customRoleName ?? ROLE_ES[role()] ?? ""}`;
       $("#btn-new").hidden = !canWrite();
       history.replaceState({ v: "inbox" }, "");
       show("inbox");

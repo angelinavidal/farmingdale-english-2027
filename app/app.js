@@ -31,6 +31,7 @@ const ROLE_LABEL = { direccion: "Dirección", docente: "Docente", consulta: "Con
 const S = {
   user: null, profile: null, access: [], courses: [], subjects: [],
   course: null, term: 1, tab: "general", students: [],
+  customRole: null, customRoles: [],
 };
 
 // ---------- utilidades ----------
@@ -280,7 +281,7 @@ function showViewAsBar() {
 // ---------- Hub: después del login, elegir Evaluaciones o Planificación ----------
 function paintWho() {
   const name = S.profile?.full_name || S.profile?.email || "";
-  const role = S.isSuper ? "Super Administrador" : ROLE_LABEL[S.profile?.role] ?? "";
+  const role = S.isSuper ? "Super Administrador" : S.customRole?.name ?? ROLE_LABEL[S.profile?.role] ?? "";
   for (const p of ["", "super-", "hub-", "plan-", "admin-", "fam-"]) {
     $("#" + p + "who-name").textContent = name;
     $("#" + p + "who-role").textContent = role;
@@ -290,7 +291,7 @@ function enterHub() {
   show("hub");
   paintWho();
   paintHubCards();
-  loadSections().then(paintHubCards);   // por si cambiaron mientras la sesión estaba abierta
+  loadSections().then(() => { paintHubCards(); paintWho(); });   // por si cambiaron mientras la sesión estaba abierta
   $("#hub-greeting").textContent = `${greeting()}, ${firstName()}`;
   const today = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   $("#hub-date").textContent = `${today} · ${TERM_NAME[S.term] ?? TERM_NAME[1]}`;
@@ -303,14 +304,22 @@ async function loadSections() {
     if (!rows.error) S.sections = Object.fromEntries((rows.data ?? []).map((r) => [r.key, r.enabled]));
     if (!sup.error) S.isSuper = sup.data === true;
   } catch { /* sin la migración 025 o sin conexión: queda como estaba */ }
+  // Rol personalizado (029): limita las secciones que ve el usuario.
+  S.customRole = null;
+  if (S.profile?.custom_role_id) try {
+    const { data } = await sb.from("custom_roles").select("*").eq("id", S.profile.custom_role_id).maybeSingle();
+    S.customRole = data ?? null;
+  } catch { /* sin la migración 029 */ }
 }
-window.sectionOn = (key) => !!S.isSuper || S.sections?.[key] !== false;
+// Una sección se ve si el Super Administrador la dejó habilitada y, con rol personalizado, si el rol la incluye.
+window.sectionOn = (key) => !!S.isSuper || (S.sections?.[key] !== false && (!S.customRole || (S.customRole.sections ?? []).includes(key)));
+// Tarjetas del inicio a las que puede entrar cada rol (base) por sus permisos.
+const roleSections = (role) => ({
+  evaluaciones: !["impresion", "preceptoria"].includes(role), planificacion: role !== "preceptoria",
+  familias: role !== "impresion", mensajes: role !== "impresion", admin: role === "direccion",
+});
 function paintHubCards() {
-  const role = S.profile?.role;
-  const allowed = {
-    evaluaciones: !["impresion", "preceptoria"].includes(role), planificacion: role !== "preceptoria",
-    familias: role !== "impresion", mensajes: role !== "impresion", admin: isDir(),
-  };
+  const allowed = roleSections(S.profile?.role);
   let visible = 0;
   $$(".hub-card[data-enter]").forEach((c) => {
     const k = c.dataset.enter;
@@ -336,7 +345,8 @@ async function enterSuper() {
   const box = (k, label, hint) => `<label class="sec-row"><input type="checkbox" data-section="${k}" ${S.sections?.[k] !== false ? "checked" : ""}><span><b>${esc(label)}</b>${hint ? `<small>${esc(hint)}</small>` : ""}</span></label>`;
   $("#super-main").innerHTML = `<div class="card sec-card"><h2>Secciones habilitadas</h2>
     <p class="muted">Lo que destildes deja de aparecerles a los demás usuarios. Vos seguís viendo todo. Cada rol conserva sus permisos: tildar una sección no le da acceso a quien no lo tenía.</p>
-    ${SECTION_LIST.map(([k, label, hint, subs]) => box(k, label, hint) + (subs ? `<div class="sec-subs">${subs.map(([sk, l]) => box(sk, l)).join("")}</div>` : "")).join("")}</div>`;
+    ${SECTION_LIST.map(([k, label, hint, subs]) => box(k, label, hint) + (subs ? `<div class="sec-subs">${subs.map(([sk, l]) => box(sk, l)).join("")}</div>` : "")).join("")}</div>
+    <div class="card sec-card" id="roles-card"></div>`;
   $$("[data-section]").forEach((i) => (i.onchange = () => run(async () => {
     i.disabled = true;
     try {
@@ -346,7 +356,113 @@ async function enterSuper() {
       toast(i.checked ? "Sección habilitada" : "Sección oculta");
     } catch (e) { i.checked = !i.checked; throw e; } finally { i.disabled = false; }
   })));
+  run(renderRoles);
 }
+
+// ---------- Roles personalizados (029) ----------
+// El Super Administrador los crea; Dirección los asigna en Administrator.
+// Rol base = qué datos ve y cambia (las reglas de la base); secciones = qué pantallas ve (nunca más que su base).
+const BASE_ROLE_HINT = {
+  direccion: "Ve y edita todo; administra usuarios",
+  docente: "Carga notas en los cursos que se le asignen con edición",
+  consulta: "Solo lectura de los cursos que se le asignen",
+  impresion: "Solo la lista de impresión de Planificación",
+  preceptoria: "Asistencia, familias y legajos de todo el colegio",
+};
+const BASE_ROLES = ["docente", "consulta", "impresion", "preceptoria", "direccion"];
+async function loadCustomRoles() {
+  try {
+    const { data, error } = await sb.from("custom_roles").select("*").order("name");
+    S.customRoles = error ? [] : data ?? [];
+  } catch { S.customRoles = []; }
+  return S.customRoles;
+}
+async function renderRoles() {
+  const card = $("#roles-card"); if (!card) return;
+  const [roles, users] = await Promise.all([loadCustomRoles(), fetchAll(() => sb.from("profiles").select("id, custom_role_id"))]);
+  const count = {}; users.forEach((u) => u.custom_role_id && (count[u.custom_role_id] = (count[u.custom_role_id] ?? 0) + 1));
+  // "Families & Attendance (Asistencia, Ajustes)": cada sección con las partes que incluye.
+  const secText = (keys) => SECTION_LIST.filter(([k]) => keys.includes(k)).map(([k, l, , subs]) => {
+    const in_ = (subs ?? []).filter(([sk]) => keys.includes(sk)).map(([, sl]) => sl);
+    return esc(l) + (subs ? ` (${in_.length === subs.length ? "completa" : in_.length ? esc(in_.join(", ")) : "sin partes"})` : "");
+  }).join(" · ");
+  card.innerHTML = `<div class="toolbar" style="margin:0"><h2 style="margin:0">Roles</h2><span class="spacer"></span><button class="primary" id="role-new">+ Nuevo rol</button></div>
+    <p class="muted">Creá roles con el nombre que quieras (por ejemplo “Coordinación de Primaria”) y elegí qué secciones ven. Dirección los asigna a cada usuario en Administrator. Cada rol se apoya en un <b>rol base</b>, que define qué datos puede ver y cambiar.</p>
+    ${roles.length ? roles.map((r) => `<div class="sec-row role-row"><span style="flex:1"><b>${esc(r.name)}</b>
+        <small>Base: ${esc(ROLE_LABEL[r.base_role])} · ${count[r.id] ?? 0} usuario${count[r.id] === 1 ? "" : "s"}${r.description ? " · " + esc(r.description) : ""}</small>
+        <small>${secText(r.sections ?? []) || "Sin secciones"}</small></span>
+        <span class="row-actions"><button data-role-edit="${r.id}">Editar</button><button class="danger" data-role-del="${r.id}">Borrar</button></span></div>`).join("")
+      : `<p class="hint">Todavía no hay roles personalizados.</p>`}
+    <div id="role-editor"></div>`;
+  $("#role-new").onclick = () => editRole(null);
+  $$("[data-role-edit]", card).forEach((b) => (b.onclick = () => editRole(roles.find((r) => r.id === b.dataset.roleEdit))));
+  $$("[data-role-del]", card).forEach((b) => (b.onclick = () => run(async () => {
+    const r = roles.find((x) => x.id === b.dataset.roleDel), n = count[r.id] ?? 0;
+    if (!confirm(`¿Borrar el rol “${r.name}”?` + (n ? ` ${n} usuario${n > 1 ? "s quedan" : " queda"} con el rol base (${ROLE_LABEL[r.base_role]}).` : ""))) return;
+    check(await sb.from("custom_roles").delete().eq("id", r.id));
+    toast("Rol borrado"); renderRoles();
+  })));
+}
+function editRole(r) {
+  const box = $("#role-editor");
+  const has = new Set(r?.sections ?? SECTION_LIST.flatMap(([k, , , subs]) => [k, ...(subs ?? []).map(([sk]) => sk)]));
+  const box1 = (k, label, hint) => `<label class="sec-row"><input type="checkbox" data-rsec="${k}" ${has.has(k) ? "checked" : ""}><span><b>${esc(label)}</b>${hint ? `<small>${esc(hint)}</small>` : ""}</span></label>`;
+  box.innerHTML = `<div class="panel" style="margin-top:1rem">
+    <h2>${r ? "Editar rol" : "Nuevo rol"}</h2>
+    <div class="row">
+      <label>Nombre <input id="r-name" maxlength="60" value="${esc(r?.name ?? "")}" placeholder="Ej.: Coordinación de Primaria"></label>
+      <label>Rol base <select id="r-base">${BASE_ROLES.map((b) => `<option value="${b}" ${(r?.base_role ?? "docente") === b ? "selected" : ""}>${ROLE_LABEL[b]}</option>`).join("")}</select></label>
+    </div>
+    <p class="hint" id="r-base-hint"></p>
+    <label>Descripción (opcional) <input id="r-desc" maxlength="200" value="${esc(r?.description ?? "")}"></label>
+    <h3 style="margin:1rem 0 .2rem">Secciones que ve</h3>
+    <p class="hint">Las que su rol base no permite aparecen grisadas: tildarlas no le daría acceso.</p>
+    <div id="r-secs">${SECTION_LIST.map(([k, label, hint, subs]) => box1(k, label, hint) + (subs ? `<div class="sec-subs">${subs.map(([sk, l]) => box1(sk, l)).join("")}</div>` : "")).join("")}</div>
+    <div class="toolbar"><button class="primary" id="r-save">${r ? "Guardar cambios" : "Crear rol"}</button><span class="spacer"></span><button id="r-close">Cerrar</button></div>
+  </div>`;
+  box.scrollIntoView({ behavior: "smooth" });
+  const sync = () => {
+    const base = $("#r-base").value, ok = roleSections(base);
+    $("#r-base-hint").textContent = BASE_ROLE_HINT[base];
+    SECTION_LIST.forEach(([k, , , subs]) => {
+      const parent = $(`[data-rsec="${k}"]`, box);
+      [k, ...(subs ?? []).map(([sk]) => sk)].forEach((key) => {
+        const i = $(`[data-rsec="${key}"]`, box), off = !ok[k] || (key !== k && !parent.checked);
+        i.disabled = off; i.closest(".sec-row").classList.toggle("off", off);
+      });
+    });
+  };
+  $("#r-base").onchange = sync; sync();
+  $$("[data-rsec]", box).forEach((i) => i.addEventListener("change", sync));
+  $("#r-close").onclick = () => (box.innerHTML = "");
+  $("#r-save").onclick = () => run(async () => {
+    const name = $("#r-name").value.trim();
+    if (name.length < 2) return toast("Escribí el nombre del rol.", true);
+    const base = $("#r-base").value;
+    if (r && r.base_role !== base && !confirm(`Los usuarios con el rol “${r.name}” pasan a tener los permisos de ${ROLE_LABEL[base]}. ¿Seguir?`)) return;
+    const row = { name, base_role: base, description: $("#r-desc").value.trim() || null,
+      sections: $$("[data-rsec]", box).filter((i) => i.checked && !i.disabled).map((i) => i.dataset.rsec) };
+    try {
+      if (r) check(await sb.from("custom_roles").update(row).eq("id", r.id).select("id"));
+      else check(await sb.from("custom_roles").insert(row).select("id"));
+    } catch (e) { throw /duplicate|custom_roles_name/i.test(e.message) ? new Error("Ya hay un rol con ese nombre.") : e; }
+    toast(r ? "Rol actualizado" : "Rol creado"); renderRoles();
+  });
+}
+// Opciones del desplegable de rol en Administrator: roles de siempre + roles personalizados ("c:<id>").
+function roleOptions(cur, { family = false, labels = ROLE_FULL } = {}) {
+  const base = [...BASE_ROLES, ...(family ? ["familia"] : [])].map((r) => `<option value="${r}" ${cur === r ? "selected" : ""}>${esc(labels[r] ?? ROLE_LABEL[r])}</option>`).join("");
+  const custom = S.customRoles.map((c) => `<option value="c:${c.id}" ${cur === "c:" + c.id ? "selected" : ""}>${esc(c.name)} (${esc(ROLE_LABEL[c.base_role])})</option>`).join("");
+  return base + (custom ? `<optgroup label="Roles personalizados">${custom}</optgroup>` : "");
+}
+const ROLE_FULL = { docente: "Docente", consulta: "Consulta (solo lectura)", impresion: "Impresión (solo lista de impresión)", preceptoria: "Preceptoría (asistencia y familias)", direccion: "Dirección", familia: "Familia (padre, madre o tutor)" };
+// "c:<id>" → rol base + id del rol personalizado; un rol de siempre → sin rol personalizado.
+function pickRole(v) {
+  if (!v.startsWith("c:")) return { role: v, custom_role_id: null };
+  const c = S.customRoles.find((x) => x.id === v.slice(2));
+  return { role: c?.base_role ?? "docente", custom_role_id: c?.id ?? null };
+}
+const roleLabelOf = (u) => S.customRoles.find((c) => c.id === u.custom_role_id)?.name ?? ROLE_LABEL[u.role];
 
 // Administración: pantalla propia, solo Dirección.
 function enterAdmin() {
@@ -1505,6 +1621,7 @@ async function renderAdmin() {
   const [allUsers, access] = await Promise.all([
     fetchAll(() => sb.from("profiles").select("*").order("role").order("email")),
     fetchAll(() => sb.from("course_access").select("*")),
+    loadCustomRoles(),
   ]);
   const accBy = {}; access.forEach((a) => (accBy[a.user_id] ??= []).push(a));
   // Las cuentas de familias se administran desde Families & Attendance (no se listan acá).
@@ -1519,7 +1636,7 @@ async function renderAdmin() {
       <div class="row">
         <label>Usuario o email <input id="i-email" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="lperez o nombre@mail.com"></label>
         <label>Nombre <input id="i-name"></label>
-        <label>Rol <select id="i-role"><option value="docente">Docente</option><option value="consulta">Consulta (solo lectura)</option><option value="impresion">Impresión (solo lista de impresión)</option><option value="preceptoria">Preceptoría (asistencia y familias)</option><option value="direccion">Dirección</option><option value="familia">Familia (padre, madre o tutor)</option></select></label>
+        <label>Rol <select id="i-role">${roleOptions("docente", { family: true })}</select></label>
       </div>
       <div class="row">
         <label>Contraseña provisoria <input id="i-pass" autocomplete="off" minlength="8"></label>
@@ -1534,9 +1651,9 @@ async function renderAdmin() {
       <label style="margin:0;min-width:260px">Buscar <input id="u-search" placeholder="Nombre, email o rol…" autocomplete="off"></label></div>
     <div class="table-wrap"><table>
       <thead><tr><th>Usuario</th><th>Rol</th><th>Cursos</th><th></th></tr></thead>
-      <tbody>${users.map((u) => `<tr class="${u.active ? "" : "inactive"}" data-search="${esc([u.full_name, shownUser(u.email), ROLE_LABEL[u.role] ?? "sin rol", ...(accBy[u.id] ?? []).map((a) => a.course_id)].join(" ").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase())}">
+      <tbody>${users.map((u) => `<tr class="${u.active ? "" : "inactive"}" data-search="${esc([u.full_name, shownUser(u.email), roleLabelOf(u) ?? "sin rol", ROLE_LABEL[u.role] ?? "", ...(accBy[u.id] ?? []).map((a) => a.course_id)].join(" ").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase())}">
         <td>${esc(u.full_name || "—")}<br><span class="hint">${isNoMail(u.email) ? "usuario: " + esc(shownUser(u.email)) + " · sin email" : esc(u.email)}</span></td>
-        <td>${u.role ? ROLE_LABEL[u.role] : '<span class="hint">sin rol</span>'}${u.active ? "" : " · inactivo"}</td>
+        <td>${u.role ? esc(roleLabelOf(u)) + (u.custom_role_id ? `<br><span class="hint">base: ${ROLE_LABEL[u.role]}</span>` : "") : '<span class="hint">sin rol</span>'}${u.active ? "" : " · inactivo"}</td>
         <td>${u.role === "direccion" ? '<span class="chip edit">Todos (edición)</span>' : u.role === "preceptoria" ? '<span class="chip">Todos (asistencia y familias)</span>' :
           (accBy[u.id] ?? []).sort((a, b) => a.course_id.localeCompare(b.course_id)).map((a) => `<span class="chip ${a.can_edit ? "edit" : ""}">${esc(a.course_id)}${a.can_edit ? " ✎" : ""}</span>`).join("") || '<span class="hint">ninguno</span>'}</td>
         <td class="num"><div class="row-actions">${u.active && u.role && u.role !== "direccion"
@@ -1556,7 +1673,7 @@ async function renderAdmin() {
   $("#i-gen").onclick = () => ($("#i-pass").value = genPass());
   $("#i-role").onchange = () => ($("#i-famhint").hidden = $("#i-role").value !== "familia");
   $("#i-create").onclick = () => run(async () => {
-    const raw = $("#i-email").value.trim().toLowerCase(), password = $("#i-pass").value.trim(), role = $("#i-role").value;
+    const raw = $("#i-email").value.trim().toLowerCase(), password = $("#i-pass").value.trim(), { role, custom_role_id } = pickRole($("#i-role").value);
     if (!raw) return toast("Escribí un nombre de usuario o un email.", true);
     if (!raw.includes("@") && !/^[a-z0-9][a-z0-9._-]{2,39}$/.test(raw))
       return toast("El usuario va sin espacios ni acentos: letras, números, punto o guion (mínimo 3). Ej.: lperez", true);
@@ -1565,6 +1682,7 @@ async function renderAdmin() {
     const email = toLogin(raw), login = raw;
     if (password.length < 8) return toast("La contraseña provisoria tiene que tener al menos 8 caracteres.", true);
     const r = await adminCall({ action: "create", email, password, full_name: $("#i-name").value.trim(), role });
+    if (custom_role_id) check(await sb.from("profiles").update({ custom_role_id }).eq("id", r.user_id));
     $("#i-done").innerHTML = `<div class="banner-info">Usuario creado${r.linked ? ` y vinculado a ${r.linked} tutor${r.linked > 1 ? "es" : ""}` : ""}. Pasale estos datos (la contraseña no se vuelve a mostrar):<br>
       Usuario: <b>${esc(login)}</b> · Contraseña provisoria: <b>${esc(password)}</b> <button class="link" id="i-copy">Copiar</button></div>`;
     $("#i-copy").onclick = () => navigator.clipboard.writeText(`Usuario: ${login}\nContraseña provisoria: ${password}\nEntrá en ${location.origin + location.pathname}`).then(() => toast("Copiado"));
@@ -1580,7 +1698,9 @@ async function renderAdmin() {
     const email = $("#i-email").value.trim();
     if (!email.includes("@")) return toast("Para invitar por mail hace falta un email. Sin email, usá “Crear usuario”.", true);
     if ($("#i-role").value === "familia") return toast("A las familias se las invita desde Families & Attendance → App familias.", true);
-    await adminCall({ action: "invite", email, full_name: $("#i-name").value.trim(), role: $("#i-role").value, redirect_to: location.origin + location.pathname });
+    const { role, custom_role_id } = pickRole($("#i-role").value);
+    const r = await adminCall({ action: "invite", email, full_name: $("#i-name").value.trim(), role, redirect_to: location.origin + location.pathname });
+    if (r.user_id) check(await sb.from("profiles").update({ custom_role_id }).eq("id", r.user_id));
     toast("Invitación enviada a " + email); renderAdmin();
   });
   // Ver como: la pestaña se abre en el clic (si no, el navegador la bloquea) y después recibe el acceso.
@@ -1614,7 +1734,7 @@ function editUser(u, acc) {
     <div class="row">
       <label>Nombre <input id="u-name" value="${esc(u.full_name)}"></label>
       <label>Rol <select id="u-role" ${self ? "disabled" : ""}>
-        ${["docente", "consulta", "impresion", "preceptoria", "direccion"].map((r) => `<option value="${r}" ${u.role === r ? "selected" : ""}>${ROLE_LABEL[r]}</option>`).join("")}</select></label>
+        ${roleOptions(u.custom_role_id ? "c:" + u.custom_role_id : u.role, { labels: ROLE_LABEL })}</select></label>
     </div>
     <div id="u-courses">
       <div class="hint">Cursos (Dirección ve y edita todos; no hace falta asignarle).</div>
@@ -1634,10 +1754,11 @@ function editUser(u, acc) {
   </div>`;
   box.scrollIntoView({ behavior: "smooth" });
   // Dirección y Preceptoría ven todos los cursos e Impresión no usa cursos: a ninguno se le asignan cursos.
-  const syncRole = () => ($("#u-courses").hidden = ["direccion", "impresion", "preceptoria"].includes($("#u-role").value));
+  const baseRole = () => pickRole($("#u-role").value).role;
+  const syncRole = () => ($("#u-courses").hidden = ["direccion", "impresion", "preceptoria"].includes(baseRole()));
   $("#u-role").onchange = () => {
     // Un usuario de consulta nunca edita: se fuerzan sus cursos a solo lectura.
-    if ($("#u-role").value === "consulta") $$("[data-course]", box).forEach((s) => s.value === "edit" && (s.value = "read"));
+    if (baseRole() === "consulta") $$("[data-course]", box).forEach((s) => s.value === "edit" && (s.value = "read"));
     $$("[data-course]", box).forEach(paintAcc);
     syncRole();
   };
@@ -1645,13 +1766,13 @@ function editUser(u, acc) {
   $$("[data-course]", box).forEach((s) => s.addEventListener("change", () => paintAcc(s)));
   syncRole();
   $$("[data-all]", box).forEach((b) => b.addEventListener("click", () => {
-    const v = b.dataset.all === "none" ? "" : ($("#u-role").value === "consulta" && b.dataset.all === "edit" ? "read" : b.dataset.all);
+    const v = b.dataset.all === "none" ? "" : (baseRole() === "consulta" && b.dataset.all === "edit" ? "read" : b.dataset.all);
     $$("[data-course]", box).forEach((s) => { s.value = v; paintAcc(s); });
   }));
   $("#u-close").onclick = () => (box.innerHTML = "");
   $("#u-save").onclick = () => run(async () => {
-    const role = $("#u-role").value;
-    check(await sb.from("profiles").update({ full_name: $("#u-name").value.trim() || null, ...(self ? {} : { role }) }).eq("id", u.id));
+    const { role, custom_role_id } = self ? { role: u.role, custom_role_id: u.custom_role_id } : pickRole($("#u-role").value);
+    check(await sb.from("profiles").update({ full_name: $("#u-name").value.trim() || null, ...(self ? {} : { role, custom_role_id }) }).eq("id", u.id));
     const want = ["direccion", "impresion", "preceptoria"].includes(role) ? [] : $$("[data-course]", box).filter((s) => s.value).map((s) => ({ user_id: u.id, course_id: s.dataset.course, can_edit: role === "docente" && s.value === "edit" }));
     const wantIds = want.map((w) => w.course_id);
     const remove = acc.map((a) => a.course_id).filter((c) => !wantIds.includes(c));
@@ -1688,14 +1809,14 @@ function editUser(u, acc) {
 const LOG = { rows: [], offset: 0, user: "", area: "", people: true, users: null, more: false };
 const LOG_PAGE = 100;
 const LOG_TABLE = { assessments: "evaluación", assessment_scores: "nota de evaluación", assessment_items: "ítem de evaluación", item_scores: "puntos de un ítem",
-  term_grades: "nota trimestral", profiles: "usuario", course_access: "cursos asignados", students: "alumno", report_marks: "Report Card", report_comments: "comentario de Report Card",
+  term_grades: "nota trimestral", profiles: "usuario", custom_roles: "rol personalizado", course_access: "cursos asignados", students: "alumno", report_marks: "Report Card", report_comments: "comentario de Report Card",
   attendance: "asistencia", families: "familia", guardians: "tutor", family_students: "alumno de una familia", monthly_reports: "informe mensual", days_off: "día sin clase",
   settings: "ajustes de asistencia", events: "evento", conversations: "conversación", invites: "invitación a la app", email_queue: "mail",
   units: "unidad", week_plans: "planificación semanal", timetables: "horario", print_jobs: "impresión" };
 const LOG_ACTION = { INSERT: "Creó", UPDATE: "Modificó", DELETE: "Eliminó", INVITE: "Invitó al", CREATE: "Creó (contraseña provisoria)", SET_PASSWORD: "Puso una contraseña provisoria al", VIEW_AS: "Abrió la sesión del" };
 const LOG_AREA = { eval: "Student Assessment & Progress", fam: "Families & Attendance", admin: "Administrator", plan: "Curriculum & Planning" };
 const LOG_FIELD = { score: "Nota", recovery_score: "Recuperatorio", theme: "Tema", points: "Puntos", mark: "Marca", comment: "Comentario", status: "Estado",
-  justified: "Justificada", reason: "Motivo", role: "Rol", active: "Activo", can_edit: "Puede editar", date: "Fecha", max_points: "Puntaje máximo",
+  justified: "Justificada", base_role: "Rol base", sections: "Secciones", custom_role_id: "Rol personalizado", description: "Descripción", reason: "Motivo", role: "Rol", active: "Activo", can_edit: "Puede editar", date: "Fecha", max_points: "Puntaje máximo",
   starts_at: "Fecha y hora", ends_at: "Termina", email: "Email", relation: "Vínculo", configured: "Configurado (Tema 2)", review_status: "Revisión",
   observation: "Observación", name: "Nombre", full_name: "Nombre", first_name: "Nombre", last_name: "Apellido", term: "Trimestre", title: "Título",
   location: "Lugar", description: "Descripción", data: "Contenido", attachments: "Adjuntos", objectives: "Objetivos", contents: "Contenidos",
