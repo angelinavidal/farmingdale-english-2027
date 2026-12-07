@@ -14,7 +14,7 @@
   const fa = () => sb.schema("familias");
   const BUCKET = "familias-adjuntos";
   const USER_DOMAIN = "usuarios.farmingdale.invalid";
-  const S = { mustSetPassword: false, user: null, profile: null, access: [], courses: [], box: "inbox", q: "", onlyMine: false, conv: null, list: [], thread: null };
+  const S = { secs: {}, isSuper: false, mustSetPassword: false, user: null, profile: null, access: [], courses: [], box: "inbox", q: "", onlyMine: false, conv: null, list: [], thread: null };
 
   // ---------- utilidades ----------
   const $ = (s, el = document) => el.querySelector(s);
@@ -74,7 +74,25 @@
   const toLogin = (x) => { x = String(x ?? "").trim().toLowerCase(); return x.includes("@") ? x : x + "@" + USER_DOMAIN; };
 
   function show(v) { for (const x of ["login", "password", "note", "inbox", "thread", "compose"]) $("#v-" + x).hidden = x !== v; }
-  function note(text) { $("#note-text").textContent = text; show("note"); }
+  function note(text) {
+    $("#note-text").textContent = text;
+    const list = otherSections();
+    $("#note-sections").innerHTML = list.map(([k, l]) => `<a class="mv-btn primary" href="./?seccion=${k}">${esc(l)}</a>`).join("");
+    show("note");
+  }
+
+  // Otras secciones de la app completa a las que tiene acceso (misma regla que el inicio de la app completa).
+  // Se abren en la app completa, que en el celular muestra un botón para volver a Mensajes.
+  const SECTIONS = [["super", "Super Administrador"], ["evaluaciones", "Student Assessment & Progress"], ["planificacion", "Curriculum & Planning"],
+    ["familias", "Families & Attendance"], ["admin", "Administrator"]];
+  function otherSections() {
+    const r = role();
+    if (!r || r === "familia") return [];
+    const on = (k) => S.isSuper || S.secs?.[k] !== false;
+    const ok = { super: S.isSuper, evaluaciones: !["impresion", "preceptoria"].includes(r) && on("evaluaciones"), planificacion: r !== "preceptoria" && on("planificacion"),
+      familias: r !== "impresion" && on("familias"), admin: r === "direccion" && on("admin") };
+    return SECTIONS.filter(([k]) => ok[k]);
+  }
 
   // Hoja que sube desde abajo (menús, selectores de destinatarios, informes).
   function sheet(title, html, { done } = {}) {
@@ -183,11 +201,12 @@
         $("#password-intro").textContent = "Tu contraseña es provisoria: elegí una nueva para seguir.";
         return show("password");
       }
-      if (!["direccion", "preceptoria", "docente", "consulta", "familia"].includes(role())) return note("Desde el celular solo está Mensajes, y tu usuario no tiene acceso. Entrá desde una computadora.");
       // Secciones habilitadas por el Super Administrador (025).
       const [secs, sup] = await Promise.all([sb.from("app_sections").select("key, enabled"), sb.rpc("is_super")]);
-      const on = Object.fromEntries((secs.data ?? []).map((r) => [r.key, r.enabled]));
-      if (sup.data !== true && (on.familias === false || on.fam_msg === false)) return note("Mensajes no está habilitado por el momento.");
+      S.secs = Object.fromEntries((secs.data ?? []).map((r) => [r.key, r.enabled])); S.isSuper = sup.data === true;
+      const others = otherSections().length ? " Podés entrar a tus otras secciones:" : "";
+      if (!["direccion", "preceptoria", "docente", "consulta", "familia"].includes(role())) return note("Tu usuario no usa Mensajes." + others);
+      if (!S.isSuper && (S.secs.familias === false || S.secs.fam_msg === false)) return note("Mensajes no está habilitado por el momento." + others);
       if (!isFamily()) {
         S.access = check(await sb.from("course_access").select("course_id, can_edit").eq("user_id", S.user.id)) ?? [];
         S.courses = check(await sb.from("courses").select("*").order("level").order("division")) ?? [];
@@ -245,11 +264,17 @@
   $("#btn-menu").onclick = () => {
     const s = sheet(S.profile.full_name || "Menú", `<div class="mv-menu">
       ${isDir() ? `<button data-m="mine">${S.onlyMine ? "Ver todos los mensajes" : "Ver solo donde me copiaron"}</button>` : ""}
+      ${otherSections().length ? `<button data-m="secs">Otras secciones</button>` : ""}
       <button data-m="install">Agregar a la pantalla de inicio</button>
       <button data-m="out" class="danger">Salir</button></div>`);
     $$("[data-m]", s.el).forEach((b) => (b.onclick = () => {
       s.close();
       const k = b.dataset.m;
+      if (k === "secs") {
+        sheet("Otras secciones", `<p class="mv-hint" style="margin:0 0 .7rem">Se abren en la versión completa del sistema. Para volver, tocá <b>💬 Mensajes</b> abajo a la izquierda.</p>
+          <div class="mv-menu">${otherSections().map(([s, l]) => `<button data-sec="${s}">${esc(l)}</button>`).join("")}</div>`);
+        $$("[data-sec]").forEach((x) => (x.onclick = () => { location.href = "./?seccion=" + x.dataset.sec; }));
+      }
       if (k === "mine") { S.onlyMine = !S.onlyMine; S.list = []; run(loadInbox); }
       if (k === "out") sb.auth.signOut().then(() => location.replace(location.pathname));
       if (k === "install") {

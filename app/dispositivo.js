@@ -1,6 +1,6 @@
 /* Farmingdale – ¿celular o computadora? Se carga primero, en el <head> de index.html y de mensajes.html.
- * Desde un celular se usa SOLO la versión para el teléfono (mensajes.html); desde una PC (o tablet), SIEMPRE
- * la app completa (index.html). El "#…" de la dirección se conserva: ahí vienen los links de invitación
+ * Desde un celular se entra a la versión para el teléfono (mensajes.html), y las demás secciones se abren desde
+ * su menú; desde una PC (o tablet), SIEMPRE la app completa (index.html). El "#…" de la dirección se conserva: ahí vienen los links de invitación
  * y de "olvidé mi contraseña", que cada página resuelve. */
 (function () {
   const ua = navigator.userAgent || "";
@@ -11,6 +11,8 @@
   const inMobile = /\/mensajes\.html$/.test(location.pathname);
   // "Ver como" (Dirección abre la sesión de otro usuario) es de la app completa: no se toca.
   if (/ver-como=/.test(location.hash)) return;
-  if (phone && !inMobile) location.replace("mensajes.html" + location.search + location.hash);
+  // Desde Mensajes en el celular se puede abrir otra sección de la app completa (?seccion=...).
+  const section = new URLSearchParams(location.search).has("seccion");
+  if (phone && !inMobile && !section) location.replace("mensajes.html" + location.search + location.hash);
   else if (!phone && inMobile) location.replace("./" + location.search + location.hash);
 })();
