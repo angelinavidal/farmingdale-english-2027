@@ -11,6 +11,16 @@
   const HASH = new URLSearchParams(location.hash.slice(1));
   let ARRIVAL = HASH.get("type"); const ARRIVAL_ERROR = HASH.get("error_code") || HASH.get("error");
   const sb = supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY);
+  // Salir SIEMPRE deja afuera este teléfono: si el aviso a Supabase falla (sin señal, un bloqueador), supabase-js
+  // no borra la sesión guardada y al recargar seguía adentro. En ese caso se borra a mano.
+  async function signOutHere() {
+    let error;
+    try {
+      ({ error } = await Promise.race([sb.auth.signOut(), new Promise((ok) => setTimeout(() => ok({ error: new Error("tiempo agotado") }), 6000))]));
+    } catch (e) { error = e; }
+    if (error) try { Object.keys(localStorage).filter((k) => /^sb-.*-auth-token/.test(k)).forEach((k) => localStorage.removeItem(k)); } catch { /* sin almacenamiento */ }
+    location.replace(location.pathname);
+  }
   const fa = () => sb.schema("familias");
   const BUCKET = "familias-adjuntos";
   const USER_DOMAIN = "usuarios.farmingdale.invalid";
@@ -190,7 +200,7 @@
   sb.auth.onAuthStateChange((event) => { if (event === "PASSWORD_RECOVERY") { S.mustSetPassword = true; show("password"); } });
   document.addEventListener("click", async (e) => {
     if (!e.target.closest("[data-logout]")) return;
-    await sb.auth.signOut(); location.replace(location.pathname);
+    await signOutHere();
   });
 
   async function start() {
@@ -299,7 +309,7 @@
         $$("[data-sec]").forEach((x) => (x.onclick = () => { location.href = "./?seccion=" + x.dataset.sec; }));
       }
       if (k === "mine") { S.onlyMine = !S.onlyMine; S.list = []; run(loadInbox); }
-      if (k === "out") sb.auth.signOut().then(() => location.replace(location.pathname));
+      if (k === "out") signOutHere();
       if (k === "install") {
         if (installPrompt) { installPrompt.prompt(); installPrompt = null; return; }
         const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
