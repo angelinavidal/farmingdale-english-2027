@@ -185,16 +185,33 @@ $("#password-form").addEventListener("submit", async (e) => {
   toast("Contraseña guardada");
   start();
 });
+// Cerrar sesión SIEMPRE deja afuera este navegador. Si el aviso a Supabase falla (sin conexión, un bloqueador como
+// los Shields de Brave, el servidor tarda), supabase-js devuelve el error y NO borra la sesión guardada: al recargar
+// el usuario seguía adentro. En ese caso se borra a mano lo que la librería guarda en el navegador.
+const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
+async function signOutHere(scope = "global") {
+  let error;
+  try {
+    ({ error } = await Promise.race([sb.auth.signOut({ scope }), pause(6000).then(() => ({ error: new Error("tiempo agotado") }))]));
+  } catch (e) { error = e; }
+  if (!error) return;
+  console.warn("No se pudo avisar el cierre de sesión a Supabase; se borra la sesión de este navegador.", error);
+  try {
+    if (VIEW_AS.on) sessionStorage.removeItem("fd-view-as");
+    else Object.keys(localStorage).filter((k) => /^sb-.*-auth-token/.test(k)).forEach((k) => localStorage.removeItem(k));
+  } catch { /* sin almacenamiento */ }
+}
 $$(".logout").forEach((b) => b.addEventListener("click", async () => {
-  await flushPlan();
+  $$(".logout").forEach((x) => (x.disabled = true));
+  await Promise.race([flushPlan(), pause(4000)]);   // guarda la planificación, pero sin quedar colgado
   if (VIEW_AS.on) {
     // Cierra solo esta pestaña: no le cierra la sesión al usuario en sus dispositivos.
-    await sb.auth.signOut({ scope: "local" });
+    await signOutHere("local");
     endViewAs();
     window.close();
     return location.replace(location.pathname + location.search);
   }
-  await sb.auth.signOut();
+  await signOutHere();
   // En el celular la app completa solo se abre desde Mensajes: al salir, vuelve ahí.
   if (window.FD_IS_PHONE) return location.replace("mensajes.html");
   location.reload();
