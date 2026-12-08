@@ -20,6 +20,9 @@
     : (/SamsungBrowser/.test(ua) ? "samsung" : /Firefox/.test(ua) ? "firefox" : /EdgA/.test(ua) ? "edge" : /OPR|Opera/.test(ua) ? "opera" : "chrome");
   // Desde iOS 26 Safari "congela" la versión del sistema en el texto del navegador; la de Safari (Version/26) sí es real.
   const safariVersion = Number((ua.match(/Version\/(\d+)/) || [])[1] || 0);
+  // Versión de iOS (para Chrome en iPhone, que antes de iOS 16.4 no puede agregar a inicio).
+  const iosV = (ua.match(/OS (\d+)_(\d+)/) || []).slice(1).map(Number);
+  const iosOld = ios && iosV.length === 2 && (iosV[0] < 16 || (iosV[0] === 16 && iosV[1] < 4));
   const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
   const phoneOrTablet = ios || android;
 
@@ -58,9 +61,17 @@
       open: { href: safariLink(), label: "Abrir en Safari" },
       steps: [`Si el botón no funciona, tocá ${key("dots")} arriba a la derecha`, `Elegí <b>Abrir en el navegador</b> (o <b>Abrir en Safari</b>)`, `Ahí te vamos a mostrar los pasos`],
     };
+    // Chrome en iPhone: Apple le permite agregar a inicio recién desde iOS 16.4; antes, solo Safari.
+    if (ios && browser === "chrome" && iosOld) return {
+      title: "Abrilo en Safari", where: null, open: { href: safariLink(), label: "Abrir en Safari" },
+      intro: "En tu iPhone, Chrome no deja agregar el ícono: se hace desde Safari.",
+      steps: [`Tocá <b>Abrir en Safari</b>`, `Seguí los pasos que aparecen ahí`],
+    };
     if (ios && browser === "chrome") return {
       title: "Agregá Farmingdale a tu inicio", where: "top-right",
-      steps: [`Tocá ${key("share")} <b>Compartir</b>, arriba a la derecha`, `Tocá ${key("add", "Agregar a inicio")} <small>(si no aparece, tocá “Más”)</small>`, `Tocá <b>Agregar</b>`],
+      steps: [`Tocá ${key("share")} <b>Compartir</b>, a la derecha de la dirección <small>(arriba; o abajo, si tenés la barra abajo)</small>`,
+        `Deslizá hacia arriba y tocá ${key("add", "Agregar a inicio")} <small>(si no aparece, tocá “Editar acciones” o “Más”)</small>`, `Tocá <b>Agregar</b>`],
+      after: [`<p class="fdi-alt">¿No encontrás <b>Compartir</b>? Tocá ${key("dots")} y después ${key("share", "Compartir")}. O, si te resulta más fácil, <a href="${safariLink()}">abrilo en Safari</a>.</p>`],
     };
     if (ios && browser !== "safari") return {
       title: "Abrilo en Safari", where: null, open: { href: safariLink(), label: "Abrir en Safari" },
