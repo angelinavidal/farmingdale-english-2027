@@ -18,6 +18,9 @@
   const browser = ios
     ? (/CriOS/.test(ua) ? "chrome" : /FxiOS/.test(ua) ? "firefox" : /EdgiOS/.test(ua) ? "edge" : inApp ? "app" : "safari")
     : (/SamsungBrowser/.test(ua) ? "samsung" : /Firefox/.test(ua) ? "firefox" : /EdgA/.test(ua) ? "edge" : /OPR|Opera/.test(ua) ? "opera" : "chrome");
+  // Brave se hace pasar por Safari / Chrome / Firefox; lo delata navigator.brave (cuando lo tiene).
+  const brave = !!navigator.brave;
+  const browserName = () => brave ? "Brave" : { chrome: "Chrome", firefox: "Firefox", edge: "Edge", app: inApp }[browser] || "este navegador";
   // Desde iOS 26 Safari "congela" la versión del sistema en el texto del navegador; la de Safari (Version/26) sí es real.
   const safariVersion = Number((ua.match(/Version\/(\d+)/) || [])[1] || 0);
   // Versión de iOS (para Chrome en iPhone, que antes de iOS 16.4 no puede agregar a inicio).
@@ -62,23 +65,25 @@
       steps: [`Si el botón no funciona, tocá ${key("dots")} arriba a la derecha`, `Elegí <b>Abrir en el navegador</b> (o <b>Abrir en Safari</b>)`, `Ahí te vamos a mostrar los pasos`],
     };
     // Chrome en iPhone: Apple le permite agregar a inicio recién desde iOS 16.4; antes, solo Safari.
-    if (ios && browser === "chrome" && iosOld) return {
-      title: "Abrilo en Safari", where: null, open: { href: safariLink(), label: "Abrir en Safari" },
+    if (ios && browser === "chrome" && !brave && iosOld) return {
+      title: "Abrilo en Safari", where: null, open: { href: safariLink(), label: "Abrir en Safari" }, copy: true,
       intro: "En tu iPhone, Chrome no deja agregar el ícono: se hace desde Safari.",
       steps: [`Tocá <b>Abrir en Safari</b>`, `Seguí los pasos que aparecen ahí`],
     };
-    if (ios && browser === "chrome") return {
+    if (ios && browser === "chrome" && !brave) return {
       title: "Agregá Farmingdale a tu inicio", where: "top-right",
       steps: [`Tocá ${key("share")} <b>Compartir</b>, a la derecha de la dirección <small>(arriba; o abajo, si tenés la barra abajo)</small>`,
         `Deslizá hacia arriba y tocá ${key("add", "Agregar a inicio")} <small>(si no aparece, tocá “Editar acciones” o “Más”)</small>`, `Tocá <b>Agregar</b>`],
       after: [`<p class="fdi-alt">¿No encontrás <b>Compartir</b>? Tocá ${key("dots")} y después ${key("share", "Compartir")}. O, si te resulta más fácil, <a href="${safariLink()}">abrilo en Safari</a>.</p>`],
     };
-    if (ios && browser !== "safari") return {
-      title: "Abrilo en Safari", where: null, open: { href: safariLink(), label: "Abrir en Safari" },
-      intro: "En el iPhone el ícono se agrega desde Safari.", steps: [`Tocá <b>Abrir en Safari</b>`, `Seguí los pasos que aparecen ahí`],
+    if (ios && (brave || (browser !== "safari" && browser !== "chrome"))) return {
+      title: "Abrilo en Safari", where: null, open: { href: safariLink(), label: "Abrir en Safari" }, copy: true,
+      intro: `En el iPhone, ${browserName()} no deja agregar el ícono: se hace desde Safari (una sola vez; después entrás tocando el ícono).`,
+      steps: [`Tocá <b>Abrir en Safari</b>`, `Seguí los pasos que aparecen ahí`],
     };
     if (ios) {
-      const sv = [`<p class="fdi-alt">¿No aparece <b>Agregar a inicio</b>? Puede que lo hayas abierto desde WhatsApp: tocá ${key("compass")} abajo a la derecha, o <a href="${safariLink()}">abrilo en Safari</a>.</p>`];
+      const sv = [`<p class="fdi-alt">¿No encontrás estos botones o no aparece <b>Agregar a inicio</b>? Puede que estés en <b>Brave</b>, otro navegador o dentro de WhatsApp: esos no dejan agregarlo. Abrilo en Safari:</p>
+        <a class="fdi-btn fdi-btn2" href="${safariLink()}">Abrir en Safari</a>${copyHTML()}`];
       if (ipad) return { title: "Agregá Farmingdale a tu inicio", where: "top-right", after: sv,
         steps: [`Tocá ${key("share")} <b>Compartir</b>, arriba a la derecha`, `Tocá ${key("add", "Agregar a inicio")}`, `Tocá <b>Agregar</b>`] };
       if (safariVersion >= 26) return { title: "Agregá Farmingdale a tu inicio", where: "bottom-right", after: sv,
@@ -103,12 +108,28 @@
     return null;   // computadora
   }
 
+  function copyHTML() {
+    return `<button type="button" class="fdi-btn fdi-btn2" data-fdi-copy>📋 Copiar el link</button>
+      <p class="fdi-alt fdi-copied" hidden>¡Copiado! Abrí <b>Safari</b>, tocá la barra de la dirección, elegí <b>Pegar y abrir</b> y seguí los pasos.</p>`;
+  }
   function guideHTML(p = plan()) {
     if (!p) return "";
     return `${p.intro ? `<p class="fdi-intro">${p.intro}</p>` : ""}
-      ${p.open ? `<a class="fdi-btn" href="${p.open.href}">${p.open.label}</a>` : ""}
+      ${p.open ? `<a class="fdi-btn" href="${p.open.href}">${p.open.label}</a>` : ""}${p.copy ? copyHTML() : ""}
       <ol class="fdi-steps">${p.steps.map((s) => `<li>${s}</li>`).join("")}</ol>${(p.after ?? []).join("")}`;
   }
+  document.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-fdi-copy]");
+    if (!b) return;
+    const url = "https://" + here();
+    try { await navigator.clipboard.writeText(url); }
+    catch {
+      const t = document.createElement("textarea"); t.value = url; t.setAttribute("readonly", ""); t.style.position = "fixed"; t.style.opacity = "0";
+      document.body.appendChild(t); t.select(); t.setSelectionRange(0, url.length); try { document.execCommand("copy"); } catch { /* */ } t.remove();
+    }
+    b.textContent = "✓ Link copiado";
+    b.parentElement.querySelector(".fdi-copied")?.removeAttribute("hidden");
+  });
   function arrow(where) {
     document.querySelector(".fdi-arrow")?.remove();
     if (!where) return;
@@ -137,6 +158,7 @@
 .fdi-alt a{color:#2d6b4b}
 .fdi-btn{display:block;width:100%;text-align:center;text-decoration:none;background:#1f4d36;color:#fff;border:0;border-radius:14px;padding:1rem;font:inherit;font-weight:700;font-size:1.08rem;margin-top:.8rem;cursor:pointer}
 .fdi-btn:disabled{opacity:.6}
+.fdi-btn2{background:#fff;color:#1f4d36;border:1.5px solid #1f4d36;padding:.8rem;font-size:1rem;margin-top:.6rem}
 .fdi-arrow{position:fixed;z-index:10001;width:64px;height:64px;color:#fff;background:#c8102e;border-radius:50%;display:grid;place-items:center;box-shadow:0 6px 20px rgba(0,0,0,.35);animation:fdi-b 1s ease-in-out infinite;pointer-events:none}
 .fdi-arrow svg{width:36px;height:36px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
 .fdi-arrow.bottom-center{bottom:calc(10px + env(safe-area-inset-bottom,0px));left:calc(50% - 32px)}
@@ -182,7 +204,7 @@
   }
 
   window.FDInstall = {
-    env: { ios, ipad, android, inApp, browser, safariVersion, phoneOrTablet },
+    env: { ios, ipad, android, inApp, browser, brave, safariVersion, phoneOrTablet },
     standalone, plan, guideHTML, arrow, css, showGuide, close, install,
     canPrompt: () => !!deferred,
     installed: () => installed || standalone() || (() => { try { return localStorage.getItem("fd_inst_ok") === "1"; } catch { return false; } })(),
