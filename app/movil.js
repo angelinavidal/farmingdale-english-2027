@@ -73,7 +73,24 @@
   async function run(fn) { try { return await fn(); } catch (e) { console.error(e); toast(e.message, true); } }
   const toLogin = (x) => { x = String(x ?? "").trim().toLowerCase(); return x.includes("@") ? x : x + "@" + USER_DOMAIN; };
 
-  function show(v) { for (const x of ["login", "password", "note", "inbox", "thread", "compose"]) $("#v-" + x).hidden = x !== v; }
+  function show(v) {
+    for (const x of ["login", "password", "note", "inbox", "thread", "compose"]) $("#v-" + x).hidden = x !== v;
+    document.documentElement.classList.toggle("mv-fixed", ["inbox", "thread", "compose"].includes(v));
+  }
+  // ¿El usuario está tocando o deslizando la pantalla? Mientras tanto no se redibuja la lista: si se reemplaza
+  // lo que está bajo el dedo, el teléfono corta el gesto y el scroll "no reacciona".
+  let touchingUntil = 0;
+  const busy = () => Date.now() < touchingUntil;
+  const markTouch = () => { touchingUntil = Date.now() + 800; };
+  for (const ev of ["touchstart", "touchmove", "touchend"]) document.addEventListener(ev, markTouch, { passive: true });
+  document.addEventListener("scroll", markTouch, { passive: true, capture: true });   // también la inercia después de soltar
+  // Cambia el contenido solo si de verdad cambió (y no mientras se desliza: lo deja para cuando termine).
+  function setHTML(el, html, after) {
+    clearTimeout(el._wait);
+    if (el._html === html) return;
+    if (busy()) { el._wait = setTimeout(() => setHTML(el, html, after), 300); return; }
+    el.innerHTML = html; el._html = html; after?.();
+  }
   function note(text) {
     $("#note-text").textContent = text;
     const list = otherSections();
@@ -236,18 +253,21 @@
     return [...(check(a) ?? []), ...(check(b) ?? [])].sort((x, y) => String(y.last_at ?? "").localeCompare(String(x.last_at ?? "")));
   }
   async function loadInbox() {
-    if (!S.list.length) $("#list").innerHTML = `<p class="mv-loading">Cargando…</p>`;
+    if (!S.list.length) { clearTimeout($("#list")._wait); $("#list").innerHTML = `<p class="mv-loading">Cargando…</p>`; $("#list")._html = null; }
     S.list = await fetchBox();
     paintInbox();
   }
   function paintInbox() {
-    $("#boxes").innerHTML = BOXES().map(([k, l]) => `<button data-box="${k}" class="${S.box === k ? "on" : ""}">${l}</button>`).join("")
-      + (isDir() && S.onlyMine ? `<button data-mine class="on">Solo donde me copiaron ✕</button>` : "");
+    setHTML($("#boxes"), BOXES().map(([k, l]) => `<button data-box="${k}" class="${S.box === k ? "on" : ""}">${l}</button>`).join("")
+      + (isDir() && S.onlyMine ? `<button data-mine class="on">Solo donde me copiaron ✕</button>` : ""), () => {
+        $$("[data-box]").forEach((b) => (b.onclick = () => { S.box = b.dataset.box; S.list = []; run(loadInbox); }));
+        $("[data-mine]")?.addEventListener("click", () => { S.onlyMine = false; S.list = []; run(loadInbox); });
+      });
     const q = norm(S.q.trim());
     const shown = q ? S.list.filter((c) => norm(`${c.subject} ${c.title} ${c.student_name} ${c.last_body}`).includes(q)) : S.list;
     const unread = S.list.reduce((a, c) => a + (c.unread || 0), 0);
     document.title = (unread ? `(${unread}) ` : "") + "Mensajes · Farmingdale College";
-    $("#list").innerHTML = shown.length ? shown.map((c) => {
+    setHTML($("#list"), shown.length ? shown.map((c) => {
       const av = c.kind === "announcement" ? "📣" : c.internal ? "🏫" : esc(initials(String(c.title).replace(/^Familia /, "")));
       const tag = S.box === "scheduled" ? `<span class="mv-tag info">Programado</span>` : S.box === "drafts" ? `<span class="mv-tag warn">Borrador</span>` : "";
       return `<button class="mv-item ${c.unread ? "unread" : ""}" data-conv="${c.id}">
@@ -258,10 +278,8 @@
           <span class="mv-row"><span class="mv-prev">${c.student_name ? esc(c.student_name) + " · " : ""}${esc(c.last_body ?? "")}</span>${tag}${c.unread ? `<span class="mv-badge">${c.unread}</span>` : ""}</span>
         </span></button>`;
     }).join("")
-      : `<p class="mv-empty">${q ? "No hay resultados para esa búsqueda." : S.box === "inbox" ? "Todavía no hay mensajes." : S.box === "announcements" ? "No hay comunicados." : S.box === "scheduled" ? "No hay mensajes programados." : "No hay borradores."}</p>`;
-    $$("[data-box]").forEach((b) => (b.onclick = () => { S.box = b.dataset.box; S.list = []; run(loadInbox); }));
-    $("[data-mine]")?.addEventListener("click", () => { S.onlyMine = false; S.list = []; run(loadInbox); });
-    $$("[data-conv]").forEach((b) => (b.onclick = () => go("thread", b.dataset.conv)));
+      : `<p class="mv-empty">${q ? "No hay resultados para esa búsqueda." : S.box === "inbox" ? "Todavía no hay mensajes." : S.box === "announcements" ? "No hay comunicados." : S.box === "scheduled" ? "No hay mensajes programados." : "No hay borradores."}</p>`,
+      () => $$("[data-conv]").forEach((b) => (b.onclick = () => go("thread", b.dataset.conv))));
   }
   let qt; $("#q").addEventListener("input", (e) => { clearTimeout(qt); qt = setTimeout(() => { S.q = e.target.value; paintInbox(); }, 150); });
   $("#btn-refresh").onclick = () => run(async () => { await loadInbox(); toast("Actualizado"); });
@@ -419,7 +437,10 @@
     await fa().rpc("mark_read", { p_conv: id });
     const c = S.list.find((x) => x.id === id); if (c) c.unread = 0;
     const changed = !S.thread || S.thread.id !== th.id || S.thread.messages.length !== th.messages.length;
+    const same = quiet && !changed && JSON.stringify(S.thread) === JSON.stringify(th);
     S.thread = th;
+    if (same) return;   // la actualización automática no trajo nada nuevo: no se toca la pantalla
+    if (quiet && busy()) { setTimeout(() => { if (S.conv === id && S.thread === th) paintThread(th, changed); }, 900); return; }
     paintThread(th, !quiet || changed);
     if (!quiet) paintFoot(th);
   }
