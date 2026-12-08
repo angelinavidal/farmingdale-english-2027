@@ -7,14 +7,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
   <script src="dispositivo.js"></script>
+  <script src="instalar.js"></script>
   <meta name="theme-color" content="#1f4d36">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Mensajes">
+  <meta name="apple-mobile-web-app-title" content="Farmingdale">
   <title>Mensajes · Farmingdale College</title>
   <link rel="icon" type="image/png" href="img/favicon.png">
-  <link rel="apple-touch-icon" href="img/escudo.png">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
   <link rel="manifest" href="mensajes.webmanifest">
   <link rel="stylesheet" href="movil.css">
 </head>
@@ -31,6 +32,7 @@
       </form>
       <button type="button" class="mv-link" id="forgot">Olvidé mi contraseña</button>
       <p id="login-msg" class="mv-err"></p>
+      <button type="button" class="mv-install-link" id="login-install" hidden>📲 Tener Farmingdale como app en este celular</button>
     </div>
   </section>
 
@@ -69,6 +71,7 @@
     </header>
     <div class="mv-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg><input id="q" type="search" placeholder="Buscar" autocomplete="off"></div>
     <nav class="mv-chips" id="boxes"></nav>
+    <div class="mv-install" id="install-card" hidden></div>
     <div class="mv-list" id="list"></div>
     <button class="mv-fab" id="btn-new" hidden aria-label="Mensaje nuevo"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
   </section>
