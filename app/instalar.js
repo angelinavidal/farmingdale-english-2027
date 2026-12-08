@@ -86,8 +86,9 @@
         <a class="fdi-btn fdi-btn2" href="${safariLink()}">Abrir en Safari</a>${copyHTML()}`];
       if (ipad) return { title: "Agregá Farmingdale a tu inicio", where: "top-right", after: sv,
         steps: [`Tocá ${key("share")} <b>Compartir</b>, arriba a la derecha`, `Tocá ${key("add", "Agregar a inicio")}`, `Tocá <b>Agregar</b>`] };
-      if (safariVersion >= 26) return { title: "Agregá Farmingdale a tu inicio", where: "bottom-right", after: sv,
-        steps: [`Tocá ${key("dots")} abajo a la derecha`, `Tocá ${key("share")} <b>Compartir</b>`, `Tocá ${key("add", "Agregar a inicio")} <small>(si no lo ves, deslizá hacia arriba o tocá “Ver más”)</small>`, `Tocá <b>Agregar</b>`] };
+      // iOS 26: el menú es ≡ a la izquierda de la dirección (abajo); en algunas configuraciones es ···.
+      if (safariVersion >= 26) return { title: "Agregá Farmingdale a tu inicio", where: "bottom-left", after: sv,
+        steps: [`Tocá ${key("burger")} abajo, a la izquierda de la dirección <small>(en algunos iPhone es ${key("dots")})</small>`, `Tocá ${key("share")} <b>Compartir</b>`, `Tocá ${key("add", "Agregar a inicio")} <small>(si no lo ves, deslizá hacia arriba o tocá “Ver más”)</small>`, `Tocá <b>Agregar</b>`] };
       return { title: "Agregá Farmingdale a tu inicio", where: "bottom-center", after: sv,
         steps: [`Tocá ${key("share")} <b>Compartir</b>, abajo en el medio`, `Deslizá hacia arriba y tocá ${key("add", "Agregar a inicio")}`, `Tocá <b>Agregar</b>, arriba a la derecha`] };
     }
@@ -162,6 +163,7 @@
 .fdi-arrow{position:fixed;z-index:10001;width:64px;height:64px;color:#fff;background:#c8102e;border-radius:50%;display:grid;place-items:center;box-shadow:0 6px 20px rgba(0,0,0,.35);animation:fdi-b 1s ease-in-out infinite;pointer-events:none}
 .fdi-arrow svg{width:36px;height:36px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
 .fdi-arrow.bottom-center{bottom:calc(10px + env(safe-area-inset-bottom,0px));left:calc(50% - 32px)}
+.fdi-arrow.bottom-left{bottom:calc(10px + env(safe-area-inset-bottom,0px));left:calc(30% - 32px)}
 .fdi-arrow.bottom-right{bottom:calc(10px + env(safe-area-inset-bottom,0px));right:12px}
 .fdi-arrow.top-right{top:calc(10px + env(safe-area-inset-top,0px));right:12px}
 .fdi-arrow.top-right svg{transform:rotate(180deg)}

@@ -89,6 +89,8 @@
         $("#title").textContent = p.title;
         $("#body").innerHTML = F.guideHTML(p);
         F.arrow(p.where);
+        // Que la flecha de abajo no tape los últimos botones.
+        document.body.style.paddingBottom = /^bottom/.test(p.where || "") ? "96px" : "";
       }
       paint();
       let finished = false;
