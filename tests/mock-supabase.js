@@ -384,7 +384,7 @@
         resetPasswordForEmail: async () => ({}), updateUser: async () => ({}),
         verifyOtp: async () => ({ data: { session: fullSession }, error: null }),
       },
-      rpc: async (f, args = {}) => f === "is_super" ? { data: isSuper, error: null } : f === "audit_feed" ? { data: auditFeed(args), error: null } : { data: null, error: null },   // password_changed
+      rpc: async (f, args = {}) => f === "is_super" ? { data: isSuper, error: null } : f === "hidden_users" ? { data: isSuper ? [] : (window.MOCK_HIDDEN ?? []), error: null } : f === "audit_feed" ? { data: auditFeed(args), error: null } : { data: null, error: null },   // password_changed
       functions: { invoke: async (n, { body }) => {
         if (n === "admin-users" && body.action === "create") {
           if (T.profiles.some((p) => p.email === body.email)) return { data: { error: "Ya existe un usuario con ese email" }, error: null };
