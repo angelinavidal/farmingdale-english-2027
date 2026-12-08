@@ -1633,17 +1633,25 @@ async function renderAlertas() {
 }
 
 // ---------- Administración (solo Dirección) ----------
+// Usuarios que la pantalla no muestra: el Super Administrador, para todos menos para él mismo (030_super_oculto.sql).
+async function hiddenUsers() {
+  const { data, error } = await sb.rpc("hidden_users");
+  if (error) console.warn("hidden_users:", error.message);
+  return new Set((data ?? []).map((r) => (typeof r === "string" ? r : r.hidden_users)));
+}
 async function renderAdmin() {
   if (!isDir()) return (main().innerHTML = `<div class="empty">Solo Dirección.</div>`);
-  const [allUsers, access] = await Promise.all([
+  const [allUsers, access, hidden] = await Promise.all([
     fetchAll(() => sb.from("profiles").select("*").order("role").order("email")),
     fetchAll(() => sb.from("course_access").select("*")),
+    hiddenUsers(),
     loadCustomRoles(),
   ]);
   const accBy = {}; access.forEach((a) => (accBy[a.user_id] ??= []).push(a));
   // Las cuentas de familias se administran desde Families & Attendance (no se listan acá).
   const famCount = allUsers.filter((u) => u.role === "familia").length;
-  const users = allUsers.filter((u) => u.role !== "familia");
+  // El Super Administrador no aparece en el listado (salvo para él mismo).
+  const users = allUsers.filter((u) => u.role !== "familia" && !hidden.has(u.id));
 
   main().innerHTML = `
     <div class="panel">
@@ -1866,7 +1874,10 @@ const logChanges = (r) => (r.changes ?? []).map((c) => {
 }).join("");
 
 async function loadLog(append = false) {
-  if (!LOG.users) LOG.users = (check(await sb.from("profiles").select("id, full_name, email, role").order("full_name")) ?? []).filter((u) => u.role !== "familia");
+  if (!LOG.users) {
+    const [all, hidden] = await Promise.all([sb.from("profiles").select("id, full_name, email, role").order("full_name"), hiddenUsers()]);
+    LOG.users = (check(all) ?? []).filter((u) => u.role !== "familia" && !hidden.has(u.id));
+  }
   if (!append) { LOG.offset = 0; LOG.rows = []; }
   const rows = check(await sb.rpc("audit_feed", { p_limit: LOG_PAGE, p_offset: LOG.offset, p_user: LOG.user || null, p_area: LOG.area || null, p_people_only: LOG.people })) ?? [];
   LOG.rows.push(...rows); LOG.offset += rows.length; LOG.more = rows.length === LOG_PAGE;
