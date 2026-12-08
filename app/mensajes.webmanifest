@@ -1,12 +1,39 @@
 {
-  "name": "Farmingdale · Mensajes",
-  "short_name": "Mensajes",
+  "id": "mensajes.html",
+  "name": "Farmingdale College",
+  "short_name": "Farmingdale",
+  "description": "Mensajes y comunicados del colegio.",
+  "lang": "es",
   "start_url": "mensajes.html",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f4f6f2",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
   "theme_color": "#1f4d36",
   "icons": [
-    { "src": "img/escudo.png", "sizes": "any", "type": "image/png", "purpose": "any" }
+    {
+      "src": "img/icono-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "img/icono-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "img/icono-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "related_applications": [
+    {
+      "platform": "webapp",
+      "url": "https://angelinavidal.github.io/farmingdale-english-2027/mensajes.webmanifest"
+    }
   ]
 }

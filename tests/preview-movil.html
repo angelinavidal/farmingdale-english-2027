@@ -9,7 +9,7 @@
     const doc = new DOMParser().parseFromString(html, "text/html");
     doc.querySelectorAll("script").forEach(s => s.remove());
     document.body.innerHTML = doc.body.innerHTML;
-    for (const src of ["/tests/mock-students.js", "/tests/mock-supabase.js", "/tests/mock-familias.js", "/app/config.js", "/app/movil.js"])
+    for (const src of ["/tests/mock-students.js", "/tests/mock-supabase.js", "/tests/mock-familias.js", "/app/config.js", "/app/instalar.js", "/app/movil.js"])
       await new Promise((ok, err) => { const s = document.createElement("script"); s.src = src + "?v=" + Date.now(); s.onload = ok; s.onerror = err; document.body.appendChild(s); });
   });
 </script></html>

@@ -1,0 +1,100 @@
+<!doctype html>
+<!-- Página para tener Farmingdale como app en el celular. Es el link (y el QR) que el colegio manda a las familias:
+     https://angelinavidal.github.io/farmingdale-english-2027/instalar.html
+     Android: un botón → la ventana "Instalar" del teléfono. iPhone: los pasos, con una flecha sobre el botón a tocar.
+     Abierta desde el ícono ya instalado, pasa directo a Mensajes. No usa dispositivo.js: se ve igual en PC (muestra el QR). -->
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <script>
+    // Si se abre desde el ícono de la pantalla de inicio (el iPhone guarda esta dirección), va directo a la app.
+    if (matchMedia("(display-mode: standalone)").matches || navigator.standalone === true) location.replace("mensajes.html");
+  </script>
+  <script src="instalar.js"></script>
+  <meta name="theme-color" content="#1f4d36">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Farmingdale">
+  <title>Farmingdale en tu celular</title>
+  <link rel="icon" type="image/png" href="img/favicon.png">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+  <link rel="manifest" href="mensajes.webmanifest">
+  <link rel="stylesheet" href="movil.css">
+  <style>
+    .in-wrap { width: 100%; max-width: 420px; }
+    .in-card { background: #fff; border-radius: 22px; padding: 1.6rem 1.3rem 1.3rem; box-shadow: 0 6px 24px rgba(31,77,54,.10); text-align: center; }
+    .in-icon { width: 88px; height: 88px; border-radius: 20px; box-shadow: 0 4px 14px rgba(0,0,0,.15); }
+    .in-card h1 { color: var(--navy); font-size: 1.4rem; margin: .8rem 0 .3rem; }
+    .in-card > p { color: var(--muted); margin: 0 0 .4rem; line-height: 1.45; }
+    .in-done { font-size: 3rem; margin: .4rem 0 0; }
+    .in-qr { width: 220px; max-width: 70%; margin: .8rem auto .2rem; display: block; }
+    .in-url { font-size: .85rem; color: var(--muted); word-break: break-all; }
+    .in-foot { text-align: center; margin-top: 1rem; font-size: .9rem; }
+    .in-foot a { color: var(--navy-2); }
+  </style>
+</head>
+<body>
+  <main class="mv-center">
+    <div class="in-wrap">
+      <div class="in-card" id="card">
+        <img class="in-icon" src="img/apple-touch-icon.png" alt="Ícono de Farmingdale">
+        <h1 id="title">Farmingdale en tu celular</h1>
+        <p id="sub">Los mensajes del colegio a un toque, como una app más.</p>
+        <div id="body"></div>
+      </div>
+      <p class="in-foot"><a href="mensajes.html">Seguir sin instalar</a></p>
+    </div>
+  </main>
+  <script>
+    "use strict";
+    (function () {
+      const F = window.FDInstall, E = F.env;
+      const $ = (s) => document.querySelector(s);
+      F.css();
+      function done() {
+        F.close();
+        $("#title").textContent = "¡Listo!";
+        $("#sub").innerHTML = "Ya tenés el ícono <b>Farmingdale</b> en la pantalla de inicio de tu teléfono. Desde ahora entrá tocándolo.";
+        $("#body").innerHTML = `<p class="in-done">✅</p><a class="fdi-btn" href="mensajes.html">Entrar ahora</a>`;
+      }
+      function paint() {
+        // Computadora: el QR para escanear con el celular.
+        if (!E.phoneOrTablet) {
+          $("#sub").textContent = "Escaneá este código con la cámara de tu celular y seguí los pasos.";
+          $("#body").innerHTML = `<img class="in-qr" src="img/qr-instalar.png" alt="Código QR"><p class="in-url">${location.href.split(/[?#]/)[0]}</p>`;
+          return;
+        }
+        if (F.installed() && !F.canPrompt()) {
+          $("#title").textContent = "Ya la tenés instalada";
+          $("#sub").innerHTML = "Buscá el ícono <b>Farmingdale</b> en tu teléfono y entrá desde ahí.";
+          $("#body").innerHTML = `<a class="fdi-btn" href="mensajes.html">Entrar desde acá</a>`;
+          return;
+        }
+        // Android en Chrome / Samsung / Edge: un solo botón.
+        if (E.android && !E.inApp) {
+          $("#body").innerHTML = `<button class="fdi-btn" id="go">📲 Instalar Farmingdale</button><p class="fdi-alt" style="text-align:center">Es gratis y ocupa muy poco lugar.</p>`;
+          $("#go").onclick = async () => {
+            const b = $("#go"); b.disabled = true; b.textContent = "Un momento…";
+            const r = await F.install();
+            if (r === "accepted") return done();
+            b.disabled = false; b.textContent = "📲 Instalar Farmingdale";
+          };
+          return;
+        }
+        // iPhone (y Android dentro de otra app): los pasos ya a la vista, con la flecha señalando el botón.
+        const p = F.plan();
+        $("#title").textContent = p.title;
+        $("#body").innerHTML = F.guideHTML(p);
+        F.arrow(p.where);
+      }
+      paint();
+      let finished = false;
+      addEventListener("appinstalled", () => { finished = true; done(); });
+      F.onChange(() => { if (!finished && !$("#go")?.disabled) paint(); });
+    })();
+  </script>
+</body>
+</html>

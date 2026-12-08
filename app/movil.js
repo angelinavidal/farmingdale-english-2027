@@ -247,6 +247,7 @@
       $("#btn-new").hidden = !canWrite();
       history.replaceState({ v: "inbox" }, "");
       show("inbox");
+      paintInstall();
       await loadInbox();
     });
   }
@@ -298,7 +299,7 @@
     const s = sheet(S.profile.full_name || "Menú", `<div class="mv-menu">
       ${isDir() ? `<button data-m="mine">${S.onlyMine ? "Ver todos los mensajes" : "Ver solo donde me copiaron"}</button>` : ""}
       ${otherSections().length ? `<button data-m="secs">Otras secciones</button>` : ""}
-      <button data-m="install">Agregar a la pantalla de inicio</button>
+      ${window.FDInstall && !FDInstall.standalone() ? `<button data-m="install">📲 Tener Farmingdale como app</button>` : ""}
       <button data-m="out" class="danger">Salir</button></div>`);
     $$("[data-m]", s.el).forEach((b) => (b.onclick = () => {
       s.close();
@@ -310,18 +311,48 @@
       }
       if (k === "mine") { S.onlyMine = !S.onlyMine; S.list = []; run(loadInbox); }
       if (k === "out") signOutHere();
-      if (k === "install") {
-        if (installPrompt) { installPrompt.prompt(); installPrompt = null; return; }
-        const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
-        sheet("Agregar a la pantalla de inicio", `<div class="mv-report"><p>${ios
-          ? "En Safari tocá el botón <b>Compartir</b> (el cuadrado con la flecha) y elegí <b>Agregar a inicio</b>."
-          : "En Chrome tocá el menú <b>⋮</b> y elegí <b>Agregar a la pantalla principal</b> (o <b>Instalar app</b>)."}</p>
-          <p>Así Mensajes queda como una app más en tu teléfono.</p></div>`);
-      }
+      if (k === "install") installApp();
     }));
   };
-  let installPrompt = null;
-  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installPrompt = e; });
+
+  // ============================================================
+  // Tener la app en el celular (instalar.js): aviso en la bandeja, link en el ingreso y opción del menú.
+  // El aviso aparece mientras no se use desde el ícono; "Ahora no" lo oculta 30 días, "Ya la tengo" para siempre.
+  // ============================================================
+  const FI = window.FDInstall;
+  async function installApp() {
+    if (!FI) return;
+    const r = await FI.install();
+    if (r === "accepted") { toast("¡Listo! Ya tenés el ícono Farmingdale en tu pantalla de inicio."); paintInstall(); }
+  }
+  function installSnoozed() {
+    try {
+      if (localStorage.getItem("fd_inst_never") === "1") return true;
+      return Date.now() - Number(localStorage.getItem("fd_inst_later") || 0) < 30 * 864e5;
+    } catch { return false; }
+  }
+  function paintInstall() {
+    const box = $("#install-card");
+    const on = FI && FI.env.phoneOrTablet && !FI.standalone() && !FI.installed() && !installSnoozed();
+    if (!on) { box.hidden = true; box.innerHTML = ""; return; }
+    box.innerHTML = `<img src="img/apple-touch-icon.png" alt="">
+      <div class="t"><b>Tené Farmingdale como app</b>Un ícono en tu celular para entrar directo.<br>
+      <button data-inst="later">Ahora no</button> · <button data-inst="never">Ya la tengo</button></div>
+      <button class="go" data-inst="go">Instalar</button>`;
+    box.hidden = false;
+    $$("[data-inst]", box).forEach((b) => (b.onclick = () => {
+      const k = b.dataset.inst;
+      if (k === "go") return installApp();
+      try { localStorage.setItem(k === "never" ? "fd_inst_never" : "fd_inst_later", k === "never" ? "1" : String(Date.now())); } catch { /* sin almacenamiento */ }
+      paintInstall();
+    }));
+  }
+  if (FI) {
+    FI.onChange(() => { if (S.profile) paintInstall(); });
+    const li = $("#login-install");
+    li.hidden = !FI.env.phoneOrTablet || FI.standalone();
+    li.onclick = installApp;
+  }
 
   // Se actualiza sola: al volver a la pestaña y cada minuto.
   const refresh = () => {
