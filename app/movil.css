@@ -10,6 +10,11 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { height: 100%; }
 body { margin: 0; background: var(--bg); color: var(--text); font-size: 16px; overscroll-behavior-y: none; }
+/* Con una pantalla de la app abierta (bandeja, conversación, mensaje nuevo) la página en sí no se mueve: así el
+   iPhone no le "roba" el gesto a la lista (rebote de la página, barra de Safari) y el scroll responde al primer intento. */
+html.mv-fixed, html.mv-fixed body { overflow: hidden; }
+/* Las listas que se desplazan no le pasan el gesto a la página cuando llegan arriba o abajo. */
+.mv-list, .mv-thread, .mv-form, .mv-sheet-body, .mv-tray { overscroll-behavior: contain; }
 [hidden] { display: none !important; }
 button, input, select, textarea { font: inherit; color: inherit; }
 /* 16 px en los campos: así el iPhone no hace zoom al escribir */
@@ -74,7 +79,7 @@ button.mv-link:disabled { text-decoration: none; color: var(--muted); }
 .mv-chips::-webkit-scrollbar { display: none; }
 .mv-chips button { flex: none; border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: .42rem .9rem; font-size: .9rem; cursor: pointer; }
 .mv-chips button.on { background: var(--navy); border-color: var(--navy); color: #fff; }
-.mv-list { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: calc(96px + var(--bot)); background: #fff; border-top: 1px solid var(--line); }
+.mv-list { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: calc(96px + var(--bot)); background: #fff; border-top: 1px solid var(--line); }
 .mv-item { display: flex; gap: .75rem; align-items: center; width: 100%; text-align: left; border: 0; background: #fff; padding: .8rem .9rem; border-bottom: 1px solid var(--line); cursor: pointer; }
 .mv-item:active { background: var(--hl); }
 .mv-av { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 700; flex: none; font-size: 1rem; }
@@ -95,7 +100,7 @@ button.mv-link:disabled { text-decoration: none; color: var(--muted); }
 .mv-fab svg { width: 28px; height: 28px; }
 
 /* ---------- conversación ---------- */
-.mv-thread { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: .8rem .7rem 1rem; display: flex; flex-direction: column; gap: .5rem; }
+.mv-thread { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: .8rem .7rem 1rem; display: flex; flex-direction: column; gap: .5rem; }
 .mv-info { align-self: center; text-align: center; font-size: .8rem; color: var(--muted); background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: .45rem .8rem; max-width: 92%; line-height: 1.4; }
 .mv-day { align-self: center; font-size: .75rem; color: var(--muted); background: #e7ece6; border-radius: 8px; padding: .2rem .6rem; margin-top: .3rem; }
 .mv-bub { max-width: 86%; background: #fff; border-radius: 16px 16px 16px 4px; padding: .55rem .75rem .4rem; box-shadow: 0 1px 1px rgba(0,0,0,.06); align-self: flex-start; overflow-wrap: anywhere; }
@@ -133,7 +138,7 @@ button.mv-link:disabled { text-decoration: none; color: var(--muted); }
 .mv-reply-note button { border: 1px solid var(--line); background: #fff; border-radius: 10px; padding: .55rem .8rem; font-weight: 600; cursor: pointer; flex: none; }
 
 /* ---------- mensaje nuevo ---------- */
-.mv-form { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: .9rem .9rem calc(2rem + var(--bot)); }
+.mv-form { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: .9rem .9rem calc(2rem + var(--bot)); }
 .mv-form > label, .mv-field { display: block; font-size: .85rem; color: var(--muted); margin-bottom: .9rem; }
 .mv-form > label > input, .mv-form > label > select, .mv-form > label > textarea { margin-top: .3rem; color: var(--text); }
 .mv-form textarea { min-height: 150px; resize: vertical; line-height: 1.4; }
