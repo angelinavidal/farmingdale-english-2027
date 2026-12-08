@@ -5,7 +5,7 @@
  * quien la escribió (y Dirección, que ve todo). Acá solo se arma la pantalla. */
 "use strict";
 (function () {
-  const M = { box: "inbox", conv: null, q: "", onlyMine: false, calMonth: null, calCourse: "" };
+  const M = { box: "inbox", unreadOnly: false, conv: null, q: "", onlyMine: false, calMonth: null, calCourse: "" };
   const fa = () => sb.schema("familias");
   const BUCKET = "familias-adjuntos";
   const role = () => S.profile?.role;
@@ -180,36 +180,88 @@
     return [...(check(msgs) ?? []), ...(check(anns) ?? [])].sort((a, b) => String(b.last_at ?? "").localeCompare(String(a.last_at ?? "")));
   };
 
+  // Grupos de la bandeja por fecha del último mensaje.
+  const groupOf = (t) => {
+    if (!t) return "Anteriores";
+    const d = new Date(t), now = new Date();
+    if (d.toDateString() === now.toDateString()) return "Hoy";
+    return now - d < 7 * 864e5 && d < now ? "Esta semana" : d > now ? "Próximos" : "Anteriores";
+  };
+  const avatar = (c, cls = "") => c.kind === "announcement" ? `<span class="msg-av ann ${cls}">📣</span>`
+    : c.internal ? `<span class="msg-av int ${cls}">🏫</span>`
+    : `<span class="msg-av ${cls}" style="background:${color(c.title)}">${esc(initials(String(c.title).replace(/^Familia /, "")))}</span>`;
+  const ICON = {
+    search: `<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg>`,
+    plus: `<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>`,
+    down: `<svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>`,
+    print: `<svg viewBox="0 0 24 24"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z"/></svg>`,
+    panel: `<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>`,
+    clip: `<svg viewBox="0 0 24 24"><path d="M20 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/></svg>`,
+    doc: `<svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h6M9 17h6"/></svg>`,
+    cal: `<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>`,
+    send: `<svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2.5-6.5z"/></svg>`,
+  };
+  // Panel de detalles (PC, personal del colegio): abierto o cerrado según la última elección en esta computadora.
+  // Sin elección guardada: abierto si la sección es ancha (tres columnas), cerrado si es más chica.
+  const WIDE = 1250;
+  const shellWide = () => ($(".msg-shell")?.clientWidth ?? 0) > WIDE;
+  const infoOn = () => { try { const v = localStorage.getItem("fd_msg_info"); return v === null ? shellWide() : v === "1"; } catch { return shellWide(); } };
+  const setInfo = (on) => { try { localStorage.setItem("fd_msg_info", on ? "1" : "0"); } catch { /* sin almacenamiento */ } };
+  // Esc cierra el panel cuando está abierto encima de la conversación (sección angosta).
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || shellWide() || document.querySelector(".msg-modal")) return;
+    if (document.querySelector(".msg-wrap.with-info")) $("#msg-info-x")?.click();
+  });
+
   window.MSG = {
     async inbox(el) {
       const list = await loadBox();
       const q = norm(M.q.trim());
-      const shown = q ? list.filter((c) => norm(`${c.subject} ${c.title} ${c.student_name} ${c.last_body}`).includes(q)) : list;
+      let shown = q ? list.filter((c) => norm(`${c.subject} ${c.title} ${c.student_name} ${c.last_body}`).includes(q)) : list;
+      if (M.unreadOnly) shown = shown.filter((c) => c.unread);
       if (M.conv && !list.some((c) => c.id === M.conv)) M.conv = null;
       const narrow = isFamily() || window.innerWidth < 800;
-      el.innerHTML = `<div class="msg-wrap ${narrow ? "narrow" : ""} ${M.conv ? "has-conv" : ""}">
+      const unreadN = M.box === "inbox" ? list.filter((c) => c.unread).length : 0;
+      const groups = !["scheduled", "drafts"].includes(M.box);
+      let last = "";
+      const items = shown.map((c) => {
+        const g = groups ? groupOf(c.last_at) : "";
+        const head = g && g !== last ? `<div class="msg-group">${g}</div>` : "";
+        last = g;
+        const tag = M.box === "scheduled" ? `<span class="msg-tag info">Programado${c.pending_at ? " " + when(c.pending_at) : ""}</span>` : M.box === "drafts" ? `<span class="msg-tag warn">Borrador</span>` : "";
+        return `${head}<button class="msg-item ${c.id === M.conv ? "on" : ""} ${c.unread ? "unread" : ""}" data-conv="${c.id}">
+          ${avatar(c)}
+          <span class="msg-item-main">
+            <span class="msg-item-top"><span class="msg-who">${esc(c.title)}</span><span class="msg-when">${when(c.pending_at ?? c.last_at)}</span></span>
+            <span class="msg-subj">${esc(c.subject)}</span>
+            <span class="msg-item-bot"><span class="msg-prev">${c.student_name ? esc(c.student_name) + " · " : ""}${esc(c.last_body ?? "")}</span>
+              ${c.has_attachments ? `<span class="msg-tag" title="Tiene adjuntos">📎</span>` : ""}${tag}${c.unread ? `<span class="msg-unread">${c.unread}</span>` : ""}</span>
+          </span></button>`;
+      }).join("");
+      if (!$(".msg-shell", el)) el.innerHTML = `<div class="msg-shell"></div>`;   // para medir el ancho disponible
+      el.innerHTML = `<div class="msg-shell"><div class="msg-wrap ${narrow ? "narrow" : ""} ${M.conv ? "has-conv" : ""} ${!narrow && infoOn() ? "with-info" : ""}">
         <aside class="msg-side">
-          <div class="msg-tabs">${BOXES().map(([k, l]) => `<button data-box="${k}" class="${M.box === k ? "on" : ""}">${l}</button>`).join("")}</div>
-          <div class="msg-tools"><input id="msg-q" placeholder="Buscar…" value="${esc(M.q)}">${canWrite() ? `<button class="primary" id="msg-new">+ Nuevo</button>` : ""}</div>
-          ${isDirRole() ? `<div class="msg-tools msg-dir"><label class="check"><input type="checkbox" id="msg-mine" ${M.onlyMine ? "checked" : ""}> Solo donde me copiaron</label>
-            <span class="spacer"></span><button class="link" id="msg-export-all" title="Descarga todos los mensajes en un archivo para Excel">Exportar todo</button></div>` : ""}
-          <div class="msg-list">${shown.length ? shown.map((c) => `<button class="msg-item ${c.id === M.conv ? "on" : ""}" data-conv="${c.id}">
-              <span class="msg-av" style="background:${color(c.title)}">${c.kind === "announcement" ? "📣" : c.internal ? "🏫" : esc(initials(c.title.replace(/^Familia /, "")))}</span>
-              <span class="msg-item-main"><span class="msg-item-top"><span class="msg-who">${esc(c.title)}</span><span class="msg-when">${when(c.pending_at ?? c.last_at)}</span></span>
-                <span class="msg-subj">${esc(c.subject)}${c.has_attachments ? " 📎" : ""}</span>
-                <span class="msg-prev">${c.student_name ? esc(c.student_name) + " · " : ""}${esc(c.last_body ?? "")}</span></span>
-              ${c.unread ? `<span class="msg-unread">${c.unread}</span>` : ""}</button>`).join("")
-            : `<p class="hint" style="padding:1rem">${M.box === "inbox" ? "No hay mensajes ni comunicados." : M.box === "announcements" ? "No hay comunicados." : M.box === "scheduled" ? "No hay mensajes programados." : "No hay borradores."}</p>`}</div>
+          <div class="msg-side-head"><h2>Mensajes</h2>${canWrite() ? `<button class="primary msg-new" id="msg-new">${ICON.plus}Nuevo mensaje</button>` : ""}</div>
+          <label class="msg-search">${ICON.search}<input id="msg-q" placeholder="Buscar por ${isFamily() ? "asunto o persona" : "familia, alumno o asunto"}" value="${esc(M.q)}"></label>
+          <div class="msg-chips">${BOXES().map(([k, l]) => `<button data-box="${k}" class="${M.box === k && !(k === "inbox" && M.unreadOnly) ? "on" : ""}">${k === "inbox" ? "Todos" : l}</button>`
+              + (k === "inbox" ? `<button data-box="unread" class="${M.box === "inbox" && M.unreadOnly ? "on" : ""}">Sin leer${unreadN ? `<b>${unreadN}</b>` : ""}</button>` : "")).join("")}</div>
+          ${isDirRole() ? `<div class="msg-dir"><label class="msg-switch"><input type="checkbox" id="msg-mine" ${M.onlyMine ? "checked" : ""}><span></span>Solo donde me copiaron</label>
+            <button class="link" id="msg-export-all" title="Descarga todos los mensajes en un archivo para Excel">Exportar todo</button></div>` : ""}
+          <div class="msg-list">${items || `<p class="msg-none">${q ? "No hay resultados para esa búsqueda." : M.unreadOnly ? "No tenés mensajes sin leer." : M.box === "inbox" ? "No hay mensajes ni comunicados." : M.box === "announcements" ? "No hay comunicados." : M.box === "scheduled" ? "No hay mensajes programados." : "No hay borradores."}</p>`}</div>
         </aside>
-        <section class="msg-main" id="msg-main">${M.conv ? `<p class="hint" style="padding:1rem">Cargando…</p>` : `<div class="msg-empty">Elegí una conversación${canWrite() ? " o escribí un mensaje nuevo" : ""}.</div>`}</section>
-      </div>`;
-      $$("[data-box]", el).forEach((b) => (b.onclick = () => { M.box = b.dataset.box; M.conv = null; MSG.inbox(el); }));
+        <section class="msg-main" id="msg-main">${M.conv ? `<p class="hint" style="padding:1rem">Cargando…</p>` : `<div class="msg-empty">${ICON.send}<b>Elegí una conversación</b>${canWrite() ? "o escribí un mensaje nuevo." : ""}</div>`}</section>
+        ${narrow ? "" : `<aside class="msg-info" id="msg-info"></aside>`}
+      </div></div>`;
+      $$("[data-box]", el).forEach((b) => (b.onclick = () => {
+        M.unreadOnly = b.dataset.box === "unread"; M.box = M.unreadOnly ? "inbox" : b.dataset.box; M.conv = null; MSG.inbox(el);
+      }));
       $$("[data-conv]", el).forEach((b) => (b.onclick = () => { M.conv = b.dataset.conv; MSG.inbox(el); }));
       let t; $("#msg-q", el).oninput = (e) => { clearTimeout(t); t = setTimeout(() => { M.q = e.target.value; MSG.inbox(el).then(() => { const i = $("#msg-q", el); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }); }, 300); };
       $("#msg-new", el)?.addEventListener("click", () => (isFamily() ? composeFamily(el) : composeStaff(el)));
       $("#msg-mine", el)?.addEventListener("change", (e) => { M.onlyMine = e.target.checked; M.conv = null; MSG.inbox(el); });
       $("#msg-export-all", el)?.addEventListener("click", () => run(() => exportCsv(null)));
-      if (M.conv) await renderThread(el, $("#msg-main", el));
+      if (M.conv) await renderThread(el, $("#msg-main", el), list.find((c) => c.id === M.conv));
+      else { const i = $("#msg-info", el); if (i) i.innerHTML = `<p class="msg-none">Elegí una conversación para ver sus detalles.</p>`; }
       window.dispatchEvent(new CustomEvent("msg-unread"));
     },
     async unread() {
@@ -219,11 +271,21 @@
     calendar: (el) => renderCalendar(el),
   };
 
-  async function renderThread(root, el) {
+  const dayLabel = (t) => {
+    const d = new Date(t), now = new Date(), y = new Date(now); y.setDate(now.getDate() - 1);
+    if (d.toDateString() === now.toDateString()) return "Hoy";
+    if (d.toDateString() === y.toDateString()) return "Ayer";
+    const s = d.toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long", ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) });
+    return s[0].toUpperCase() + s.slice(1);
+  };
+  const hhmm = (t) => new Date(t).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" });
+
+  async function renderThread(root, el, conv) {
     const th = check(await fa().rpc("thread", { p_conv: M.conv }));
     await fa().rpc("mark_read", { p_conv: M.conv });
-    const fam = isFamily();
+    const fam = isFamily(), narrow = !!root.querySelector(".msg-wrap.narrow");
     const staffNames = th.staff.join(", ");
+    // Texto plano para imprimir (el encabezado de la pantalla usa etiquetas).
     const head = th.kind === "announcement" ? `Comunicado · ${esc(th.audience_label)} · de ${esc(th.created_by_name)}${th.staff.length > 1 ? ` · copia: ${esc(th.staff.filter((n) => n !== th.created_by_name).join(", "))}` : ""}`
       : fam ? `Con ${esc(staffNames || "el colegio")}`
       : th.internal ? `Mensaje interno · ${esc(staffNames)}`
@@ -233,31 +295,58 @@
       : th.kind === "announcement" ? `Leído por ${th.reads.read} de ${th.reads.total} cuentas de familias`
       : th.reads.total ? (th.reads.read ? `✓✓ Leído por ${th.reads.readers.map((r) => esc(r.name)).join(", ")}` : "Todavía no lo leyó la familia")
       : "La familia todavía no tiene cuenta en la app (no lo va a ver hasta que la invites)";
-    el.innerHTML = `
-      <div class="msg-head">${root.querySelector(".msg-wrap.narrow") ? `<button class="link" id="msg-back">← Volver</button>` : ""}
-        <div class="toolbar" style="margin:0"><h2 style="margin:0">${esc(th.subject)}</h2><span class="spacer"></span>
-          ${isDirRole() ? `<button id="msg-export" title="Descargar esta conversación para Excel">Exportar</button><button id="msg-print">Imprimir</button>` : ""}</div>
-        <div class="hint">${head}${th.student_name ? ` · Alumno: <b>${esc(th.student_name)}</b>` : ""}${isDirRole() && !th.am_member ? ' · <span class="chip">Supervisión: no te copiaron</span>' : ""}</div>
-        ${reads ? `<div class="msg-reads ${!fam && th.reads.readers?.length ? "click" : ""}" id="msg-reads">${reads}</div>` : ""}</div>
-      <div class="msg-body" id="msg-body">${th.messages.map((m) => `<div class="msg-bubble ${m.mine ? "mine" : m.from_family ? "fam" : ""} ${m.status !== "sent" ? "pend" : ""}">
-          <div class="msg-meta"><b>${esc(m.author ?? "")}</b><span>${full(m.send_at)}</span>
-            ${m.status === "scheduled" ? `<span class="chip info">Programado</span>` : m.status === "draft" ? `<span class="chip warn">Borrador</span>` : ""}</div>
+    const person = (n, cls = "") => `<span class="msg-person ${cls}">${cls ? "" : `<i style="background:${color(n)}">${esc(initials(n))}</i>`}${esc(n)}</span>`;
+    const chips = [
+      ...(th.kind === "announcement" ? [`<span class="msg-person ann">📣 Comunicado · ${esc(th.audience_label)}</span>`, person(th.created_by_name)]
+        : fam ? th.staff.map((n) => person(n))
+        : [...(th.internal ? [] : [person("Familia " + th.family_name) + (th.guardians?.length ? `<span class="msg-person muted">solo ${esc(th.guardians.join(", "))}</span>` : "")]), ...th.staff.map((n) => person(n))]),
+      th.student_name ? `<span class="msg-person stu">Alumno: ${esc(th.student_name)}</span>` : "",
+      isDirRole() && !th.am_member ? `<span class="msg-person sup">Supervisión: no te copiaron</span>` : "",
+    ].join("");
+    let lastDay = "";
+    const bubbles = th.messages.map((m) => {
+      const day = new Date(m.send_at).toDateString(), sep = day !== lastDay ? `<div class="msg-day">${esc(dayLabel(m.send_at))}</div>` : "";
+      lastDay = day;
+      const who = m.author ?? "";
+      return `${sep}<div class="msg-row ${m.mine ? "mine" : m.from_family ? "fam" : ""} ${m.status !== "sent" ? "pend" : ""}">
+        ${m.mine ? "" : `<span class="msg-av sm" style="background:${color(who)}">${esc(initials(who))}</span>`}
+        <div class="msg-bubble">
+          ${m.mine ? "" : `<div class="msg-au">${esc(who)}${m.from_family ? "<small>Familia</small>" : ""}</div>`}
           ${m.body ? `<div class="msg-text">${esc(m.body).replace(/\n/g, "<br>")}</div>` : ""}
           ${(m.attachments ?? []).length ? `<div class="msg-atts">${m.attachments.map(attHTML).join("")}</div>` : ""}
-          ${m.mine && m.status !== "sent" ? `<div class="toolbar" style="margin:.4rem 0 0"><button data-pub="${m.id}">Enviar ahora</button><button class="danger" data-del="${m.id}">Borrar</button></div>` : ""}
-        </div>`).join("")}</div>
-      ${th.can_post ? `<div class="msg-reply">
+          <div class="msg-time">${m.status === "scheduled" ? `<span class="msg-tag info">Programado · ${full(m.send_at)}</span>` : m.status === "draft" ? `<span class="msg-tag warn">Borrador</span>` : hhmm(m.send_at)}</div>
+          ${m.mine && m.status !== "sent" ? `<div class="msg-pend-bar"><button data-pub="${m.id}">Enviar ahora</button><button class="danger" data-del="${m.id}">Borrar</button></div>` : ""}
+        </div></div>`;
+    }).join("");
+    el.innerHTML = `
+      <div class="msg-head">${narrow ? `<button class="link msg-back" id="msg-back">← Volver</button>` : ""}
+        <div class="msg-head-row">${narrow ? "" : avatar(conv ?? { kind: th.kind, internal: th.internal, title: th.kind === "announcement" ? "" : fam ? staffNames : "Familia " + (th.family_name ?? "") })}
+          <div class="msg-head-main"><h2>${esc(th.subject)}</h2><div class="msg-people">${chips}</div></div>
+          <div class="msg-head-tools">
+            ${isDirRole() ? `<button class="msg-tool-btn" id="msg-export" title="Descargar esta conversación para Excel">${ICON.down}Exportar</button><button class="msg-tool-btn" id="msg-print">${ICON.print}Imprimir</button>` : ""}
+            ${narrow ? "" : `<button class="msg-tool-btn ${infoOn() ? "on" : ""}" id="msg-info-btn" aria-pressed="${infoOn()}" title="Mostrar u ocultar los detalles">${ICON.panel}Detalles</button>`}
+          </div></div></div>
+      <div class="msg-body" id="msg-body">${bubbles}
+        ${reads ? `<div class="msg-reads ${!fam && th.reads.readers?.length ? "click" : ""}" id="msg-reads">${reads}</div>` : ""}</div>
+      ${th.can_post ? `<div class="msg-reply"><div class="msg-box">
+          <textarea id="msg-txt" rows="2" placeholder="${th.kind === "announcement" ? "Agregar un mensaje al comunicado…" : "Escribí una respuesta…"}"></textarea>
           <div class="att-tray" id="msg-tray" hidden></div>
-          <textarea id="msg-txt" rows="2" placeholder="${th.kind === "announcement" ? "Agregar un mensaje al comunicado…" : "Escribir una respuesta…"}"></textarea>
           <div class="msg-reply-tools">
-            <label class="msg-file">📎 Archivo<input type="file" id="msg-files" multiple accept=".pdf,.jpg,.jpeg,.png" hidden></label>
-            ${!fam && th.student_id ? `<button id="msg-addrep" title="Informe mensual aprobado de ${esc(th.student_name)}">📄 Informe</button><button id="msg-addatt">🗓 Asistencia</button>
+            <label class="msg-file">${ICON.clip}Archivo<input type="file" id="msg-files" multiple accept=".pdf,.jpg,.jpeg,.png" hidden></label>
+            ${!fam && th.student_id ? `<span class="msg-sep"></span><button class="msg-tool" id="msg-addrep" title="Informe mensual aprobado de ${esc(th.student_name)}">${ICON.doc}Informe</button><button class="msg-tool" id="msg-addatt">${ICON.cal}Asistencia</button>
               <input type="month" id="msg-month" value="${lastMonth().slice(0, 7)}" title="Mes del informe o la asistencia">` : ""}
-            <span class="spacer"></span><button class="primary" id="msg-send">Enviar</button></div></div>`
-        : fam && th.kind === "announcement" ? `<div class="msg-reply"><span class="hint">Los comunicados no se responden en grupo.</span><button id="msg-private">Responder en privado</button></div>`
-        : `<div class="msg-reply"><span class="hint">Solo lectura.</span></div>`}`;
+            <span class="spacer"></span><span class="msg-kbd">Ctrl + Enter para enviar</span><button class="primary msg-send" id="msg-send">Enviar${ICON.send}</button></div></div></div>`
+        : fam && th.kind === "announcement" ? `<div class="msg-reply msg-reply-note"><span class="hint">Los comunicados no se responden en grupo.</span><button id="msg-private">Responder en privado</button></div>`
+        : `<div class="msg-reply msg-reply-note"><span class="hint">Solo lectura.</span></div>`}`;
     const body = $("#msg-body", el); body.scrollTop = body.scrollHeight;
     bindAtts(el);
+    renderInfo(root, th);
+    $("#msg-info-btn", el)?.addEventListener("click", () => {
+      const on = !root.querySelector(".msg-wrap").classList.contains("with-info");
+      setInfo(on);
+      root.querySelector(".msg-wrap").classList.toggle("with-info", on);
+      const b = $("#msg-info-btn", el); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on);
+    });
     $("#msg-back", el)?.addEventListener("click", () => { M.conv = null; MSG.inbox(root); });
     $("#msg-export", el)?.addEventListener("click", () => run(() => exportCsv(th.id)));
     $("#msg-print", el)?.addEventListener("click", () => printThread(th, head));
@@ -286,6 +375,34 @@
         MSG.inbox(root);
       } finally { const b = $("#msg-send", el); if (b) b.disabled = false; }
     });
+    // Ctrl + Enter (o ⌘ + Enter en Mac) envía.
+    $("#msg-txt", el).addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $("#msg-send", el).click(); } });
+  }
+
+  // Panel de detalles: alumno, participantes y quién leyó, y todos los adjuntos de la conversación.
+  async function renderInfo(root, th) {
+    const box = $("#msg-info", root); if (!box) return;
+    const atts = th.messages.flatMap((m) => (m.attachments ?? []).map((a) => ({ a, at: m.send_at })));
+    const readAt = (name) => th.reads?.readers?.find((r) => r.name === name)?.at ?? th.reads?.staff_readers?.find((r) => r.name === name)?.at;
+    const row = (name, sub, read) => `<div class="msg-info-row"><span class="msg-av sm" style="background:${color(name)}">${esc(initials(name))}</span>
+      <div>${esc(name)}<small>${esc(sub)}</small></div>${read === undefined ? "" : read ? `<span class="msg-read" title="${esc(full(read))}">✓✓ Leído</span>` : `<span class="msg-read no">Sin leer</span>`}</div>`;
+    const famReaders = th.kind !== "announcement" && !th.internal ? (th.reads?.readers ?? []) : [];
+    box.innerHTML = `<div class="msg-info-head"><b>Detalles</b><button class="msg-info-x" id="msg-info-x" title="Ocultar">×</button></div>
+      ${th.student_id ? `<h3>Alumno</h3><div class="msg-stu"><b>${esc(th.student_name)}</b><small id="msg-stu-course">&nbsp;</small>
+        <div class="msg-stu-row"><button data-attendance="${esc(th.student_id)}|${lastMonth()}">Asistencia</button><button data-report="${esc(th.student_id)}|${lastMonth()}">Informe del mes</button></div></div>` : ""}
+      ${th.kind === "announcement" ? `<h3>Comunicado</h3><div class="msg-info-row"><div>${esc(th.audience_label)}<small>Leído por ${th.reads.read} de ${th.reads.total} cuentas de familias</small></div></div>` : ""}
+      ${!th.internal && th.kind !== "announcement" ? `<h3>Familia ${esc(th.family_name ?? "")}</h3>
+        ${famReaders.map((r) => row(r.name, "Familia", r.at)).join("")}
+        <p class="msg-info-note">${th.reads.total ? `${th.reads.read} de ${th.reads.total} cuentas de la familia lo leyeron${th.guardians?.length ? ` · enviado solo a ${esc(th.guardians.join(", "))}` : ""}.` : "La familia todavía no tiene cuenta en la app."}</p>` : ""}
+      <h3>Personal del colegio</h3>${th.staff.map((n) => row(n, n === th.created_by_name ? "Escribió el mensaje" : "Colegio", th.internal ? readAt(n) ?? null : undefined)).join("") || `<p class="msg-info-note">—</p>`}
+      <h3>Adjuntos de la conversación</h3>${atts.length ? `<div class="msg-info-files">${atts.map((x) => attHTML(x.a)).join("")}</div>` : `<p class="msg-info-note">No hay adjuntos.</p>`}`;
+    bindAtts(box);
+    $("#msg-info-x", box).onclick = () => { setInfo(false); root.querySelector(".msg-wrap").classList.remove("with-info"); const b = $("#msg-info-btn", root); if (b) { b.classList.remove("on"); b.setAttribute("aria-pressed", false); } };
+    if (th.student_id) {
+      const st = (await sb.from("students").select("course_id").eq("id", th.student_id).maybeSingle()).data;
+      const c = st && S.courses.find((x) => x.id === st.course_id);
+      const el = $("#msg-stu-course", box); if (el && c) el.textContent = c.name;
+    }
   }
 
   // ============================================================
