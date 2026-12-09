@@ -1686,7 +1686,7 @@ async function renderAdmin() {
         <td>${u.role ? esc(roleLabelOf(u)) + (u.custom_role_id ? `<br><span class="hint">base: ${ROLE_LABEL[u.role]}</span>` : "") : '<span class="hint">sin rol</span>'}${u.active ? "" : " · inactivo"}</td>
         <td>${u.role === "direccion" ? '<span class="chip edit">Todos (edición)</span>' : u.role === "preceptoria" ? '<span class="chip">Todos (asistencia y familias)</span>' :
           (accBy[u.id] ?? []).sort((a, b) => a.course_id.localeCompare(b.course_id)).map((a) => `<span class="chip ${a.can_edit ? "edit" : ""}">${esc(a.course_id)}${a.can_edit ? " ✎" : ""}</span>`).join("") || '<span class="hint">ninguno</span>'}</td>
-        <td class="num"><div class="row-actions">${u.active && u.role && u.role !== "direccion"
+        <td class="num"><div class="row-actions">${u.active && u.role && u.id !== S.user.id && (u.role !== "direccion" || S.isSuper)
           ? `<button data-view-as="${u.id}" title="Abre en una pestaña nueva la sesión de este usuario">Ver como</button>`
           : `<button class="slot" tabindex="-1" aria-hidden="true">Ver como</button>`}<button data-edit="${u.id}">Editar</button></div></td></tr>`).join("")}</tbody>
     </table></div>

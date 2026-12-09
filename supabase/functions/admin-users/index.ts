@@ -8,7 +8,8 @@
 //   { action: "set_password", user_id, password }              → pone una contraseña provisoria (sin mail; al entrar la cambia)
 // Usuarios sin email: llegan como usuario@usuarios.farmingdale.invalid (dirección interna, nunca recibe correos).
 //   { action: "view_as", user_id }                             → código de un solo uso para abrir la sesión de ese
-//                                                                 usuario en otra pestaña (no Dirección); queda en el registro
+//                                                                 usuario en otra pestaña; queda en el registro. Dirección abre
+//                                                                 los perfiles que no son de Dirección; el Super Administrador, todos.
 import { createClient } from "jsr:@supabase/supabase-js@2.45.4";
 
 const cors = {
@@ -142,7 +143,12 @@ Deno.serve(async (req) => {
     if (body.action === "view_as") {
       const { data: target } = await admin.from("profiles").select("id, email, role, active").eq("id", body.user_id).maybeSingle();
       if (!target) return json({ error: "Usuario no encontrado" }, 404);
-      if (!target.role || target.role === "direccion") return json({ error: "No se puede abrir la sesión de un perfil de Dirección" }, 400);
+      if (target.id === who.user.id) return json({ error: "Ya estás en tu propia sesión" }, 400);
+      if (!target.role) return json({ error: "El usuario todavía no tiene rol" }, 400);
+      if (target.role === "direccion") {
+        const { data: callerSuper } = await admin.rpc("is_super_user", { p_user: who.user.id });
+        if (!callerSuper) return json({ error: "No se puede abrir la sesión de un perfil de Dirección" }, 400);
+      }
       if (!target.active) return json({ error: "El usuario está desactivado" }, 400);
       // generateLink no envía ningún mail: solo devuelve el código, que la pestaña nueva canjea por la sesión.
       const { data: link, error } = await admin.auth.admin.generateLink({ type: "magiclink", email: target.email });
