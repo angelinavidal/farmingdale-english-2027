@@ -1,0 +1,470 @@
+/* Farmingdale – Actos escolares (migración 031). Tarjeta propia del inicio.
+ * Directivos: ven y manejan los actos de sus niveles. Responsables: los actos donde están.
+ * Mantenimiento no usa la aplicación: los responsables le imprimen la hoja de pedidos.
+ * El aviso a las familias sale solo cuando un directivo del acto lo aprueba (con vista previa).
+ * Los permisos reales los aplica la base; acá solo se ocultan controles. */
+"use strict";
+(function () {
+  const A = { tab: "agenda", view: "lista", level: "", status: "", period: "next", month: null, act: null, opts: null };
+  const LV = { jardin: "Jardín", primaria_es: "Primaria Castellano", primaria_en: "Primaria Inglés", secundaria_es: "Secundaria Castellano", secundaria_en: "Secundaria Inglés" };
+  const ST = { borrador: ["Borrador", "warn"], confirmado: ["Confirmado", "ok"], realizado: ["Realizado", "info"], suspendido: ["Suspendido", ""] };
+  const RQ = { pendiente: ["Pendiente", ""], en_curso: ["En curso", "info"], hecho: ["Hecho", "ok"], problema: ["Problema", "bad"] };
+  const NT = { draft: ["Borrador", ""], review: ["En revisión", "info"], observed: ["Observado", "warn"], sent: ["Enviado", "ok"] };
+  const ITEMS = ["Sillas", "Fundas de silla", "Telón", "Proyector", "Pantalla", "Equipo de sonido", "Micrófonos inalámbricos", "Atril",
+    "Tarima", "Mesas", "Manteles", "Banderas de ceremonia", "Mástil", "Decoración", "Alargues / zapatillas", "Iluminación", "Gazebo", "Vallas"];
+  const box = () => $("#actos-main");
+  const chip = (map, k) => `<span class="chip ${map[k]?.[1] ?? ""}">${esc(map[k]?.[0] ?? k)}</span>`;
+  const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const parse = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+  const cap = (t) => t[0].toUpperCase() + t.slice(1);
+  const longDate = (s) => cap(parse(s).toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }));
+  const shortDate = (s) => cap(parse(s).toLocaleDateString("es-AR", { weekday: "short", day: "2-digit", month: "2-digit" }));
+  const hm = (t) => (t ? String(t).slice(0, 5) : "");
+  const hours = (a) => (a.start_time ? hm(a.start_time) + (a.end_time ? " a " + hm(a.end_time) : "") + " h" : "");
+  const localInput = (ts) => { if (!ts) return ""; const d = new Date(ts); return iso(d) + "T" + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
+  const fromInput = (v) => (v ? new Date(v).toISOString() : null);
+  const tsText = (ts) => (ts ? cap(new Date(ts).toLocaleString("es-AR", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })) : "");
+  const staffName = (id) => A.opts?.staff.find((s) => s.id === id)?.name ?? "—";
+  const courseName = (id) => A.opts?.courses.find((c) => c.id === id)?.name ?? id;
+  const audienceText = (aud) => (aud?.length ? "Familias de " + aud.map(courseName).join(", ") : "Todas las familias del colegio");
+  const myLevels = () => A.opts?.my_levels ?? [];
+  const isHeadOf = (act) => S.profile?.role === "direccion" && (act.levels ?? []).some((l) => myLevels().includes(l));
+  const canCreate = () => S.profile?.role === "direccion" && myLevels().length > 0;
+  let places = [];
+
+  function modal(html) {
+    const m = document.createElement("div");
+    m.className = "msg-modal";
+    m.innerHTML = `<div class="msg-modal-box">${html}</div>`;
+    document.body.appendChild(m);
+    m.addEventListener("click", (e) => { if (e.target === m || e.target.closest("[data-close]")) m.remove(); });
+    return m;
+  }
+
+  // ---------- entrada ----------
+  async function enter() {
+    show("actos");
+    paintWho();
+    A.act = null;
+    await run(async () => {
+      A.opts = check(await sb.rpc("act_options"));
+      if (!A.opts) { toast("No tenés actos asignados.", true); return enterHub(); }
+      await render();
+    });
+  }
+  function tabs() {
+    const t = [["agenda", "Agenda"]];
+    if (canCreate()) t.push(["lugares", "Lugares"]);
+    if (A.opts?.general) t.push(["directivos", "Directivos y niveles"]);
+    $("#actos-tabs").innerHTML = t.map(([k, l]) => `<button data-atab="${k}" class="${A.tab === k && !A.act ? "active" : ""}">${l}</button>`).join("");
+    $$("[data-atab]").forEach((b) => (b.onclick = () => { A.tab = b.dataset.atab; A.act = null; run(render); }));
+  }
+  async function render() {
+    tabs();
+    places = check(await sb.from("act_places").select("*").order("name")) ?? [];
+    if (A.act) return ficha(A.act);
+    if (A.tab === "lugares") return renderPlaces();
+    if (A.tab === "directivos") return renderHeads();
+    return agenda();
+  }
+
+  // ---------- agenda ----------
+  async function agenda() {
+    const [acts, reqs, people, notices] = await Promise.all([
+      sb.from("acts").select("*").order("date").order("start_time").then(check),
+      sb.from("act_requests").select("act_id, status").then(check),
+      sb.from("act_people").select("*").then(check),
+      sb.from("act_notices").select("act_id, status").then(check),
+    ]);
+    const levels = A.opts.general || S.profile?.role !== "direccion" ? Object.keys(LV) : myLevels();
+    const today = iso(new Date());
+    A.month ??= today.slice(0, 7) + "-01";
+    const list = (acts ?? []).filter((a) => (!A.level || a.levels.includes(A.level)) && (!A.status || a.status === A.status)
+      && (A.view === "mes" || A.period === "all" || a.date >= today));
+    const prog = (id) => { const r = (reqs ?? []).filter((x) => x.act_id === id); return [r.filter((x) => x.status === "hecho").length, r.length, r.some((x) => x.status === "problema")]; };
+    const fam = (id) => { const n = (notices ?? []).filter((x) => x.act_id === id);
+      return n.some((x) => x.status === "sent") ? chip(NT, "sent") : n.some((x) => x.status === "review") ? chip(NT, "review") : n.length ? chip(NT, n[0].status) : '<span class="hint">Sin aviso</span>'; };
+    const placeName = (a) => [places.find((p) => p.id === a.place_id)?.name, a.place_note].filter(Boolean).join(" · ") || '<span class="hint">Sin lugar</span>';
+    const resp = (id) => (people ?? []).filter((p) => p.act_id === id).map((p) => esc(staffName(p.user_id))).join(", ") || '<span class="hint">Sin responsables</span>';
+    const bar = (id) => { const [h, t, bad] = prog(id); return t ? `<span class="act-bar"><i class="${bad ? "bad" : h / t < 0.6 ? "low" : ""}" style="width:${(h / t) * 100}%"></i></span> <span class="hint">${h}/${t}</span>` : '<span class="hint">Sin pedidos</span>'; };
+    box().innerHTML = `<div class="act-wrap">
+      <div class="toolbar">
+        <h2 style="margin:0">Actos escolares</h2><span class="spacer"></span>
+        <label>Nivel <select id="ac-level"><option value="">Todos</option>${levels.map((l) => `<option value="${l}" ${A.level === l ? "selected" : ""}>${LV[l]}</option>`).join("")}</select></label>
+        <label>Estado <select id="ac-status"><option value="">Todos</option>${Object.entries(ST).map(([k, [l]]) => `<option value="${k}" ${A.status === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+        ${A.view === "lista" ? `<label>Mostrar <select id="ac-period"><option value="next">Próximos</option><option value="all" ${A.period === "all" ? "selected" : ""}>Todo el año</option></select></label>` : ""}
+        <button id="ac-view">${A.view === "lista" ? "Ver mes" : "Ver lista"}</button>
+        ${canCreate() ? '<button class="primary" id="ac-new">+ Nuevo acto</button>' : ""}
+      </div>
+      ${A.view === "lista" ? `<div class="card table-wrap"><table class="act-table"><thead><tr><th>Fecha</th><th>Acto</th><th>Nivel</th><th>Lugar</th><th>Responsables</th><th>Pedidos hechos</th><th>Familias</th><th>Estado</th></tr></thead><tbody>
+        ${list.map((a) => `<tr class="act-row" data-act="${a.id}"><td>${esc(shortDate(a.date))}<br><span class="hint">${esc(hours(a))}</span></td><td><b>${esc(a.title)}</b></td>
+          <td>${a.levels.map((l) => `<span class="chip act-lv">${LV[l]}</span>`).join("")}</td><td>${placeName(a)}</td><td>${resp(a.id)}</td><td>${bar(a.id)}</td><td>${fam(a.id)}</td><td>${chip(ST, a.status)}</td></tr>`).join("")
+          || `<tr><td colspan="8" class="hint">${(acts ?? []).length ? "No hay actos con esos filtros." : canCreate() ? "Todavía no hay actos. Creá el primero con “+ Nuevo acto”." : "No hay actos."}</td></tr>`}
+      </tbody></table></div>` : monthView(list)}</div>`;
+    $("#ac-level").onchange = (e) => { A.level = e.target.value; run(agenda); };
+    $("#ac-status").onchange = (e) => { A.status = e.target.value; run(agenda); };
+    $("#ac-period")?.addEventListener("change", (e) => { A.period = e.target.value; run(agenda); });
+    $("#ac-view").onclick = () => { A.view = A.view === "lista" ? "mes" : "lista"; run(agenda); };
+    $("#ac-new")?.addEventListener("click", newAct);
+    $$("[data-act]", box()).forEach((r) => (r.onclick = () => openAct(r.dataset.act)));
+    $$("[data-mon]", box()).forEach((b) => (b.onclick = () => { const d = parse(A.month); d.setMonth(d.getMonth() + Number(b.dataset.mon)); A.month = iso(d); run(agenda); }));
+  }
+  function monthView(list) {
+    const first = parse(A.month), y = first.getFullYear(), m = first.getMonth();
+    const lead = (first.getDay() + 6) % 7, days = new Date(y, m + 1, 0).getDate();
+    let cells = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"].map((d) => `<div class="act-cal-hd">${d}</div>`).join("");
+    for (let i = 0; i < lead; i++) cells += "<div class=\"act-cal-off\"></div>";
+    for (let d = 1; d <= days; d++) {
+      const k = iso(new Date(y, m, d)), evs = list.filter((a) => a.date === k);
+      cells += `<div class="act-cal-day ${k === iso(new Date()) ? "today" : ""}"><span>${d}</span>${evs.map((a) => `<button class="act-cal-ev st-${a.status}" data-act="${a.id}" title="${esc(a.title)}">${esc(hm(a.start_time))} ${esc(a.title)}</button>`).join("")}</div>`;
+    }
+    return `<div class="card"><div class="toolbar"><button data-mon="-1">←</button><h3 style="margin:0">${esc(cap(first.toLocaleDateString("es-AR", { month: "long", year: "numeric" })))}</h3><button data-mon="1">→</button></div>
+      <div class="act-cal">${cells}</div></div>`;
+  }
+  function newAct() {
+    const mine = myLevels();
+    const m = modal(`<h3>Nuevo acto</h3>
+      <label>Nombre <input id="na-title" maxlength="150" placeholder="Ej.: Acto del 25 de Mayo"></label>
+      <label>Fecha <input id="na-date" type="date"></label>
+      <div class="act-checks"><span class="hint">Nivel</span>${mine.map((l) => `<label class="check"><input type="checkbox" value="${l}" ${mine.length === 1 ? "checked" : ""}> ${LV[l]}</label>`).join("")}</div>
+      <div class="toolbar"><span class="spacer"></span><button data-close>Cancelar</button><button class="primary" id="na-ok">Crear</button></div>`);
+    $("#na-ok", m).onclick = () => run(async () => {
+      const title = $("#na-title", m).value.trim(), date = $("#na-date", m).value, levels = $$(".act-checks input:checked", m).map((i) => i.value);
+      if (!title || !date || !levels.length) throw new Error("Completá nombre, fecha y nivel.");
+      const r = check(await sb.from("acts").insert({ title, date, levels }).select("id").single());
+      m.remove(); toast("Acto creado"); openAct(r.id);
+    });
+  }
+  function openAct(id) { A.act = id; run(render); }
+
+  // ---------- ficha ----------
+  async function ficha(id) {
+    const act = check(await sb.from("acts").select("*").eq("id", id).maybeSingle());
+    if (!act) { A.act = null; return render(); }
+    const [people, reqs, tasks, notices] = await Promise.all([
+      sb.from("act_people").select("*").eq("act_id", id).then(check),
+      sb.from("act_requests").select("*").eq("act_id", id).order("position").order("due_at").then(check),
+      sb.from("act_tasks").select("*").eq("act_id", id).order("position").order("due").then(check),
+      sb.from("act_notices").select("*").eq("act_id", id).order("created_at").then(check),
+    ]);
+    const head = isHeadOf(act), mine = myLevels();
+    const conf = act.place_id ? check(await sb.rpc("act_conflicts", { p_act: act.id, p_place: act.place_id, p_date: act.date, p_start: act.start_time, p_end: act.end_time })) ?? [] : [];
+    const place = places.find((p) => p.id === act.place_id);
+    const done = reqs.filter((r) => r.status === "hecho").length, bad = reqs.filter((r) => r.status === "problema").length;
+    const openTasks = tasks.filter((t) => !t.done).length;
+    const respIds = people.map((p) => p.user_id);
+    const staffOpts = (sel, blank = "—") => `<option value="">${blank}</option>` + A.opts.staff.map((s) => `<option value="${s.id}" ${s.id === sel ? "selected" : ""}>${esc(s.name)}</option>`).join("");
+    const actions = !head ? "" : act.status === "borrador" ? '<button class="primary" data-st="confirmado">Confirmar acto</button>'
+      : act.status === "confirmado" ? '<button data-st="suspendido">Suspender</button><button class="primary" data-st="realizado">Marcar realizado</button>'
+      : '<button data-st="borrador">Volver a borrador</button>';
+
+    box().innerHTML = `<div class="act-wrap">
+      <div class="toolbar act-head">
+        <button id="af-back">← Agenda</button>
+        <h2 style="margin:0">${esc(act.title)}</h2>${chip(ST, act.status)}
+        <span class="spacer"></span>
+        <button id="af-print" title="Hoja para imprimir y darle a Mantenimiento">🖨 Hoja para Mantenimiento</button>
+        ${head ? '<button id="af-dup">Duplicar</button>' : ""}${actions}
+      </div>
+      <div class="act-layout"><div>
+        <div class="card">
+          <h3>Datos del acto</h3>
+          <div class="act-fields">
+            <label>Nombre <input id="f-title" maxlength="150" value="${esc(act.title)}"></label>
+            <label>Fecha <input id="f-date" type="date" value="${act.date}"></label>
+            <label>Empieza <input id="f-start" type="time" value="${hm(act.start_time)}"></label>
+            <label>Termina <input id="f-end" type="time" value="${hm(act.end_time)}"></label>
+            <label>Armado desde <input id="f-setup" type="datetime-local" value="${localInput(act.setup_at)}"></label>
+            <label>Lugar <select id="f-place"><option value="">—</option>${places.filter((p) => p.active || p.id === act.place_id).map((p) => `<option value="${p.id}" ${p.id === act.place_id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
+            <label>Detalle del lugar <input id="f-pnote" maxlength="150" value="${esc(act.place_note ?? "")}" placeholder="Ej.: sector escenario"></label>
+          </div>
+          ${place?.fixed ? `<p class="hint">El lugar ya tiene: ${esc(place.fixed)}${place.capacity ? ` · capacidad ${place.capacity}` : ""}</p>` : ""}
+          ${conf.length ? `<div class="act-alert warn">⚠ ${esc(place?.name ?? "El lugar")} ya está reservado ese día: ${conf.map((c) => `<b>${esc(c.title)}</b>${c.start_time ? ` (${esc(hours(c))})` : ""}`).join(", ")}. Podés guardarlo igual.</div>` : ""}
+          <div class="act-checks"><span class="hint">Nivel${head ? "" : " (lo cambia un directivo)"}</span>${Object.keys(LV).map((l) =>
+            `<label class="check"><input type="checkbox" data-lv="${l}" ${act.levels.includes(l) ? "checked" : ""} ${head && mine.includes(l) ? "" : "disabled"}> ${LV[l]}</label>`).join("")}</div>
+          <label>Cursos o grupos que participan <input id="f-part" maxlength="500" value="${esc(act.participants ?? "")}" placeholder="Ej.: 1° A y B, coro de 6°"></label>
+          <div class="act-checks"><span class="hint">Familias que reciben el aviso (sin marcar = todo el colegio)</span>${A.opts.courses.map((c) =>
+            `<label class="check"><input type="checkbox" data-aud="${c.id}" ${(act.audience ?? []).includes(c.id) ? "checked" : ""}> ${esc(c.name)}</label>`).join("")}</div>
+          <label>Notas <textarea id="f-notes" rows="3" maxlength="5000" placeholder="Programa, invitados, detalles…">${esc(act.notes ?? "")}</textarea></label>
+          <div class="toolbar"><span class="spacer"></span>${head ? '<button class="danger" id="f-del">Borrar acto</button>' : ""}<button class="primary" id="f-save">Guardar datos</button></div>
+        </div>
+
+        <div class="card">
+          <h3>Pedidos a Mantenimiento</h3>
+          <p class="hint">Lo que hay que preparar. Mantenimiento no usa la aplicación: imprimí la hoja y marcá acá lo que se va haciendo.</p>
+          <div class="table-wrap"><table class="act-edit"><thead><tr><th>Qué</th><th>Cant.</th><th>Para cuándo</th><th>Estado</th><th>Nota</th><th></th></tr></thead><tbody>
+            ${reqs.map((r) => `<tr data-rq="${r.id}" class="${r.status}">
+              <td><input data-k="item" value="${esc(r.item)}" maxlength="150"></td><td><input data-k="qty" value="${esc(r.qty ?? "")}" maxlength="30" class="act-qty"></td>
+              <td><input data-k="due_at" type="datetime-local" value="${localInput(r.due_at)}"></td>
+              <td><select data-k="status">${Object.entries(RQ).map(([k, [l]]) => `<option value="${k}" ${k === r.status ? "selected" : ""}>${l}</option>`).join("")}</select></td>
+              <td><input data-k="note" value="${esc(r.note ?? "")}" maxlength="500" placeholder="—"></td><td><button class="icon" data-delrq="${r.id}" title="Quitar">✕</button></td></tr>`).join("")}
+            <tr class="act-add"><td><input id="rq-item" list="act-items" placeholder="Agregar pedido…" maxlength="150"></td><td><input id="rq-qty" class="act-qty" maxlength="30"></td>
+              <td><input id="rq-due" type="datetime-local" value="${localInput(act.setup_at)}"></td><td colspan="2"><input id="rq-note" maxlength="500" placeholder="Nota"></td><td><button class="primary" id="rq-add">+</button></td></tr>
+          </tbody></table></div>
+          <datalist id="act-items">${ITEMS.map((i) => `<option value="${esc(i)}">`).join("")}</datalist>
+        </div>
+
+        <div class="card">
+          <h3>Tareas del equipo</h3>
+          <div class="table-wrap"><table class="act-edit"><thead><tr><th></th><th>Tarea</th><th>Quién</th><th>Fecha</th><th></th></tr></thead><tbody>
+            ${tasks.map((t) => `<tr data-tk="${t.id}" class="${t.done ? "hecho" : ""}"><td><input type="checkbox" data-k="done" ${t.done ? "checked" : ""}></td>
+              <td><input data-k="title" value="${esc(t.title)}" maxlength="200"></td><td><select data-k="user_id">${staffOpts(t.user_id)}</select></td>
+              <td><input data-k="due" type="date" value="${t.due ?? ""}"></td><td><button class="icon" data-deltk="${t.id}" title="Quitar">✕</button></td></tr>`).join("")}
+            <tr class="act-add"><td></td><td><input id="tk-title" placeholder="Agregar tarea… (ensayo, imágenes, programa)" maxlength="200"></td><td><select id="tk-user">${staffOpts(null)}</select></td>
+              <td><input id="tk-due" type="date"></td><td><button class="primary" id="tk-add">+</button></td></tr>
+          </tbody></table></div>
+        </div>
+        <div class="card"><div class="toolbar" style="margin:0"><h3 style="margin:0">Historial</h3><span class="spacer"></span><button id="af-hist">Ver cambios</button></div><div id="af-histbox"></div></div>
+      </div>
+
+      <aside>
+        <div class="card act-side">
+          <h3>Preparación</h3>
+          <div><span class="act-bar wide"><i class="${bad ? "bad" : reqs.length && done / reqs.length < 0.6 ? "low" : ""}" style="width:${reqs.length ? (done / reqs.length) * 100 : 0}%"></i></span></div>
+          <p><b>${done} de ${reqs.length}</b> pedidos hechos${bad ? ` · <span class="act-bad">${bad} con problema</span>` : ""}<br><span class="hint">${openTasks} ${openTasks === 1 ? "tarea pendiente" : "tareas pendientes"} del equipo</span></p>
+          <h3>Responsables</h3>
+          <div>${people.map((p) => `<span class="chip">${esc(staffName(p.user_id))}${head ? ` <button class="icon" data-delpp="${p.user_id}" title="Quitar">✕</button>` : ""}</span>`).join("") || '<span class="hint">Sin responsables</span>'}</div>
+          ${head ? `<div class="toolbar" style="margin-top:.5rem"><select id="pp-user">${`<option value="">Agregar responsable…</option>` + A.opts.staff.filter((s) => !respIds.includes(s.id)).map((s) => `<option value="${s.id}">${esc(s.name)}</option>`).join("")}</select></div>` : ""}
+          <h3>Aviso a las familias</h3>
+          ${notices.map((n) => `<div class="act-notice"><div class="toolbar" style="margin:0"><b>${esc(n.subject)}</b><span class="spacer"></span>${chip(NT, n.status)}</div>
+            <span class="hint">${esc(audienceText(n.audience))}</span>
+            ${n.status === "observed" && n.observation ? `<div class="act-alert warn">Observado por ${esc(staffName(n.reviewed_by))}: ${esc(n.observation)}</div>` : ""}
+            ${n.status === "review" ? `<div class="hint">Enviado a revisión por ${esc(staffName(n.submitted_by))} · ${esc(tsText(n.submitted_at))}</div>` : ""}
+            ${n.status === "sent" ? `<div class="hint">Aprobado por ${esc(staffName(n.reviewed_by))} · enviado ${esc(tsText(n.reviewed_at))}</div>` : ""}
+            <div class="toolbar" style="margin:.4rem 0 0">${["draft", "observed"].includes(n.status) ? `<button data-nedit="${n.id}">Editar</button>` : ""}
+              <button data-nprev="${n.id}" class="${head && n.status !== "sent" ? "primary" : ""}">${head && n.status !== "sent" ? "Vista previa y aprobar" : "Vista previa"}</button></div></div>`).join("")
+            || '<p class="hint">Todavía no hay aviso. Lo escribe un responsable o un directivo; sale cuando un directivo lo revisa y aprueba.</p>'}
+          <button id="nt-new" style="width:100%;margin-top:.4rem">+ Escribir aviso</button>
+        </div>
+      </aside></div></div>`;
+
+    $("#af-back").onclick = () => { A.act = null; run(render); };
+    $("#af-print").onclick = () => printSheet(act, people, reqs, place);
+    $("#af-dup")?.addEventListener("click", () => duplicate(act));
+    $$("[data-st]").forEach((b) => (b.onclick = () => run(async () => {
+      if (b.dataset.st === "suspendido" && !confirm("¿Suspender el acto? No se borra nada.")) return;
+      check(await sb.from("acts").update({ status: b.dataset.st }).eq("id", act.id).select("id"));
+      toast("Acto: " + ST[b.dataset.st][0].toLowerCase()); openAct(act.id);
+    })));
+    $("#f-save").onclick = () => run(async () => {
+      const row = { title: $("#f-title").value.trim(), date: $("#f-date").value, start_time: $("#f-start").value || null, end_time: $("#f-end").value || null,
+        setup_at: fromInput($("#f-setup").value), place_id: $("#f-place").value || null, place_note: $("#f-pnote").value.trim() || null,
+        participants: $("#f-part").value.trim() || null, notes: $("#f-notes").value.trim() || null,
+        audience: $$("[data-aud]:checked").map((i) => i.dataset.aud) };
+      if (head) row.levels = $$("[data-lv]:checked").map((i) => i.dataset.lv);
+      if (!row.title || !row.date) throw new Error("Falta el nombre o la fecha.");
+      if (row.levels && !row.levels.length) throw new Error("Elegí al menos un nivel.");
+      if (row.start_time && row.end_time && row.end_time < row.start_time) throw new Error("La hora de fin es anterior a la de inicio.");
+      check(await sb.from("acts").update(row).eq("id", act.id).select("id"));
+      toast("Datos guardados"); openAct(act.id);
+    });
+    $("#f-del")?.addEventListener("click", () => run(async () => {
+      if (!confirm(`¿Borrar el acto "${act.title}" con sus pedidos, tareas y avisos? No se puede deshacer.`)) return;
+      check(await sb.from("acts").delete().eq("id", act.id));
+      toast("Acto borrado"); A.act = null; render();
+    }));
+    // pedidos
+    $$("[data-rq] [data-k]").forEach((i) => (i.onchange = () => run(async () => {
+      const k = i.dataset.k; let v = i.value;
+      if (k === "due_at") v = fromInput(v); else if (k !== "status") v = v.trim() || null;
+      if (k === "item" && !v) { toast("El pedido necesita un nombre.", true); return openAct(act.id); }
+      check(await sb.from("act_requests").update({ [k]: v }).eq("id", i.closest("[data-rq]").dataset.rq).select("id"));
+      if (k === "status") openAct(act.id); else toast("Guardado");
+    })));
+    $$("[data-delrq]").forEach((b) => (b.onclick = () => run(async () => { check(await sb.from("act_requests").delete().eq("id", b.dataset.delrq)); openAct(act.id); })));
+    $("#rq-add").onclick = () => run(async () => {
+      const item = $("#rq-item").value.trim();
+      if (!item) return $("#rq-item").focus();
+      check(await sb.from("act_requests").insert({ act_id: act.id, item, qty: $("#rq-qty").value.trim() || null, due_at: fromInput($("#rq-due").value),
+        note: $("#rq-note").value.trim() || null, position: reqs.length }).select("id"));
+      await openAct(act.id);
+    });
+    $("#rq-item").onkeydown = (e) => { if (e.key === "Enter") $("#rq-add").click(); };
+    // tareas
+    $$("[data-tk] [data-k]").forEach((i) => (i.onchange = () => run(async () => {
+      const k = i.dataset.k, v = k === "done" ? i.checked : i.value.trim() || null;
+      if (k === "title" && !v) { toast("La tarea necesita un texto.", true); return openAct(act.id); }
+      check(await sb.from("act_tasks").update({ [k]: v }).eq("id", i.closest("[data-tk]").dataset.tk).select("id"));
+      if (k === "done") openAct(act.id); else toast("Guardado");
+    })));
+    $$("[data-deltk]").forEach((b) => (b.onclick = () => run(async () => { check(await sb.from("act_tasks").delete().eq("id", b.dataset.deltk)); openAct(act.id); })));
+    $("#tk-add").onclick = () => run(async () => {
+      const title = $("#tk-title").value.trim();
+      if (!title) return $("#tk-title").focus();
+      check(await sb.from("act_tasks").insert({ act_id: act.id, title, user_id: $("#tk-user").value || null, due: $("#tk-due").value || null, position: tasks.length }).select("id"));
+      await openAct(act.id);
+    });
+    $("#tk-title").onkeydown = (e) => { if (e.key === "Enter") $("#tk-add").click(); };
+    // responsables
+    $("#pp-user")?.addEventListener("change", (e) => run(async () => {
+      if (!e.target.value) return;
+      check(await sb.from("act_people").insert({ act_id: act.id, user_id: e.target.value }).select("act_id"));
+      toast("Responsable agregado"); openAct(act.id);
+    }));
+    $$("[data-delpp]").forEach((b) => (b.onclick = () => run(async () => {
+      check(await sb.from("act_people").delete().eq("act_id", act.id).eq("user_id", b.dataset.delpp)); openAct(act.id);
+    })));
+    // aviso a las familias
+    $("#nt-new").onclick = () => editNotice(act, null, head);
+    $$("[data-nedit]").forEach((b) => (b.onclick = () => editNotice(act, notices.find((n) => n.id === b.dataset.nedit), head)));
+    $$("[data-nprev]").forEach((b) => (b.onclick = () => preview(act, notices.find((n) => n.id === b.dataset.nprev), head)));
+    $("#af-hist").onclick = () => run(() => history(act.id));
+  }
+
+  // ---------- aviso a las familias ----------
+  function draftBody(act) {
+    const place = places.find((p) => p.id === act.place_id)?.name;
+    return `Queridas familias:\n\nLos invitamos al acto "${act.title}" el ${longDate(act.date).toLowerCase()}`
+      + (act.start_time ? ` a las ${hm(act.start_time)} h` : "") + (place ? `, en ${place}` : "") + ".\n"
+      + (act.participants ? `\nParticipan: ${act.participants}.\n` : "") + "\n¡Los esperamos!\n\nDirección";
+  }
+  function editNotice(act, n, head) {
+    const aud = n ? n.audience ?? [] : act.audience ?? [];
+    const m = modal(`<h3>${n ? "Editar aviso" : "Aviso a las familias"}</h3>
+      <label>Asunto <input id="nt-subj" maxlength="150" value="${esc(n?.subject ?? act.title)}"></label>
+      <label>Texto <textarea id="nt-body" rows="10" maxlength="5000">${esc(n?.body ?? draftBody(act))}</textarea></label>
+      <div class="act-checks"><span class="hint">Para (sin marcar = todas las familias del colegio)</span>${A.opts.courses.map((c) =>
+        `<label class="check"><input type="checkbox" data-naud="${c.id}" ${aud.includes(c.id) ? "checked" : ""}> ${esc(c.name)}</label>`).join("")}</div>
+      <p class="hint">${head ? "Antes de enviarlo vas a ver la vista previa." : "Lo guardás como borrador y lo mandás a revisión: un directivo lo revisa y lo envía."}</p>
+      <div class="toolbar"><span class="spacer"></span><button data-close>Cancelar</button><button id="nt-save">Guardar borrador</button>
+        <button class="primary" id="nt-go">${head ? "Vista previa" : "Guardar y enviar a revisión"}</button></div>`);
+    const save = async () => {
+      const row = { subject: $("#nt-subj", m).value.trim(), body: $("#nt-body", m).value.trim(), audience: $$("[data-naud]:checked", m).map((i) => i.dataset.naud) };
+      if (!row.subject || !row.body) throw new Error("Falta el asunto o el texto.");
+      return n ? check(await sb.from("act_notices").update(row).eq("id", n.id).select("*").single())
+        : check(await sb.from("act_notices").insert({ act_id: act.id, ...row }).select("*").single());
+    };
+    $("#nt-save", m).onclick = () => run(async () => { await save(); m.remove(); toast("Borrador guardado"); openAct(act.id); });
+    $("#nt-go", m).onclick = () => run(async () => {
+      const saved = await save(); m.remove();
+      if (head) return preview(act, saved, head);
+      check(await sb.rpc("act_notice_submit", { p_notice: saved.id }));
+      toast("Enviado a revisión"); openAct(act.id);
+    });
+  }
+  // Vista previa: tal como lo ven los padres en la aplicación (comunicado en Mensajes).
+  function preview(act, n, head) {
+    const canApprove = head && n.status !== "sent";
+    const m = modal(`<h3>Vista previa del aviso</h3>
+      <p class="hint">Así lo reciben los padres en la aplicación, como comunicado en Mensajes.</p>
+      <p><b>Para:</b> ${esc(audienceText(n.audience))}</p>
+      <div class="act-phone"><div class="act-phone-top">Farmingdale College</div>
+        <div class="act-phone-msg"><span class="act-phone-tag">Comunicado</span>
+          <div class="act-phone-subj">${esc(n.subject)}</div>
+          <div class="act-phone-from">${esc(staffName(S.user?.id))} · ${esc(cap(new Date().toLocaleDateString("es-AR", { day: "numeric", month: "long" })))}</div>
+          <div class="act-phone-body">${esc(n.body)}</div></div></div>
+      ${canApprove ? `<label>Si hay que corregir algo, escribilo acá y tocá “Observar” <textarea id="pv-obs" rows="2" maxlength="1000"></textarea></label>` : ""}
+      <div class="toolbar"><span class="spacer"></span><button data-close>Cerrar</button>
+        ${canApprove ? '<button id="pv-obs-btn">Observar</button><button class="primary" id="pv-ok">Aprobar y enviar</button>' : ""}</div>`);
+    $("#pv-ok", m)?.addEventListener("click", () => run(async () => {
+      if (!confirm(`¿Enviar el aviso a: ${audienceText(n.audience).toLowerCase()}? No se puede deshacer.`)) return;
+      check(await sb.rpc("act_notice_review", { p_notice: n.id, p_approve: true, p_observation: null }));
+      m.remove(); toast("Aviso enviado a las familias"); openAct(act.id);
+    }));
+    $("#pv-obs-btn", m)?.addEventListener("click", () => run(async () => {
+      const obs = $("#pv-obs", m).value.trim();
+      if (!obs) { $("#pv-obs", m).focus(); throw new Error("Escribí qué hay que corregir."); }
+      check(await sb.rpc("act_notice_review", { p_notice: n.id, p_approve: false, p_observation: obs }));
+      m.remove(); toast("Aviso observado"); openAct(act.id);
+    }));
+  }
+
+  // ---------- hoja para Mantenimiento ----------
+  function printSheet(act, people, reqs, place) {
+    const w = window.open("", "_blank");
+    if (!w) return toast("El navegador bloqueó la ventana. Permití las ventanas emergentes para imprimir.", true);
+    const rows = [...reqs].sort((a, b) => String(a.due_at ?? "9").localeCompare(String(b.due_at ?? "9")));
+    w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Mantenimiento · ${esc(act.title)}</title><style>
+      body{font:13px/1.4 -apple-system,"Segoe UI",Arial,sans-serif;color:#111;margin:24px}h1{font-size:20px;margin:0 0 2px}h2{font-size:14px;margin:18px 0 6px}
+      .sub{color:#444;margin:0 0 12px}.grid{display:grid;grid-template-columns:150px 1fr;gap:3px 10px;margin-bottom:8px}.grid b{color:#444;font-weight:600}
+      table{width:100%;border-collapse:collapse}th,td{border:1px solid #999;padding:6px;text-align:left;vertical-align:top}th{background:#eee}
+      td.box{width:22px;text-align:center;font-size:16px}.lines div{border-bottom:1px solid #999;height:26px}.foot{margin-top:18px;color:#666;font-size:11px}
+      @media print{button{display:none}body{margin:10mm}}</style></head><body>
+      <button onclick="print()" style="float:right;padding:6px 14px">Imprimir</button>
+      <h1>Hoja para Mantenimiento</h1><p class="sub">Farmingdale College · Actos escolares</p>
+      <div class="grid"><b>Acto</b><span>${esc(act.title)}</span><b>Día</b><span>${esc(longDate(act.date))}${act.start_time ? " · " + esc(hours(act)) : ""}</span>
+        <b>Armado desde</b><span>${esc(act.setup_at ? tsText(act.setup_at) : "—")}</span>
+        <b>Lugar</b><span>${esc([place?.name, act.place_note].filter(Boolean).join(" · ") || "—")}${place?.fixed ? `<br><small>Ya tiene: ${esc(place.fixed)}</small>` : ""}</span>
+        <b>Responsables</b><span>${esc(people.map((p) => staffName(p.user_id)).join(", ") || "—")}</span></div>
+      <h2>Qué hay que preparar</h2>
+      <table><thead><tr><th></th><th>Qué</th><th>Cantidad</th><th>Para cuándo</th><th>Nota</th></tr></thead><tbody>
+      ${rows.map((r) => `<tr><td class="box">${r.status === "hecho" ? "☑" : "☐"}</td><td>${esc(r.item)}</td><td>${esc(r.qty ?? "")}</td><td>${esc(tsText(r.due_at))}</td><td>${esc(r.note ?? "")}</td></tr>`).join("")
+        || '<tr><td colspan="5">Sin pedidos cargados.</td></tr>'}</tbody></table>
+      <h2>Observaciones de Mantenimiento</h2><div class="lines"><div></div><div></div><div></div><div></div></div>
+      <p class="foot">Impreso el ${esc(new Date().toLocaleString("es-AR"))} por ${esc(staffName(S.user?.id))}.</p></body></html>`);
+    w.document.close();
+  }
+
+  async function duplicate(act) {
+    const m = modal(`<h3>Duplicar "${esc(act.title)}"</h3><p class="hint">Copia los datos, responsables, pedidos (como pendientes) y tareas. No copia los avisos. Queda en borrador.</p>
+      <label>Nombre <input id="dp-title" value="${esc(act.title)}" maxlength="150"></label><label>Fecha <input id="dp-date" type="date"></label>
+      <div class="toolbar"><span class="spacer"></span><button data-close>Cancelar</button><button class="primary" id="dp-ok">Duplicar</button></div>`);
+    $("#dp-ok", m).onclick = () => run(async () => {
+      if (!$("#dp-date", m).value) throw new Error("Elegí la fecha.");
+      const id = check(await sb.rpc("act_duplicate", { p_act: act.id, p_date: $("#dp-date", m).value, p_title: $("#dp-title", m).value.trim() }));
+      m.remove(); toast("Acto duplicado"); openAct(id);
+    });
+  }
+
+  async function history(id) {
+    const rows = check(await sb.rpc("act_history", { p_act: id })) ?? [];
+    const T = { acts: "el acto", act_people: "responsable", act_requests: "pedido", act_tasks: "tarea", act_notices: "aviso" };
+    const V = { INSERT: "agregó", UPDATE: "cambió", DELETE: "quitó" };
+    const what = (r) => { const d = r.new_data ?? r.old_data ?? {};
+      if (r.table_name === "acts") return r.action === "UPDATE" && r.old_data?.status !== r.new_data?.status ? `pasó el acto a ${ST[r.new_data.status]?.[0].toLowerCase()}` : `${V[r.action]} los datos del acto`;
+      if (r.table_name === "act_people") return `${V[r.action]} responsable: ${staffName(d.user_id)}`;
+      if (r.table_name === "act_requests") return r.action === "UPDATE" && r.old_data?.status !== d.status ? `${d.item} → ${RQ[d.status]?.[0]}` : `${V[r.action]} pedido: ${d.item}`;
+      if (r.table_name === "act_tasks") return r.action === "UPDATE" && r.old_data?.done !== d.done ? `${d.done ? "completó" : "reabrió"} tarea: ${d.title}` : `${V[r.action]} tarea: ${d.title}`;
+      if (r.table_name === "act_notices") return r.action === "UPDATE" && r.old_data?.status !== d.status ? `aviso "${d.subject}" → ${NT[d.status]?.[0].toLowerCase()}` : `${V[r.action]} aviso: ${d.subject}`;
+      return `${V[r.action]} ${T[r.table_name] ?? r.table_name}`; };
+    $("#af-histbox").innerHTML = rows.length ? `<ul class="act-hist">${rows.map((r) => `<li><span class="hint">${esc(tsText(r.at))}</span> <b>${esc(r.who)}</b> ${esc(what(r))}</li>`).join("")}</ul>` : '<p class="hint">Sin cambios registrados.</p>';
+  }
+
+  // ---------- lugares ----------
+  function renderPlaces() {
+    box().innerHTML = `<div class="act-wrap"><div class="card"><h3>Lugares</h3>
+      <p class="hint">Los lugares donde se hacen los actos. "Ya tiene" es lo que el lugar tiene fijo (telón, proyector…), así no se pide de más. Un lugar que ya no se usa se desmarca (no se borra).</p>
+      <div class="table-wrap"><table class="act-edit"><thead><tr><th>Lugar</th><th>Capacidad</th><th>Ya tiene</th><th>En uso</th></tr></thead><tbody>
+      ${places.map((p) => `<tr data-pl="${p.id}"><td><input data-k="name" value="${esc(p.name)}" maxlength="80"></td><td><input data-k="capacity" type="number" min="0" value="${p.capacity ?? ""}" class="act-qty"></td>
+        <td><input data-k="fixed" value="${esc(p.fixed ?? "")}" maxlength="300"></td><td><input type="checkbox" data-k="active" ${p.active ? "checked" : ""}></td></tr>`).join("")}
+      <tr class="act-add"><td><input id="pl-name" placeholder="Agregar lugar… (Patio, Salón de actos, Cancha)" maxlength="80"></td><td><input id="pl-cap" type="number" min="0" class="act-qty"></td>
+        <td><input id="pl-fixed" maxlength="300"></td><td><button class="primary" id="pl-add">+</button></td></tr></tbody></table></div></div></div>`;
+    $$("[data-pl] [data-k]").forEach((i) => (i.onchange = () => run(async () => {
+      const k = i.dataset.k, v = k === "active" ? i.checked : k === "capacity" ? (i.value === "" ? null : Number(i.value)) : i.value.trim() || null;
+      if (k === "name" && !v) { toast("El lugar necesita un nombre.", true); return render(); }
+      check(await sb.from("act_places").update({ [k]: v }).eq("id", i.closest("[data-pl]").dataset.pl).select("id"));
+      toast("Guardado");
+    })));
+    $("#pl-add").onclick = () => run(async () => {
+      const name = $("#pl-name").value.trim(); if (!name) return $("#pl-name").focus();
+      try { check(await sb.from("act_places").insert({ name, capacity: $("#pl-cap").value === "" ? null : Number($("#pl-cap").value), fixed: $("#pl-fixed").value.trim() || null }).select("id")); }
+      catch (e) { throw /duplicate|act_places_name/i.test(e.message) ? new Error("Ya hay un lugar con ese nombre.") : e; }
+      toast("Lugar agregado"); render();
+    });
+  }
+
+  // ---------- directivos y niveles (dirección general) ----------
+  async function renderHeads() {
+    const heads = check(await sb.from("act_heads").select("*")) ?? [];
+    const dirs = A.opts.staff.filter((s) => s.role === "direccion");
+    box().innerHTML = `<div class="act-wrap"><div class="card"><h3>Directivos y niveles</h3>
+      <p class="hint">Cada directivo ve y maneja solo los actos de sus niveles. Un directivo sin niveles marcados es dirección general: ve todos los actos y asigna los niveles.</p>
+      <div class="table-wrap"><table><thead><tr><th>Directivo</th>${Object.values(LV).map((l) => `<th>${l}</th>`).join("")}</tr></thead><tbody>
+      ${dirs.map((d) => { const mine = heads.filter((h) => h.user_id === d.id).map((h) => h.level);
+        return `<tr><td>${esc(d.name)}${mine.length ? "" : ' <span class="chip info">Dirección general</span>'}</td>${Object.keys(LV).map((l) =>
+          `<td class="center"><input type="checkbox" data-hd="${d.id}" data-hl="${l}" ${mine.includes(l) ? "checked" : ""}></td>`).join("")}</tr>`; }).join("")}
+      </tbody></table></div></div></div>`;
+    $$("[data-hd]").forEach((i) => (i.onchange = () => run(async () => {
+      const left = heads.filter((h) => h.user_id === i.dataset.hd && h.level !== i.dataset.hl).length;
+      if (i.dataset.hd === S.user?.id && i.checked && !confirm("Si te asignás un nivel dejás de ser dirección general: vas a ver solo los actos de ese nivel y no vas a poder cambiar niveles. ¿Seguir?")) { i.checked = false; return; }
+      if (i.checked) check(await sb.from("act_heads").insert({ user_id: i.dataset.hd, level: i.dataset.hl }).select("user_id"));
+      else check(await sb.from("act_heads").delete().eq("user_id", i.dataset.hd).eq("level", i.dataset.hl));
+      toast(i.checked ? "Nivel asignado" : left ? "Nivel quitado" : "Sin niveles: queda como dirección general");
+      A.opts = check(await sb.rpc("act_options"));
+      if (!A.opts?.general) { A.tab = "agenda"; }
+      render();
+    })));
+  }
+
+  window.ACTOS = { enter };
+})();

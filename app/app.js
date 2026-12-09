@@ -130,7 +130,7 @@ const subjectName = (id) => S.subjects.find((s) => s.id === id)?.name ?? id;
 const avgSubjects = () => S.subjects.filter((s) => s.in_official_avg);
 
 function show(view) {
-  for (const v of ["login", "password", "pending", "hub", "super", "plan", "admin", "app", "fam", "portal"]) $("#view-" + v).hidden = v !== view;
+  for (const v of ["login", "password", "pending", "hub", "super", "plan", "admin", "app", "fam", "portal", "actos"]) $("#view-" + v).hidden = v !== view;
 }
 
 // ---------- usuarios sin email ----------
@@ -299,7 +299,7 @@ function showViewAsBar() {
 function paintWho() {
   const name = S.profile?.full_name || S.profile?.email || "";
   const role = S.isSuper ? "Super Administrador" : S.customRole?.name ?? ROLE_LABEL[S.profile?.role] ?? "";
-  for (const p of ["", "super-", "hub-", "plan-", "admin-", "fam-"]) {
+  for (const p of ["", "super-", "hub-", "plan-", "admin-", "fam-", "actos-"]) {
     $("#" + p + "who-name").textContent = name;
     $("#" + p + "who-role").textContent = role;
   }
@@ -327,6 +327,8 @@ async function loadSections() {
     const { data } = await sb.from("custom_roles").select("*").eq("id", S.profile.custom_role_id).maybeSingle();
     S.customRole = data ?? null;
   } catch { /* sin la migración 029 */ }
+  // Actos escolares (031): entra quien es directivo con niveles o responsable de algún acto.
+  try { const r = await sb.rpc("act_access"); if (!r.error) S.actAccess = r.data ?? null; } catch { /* sin la migración 031 */ }
 }
 // Una sección se ve si el Super Administrador la dejó habilitada y, con rol personalizado, si el rol la incluye.
 window.sectionOn = (key) => !!S.isSuper || (S.sections?.[key] !== false && (!S.customRole || (S.customRole.sections ?? []).includes(key)));
@@ -334,6 +336,7 @@ window.sectionOn = (key) => !!S.isSuper || (S.sections?.[key] !== false && (!S.c
 const roleSections = (role) => ({
   evaluaciones: !["impresion", "preceptoria"].includes(role), planificacion: role !== "preceptoria",
   familias: role !== "impresion", mensajes: role !== "impresion", admin: role === "direccion",
+  actos: !!S.actAccess && !["impresion", "familia"].includes(role),
 });
 function paintHubCards() {
   const allowed = roleSections(S.profile?.role);
@@ -352,6 +355,7 @@ const SECTION_LIST = [
   ["familias", "Families & Attendance", "Incluye el portal de los padres", [
     ["fam_asis", "Asistencia"], ["fam_fam", "Legajos / Contactos"],
     ["fam_inf", "Informes mensuales"], ["fam_app", "App familias"], ["fam_imp", "Importar Excel"], ["fam_cfg", "Ajustes"]]],
+  ["actos", "Actos escolares", "Directivos y responsables de cada acto"],
   ["admin", "Administrator", "Usuarios, roles y registro de cambios (Dirección)"],
 ];
 async function enterSuper() {
@@ -542,11 +546,12 @@ function goSection(target) {
   const role = S.profile?.role;
   if (role === "familia") return;   // las familias solo usan su portal
   if (target === "super") return enterSuper();
-  if (["evaluaciones", "planificacion", "familias", "mensajes"].includes(target) && !sectionOn(target)) return enterHub();
+  if (["evaluaciones", "planificacion", "familias", "mensajes", "actos"].includes(target) && !sectionOn(target)) return enterHub();
   if (target === "evaluaciones" && !["impresion", "preceptoria"].includes(role)) enterEvaluaciones();
   else if (target === "planificacion" && role !== "preceptoria") enterPlan();
   else if (target === "familias" && role !== "impresion") enterFam("fam");
   else if (target === "mensajes" && role !== "impresion") enterFam("msg");
+  else if (target === "actos" && S.actAccess && role !== "impresion") window.ACTOS.enter();
   else if (target === "admin") enterAdmin();
   else if (target === "hub" && (role !== "impresion" || !sectionOn("planificacion"))) enterHub();
   else if (target !== "hub") enterHub();   // sección desconocida o sin permiso: al inicio
@@ -1839,7 +1844,7 @@ const LOG_TABLE = { assessments: "evaluación", assessment_scores: "nota de eval
   settings: "ajustes de asistencia", events: "evento", conversations: "conversación", invites: "invitación a la app", email_queue: "mail",
   units: "unidad", week_plans: "planificación semanal", timetables: "horario", print_jobs: "impresión" };
 const LOG_ACTION = { INSERT: "Creó", UPDATE: "Modificó", DELETE: "Eliminó", INVITE: "Invitó al", CREATE: "Creó (contraseña provisoria)", SET_PASSWORD: "Puso una contraseña provisoria al", VIEW_AS: "Abrió la sesión del" };
-const LOG_AREA = { eval: "Student Assessment & Progress", fam: "Families & Attendance", admin: "Administrator", plan: "Curriculum & Planning" };
+const LOG_AREA = { eval: "Student Assessment & Progress", fam: "Families & Attendance", admin: "Administrator", plan: "Curriculum & Planning", actos: "Actos escolares" };
 const LOG_FIELD = { score: "Nota", recovery_score: "Recuperatorio", theme: "Tema", points: "Puntos", mark: "Marca", comment: "Comentario", status: "Estado",
   justified: "Justificada", base_role: "Rol base", sections: "Secciones", custom_role_id: "Rol personalizado", description: "Descripción", reason: "Motivo", role: "Rol", active: "Activo", can_edit: "Puede editar", date: "Fecha", max_points: "Puntaje máximo",
   starts_at: "Fecha y hora", ends_at: "Termina", email: "Email", relation: "Vínculo", configured: "Configurado (Tema 2)", review_status: "Revisión",
