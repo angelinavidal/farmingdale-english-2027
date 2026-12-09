@@ -19,7 +19,7 @@ create table storage.objects (id uuid primary key default gen_random_uuid(), buc
 alter table storage.objects enable row level security;
 grant usage on schema storage to authenticated, anon; grant select, insert, update, delete on storage.objects to authenticated, anon;
 `);
-for (const f of ["supabase/migrations/001_esquema.sql", "supabase/migrations/002_permisos.sql", "supabase/migrations/003_alertas.sql", "supabase/migrations/004_nota_trimestral_automatica.sql", "supabase/migrations/005_practicas_por_items.sql", "supabase/migrations/006_endurecer_permisos.sql", "supabase/migrations/007_search_path.sql", "supabase/migrations/008_report_cards.sql", "supabase/migrations/009_report_comments.sql", "supabase/migrations/010_reading_descriptor.sql", "supabase/migrations/011_planificacion.sql", "supabase/migrations/012_recuperatorio.sql", "supabase/migrations/013_practicas_dos_temas.sql", "supabase/migrations/014_familias.sql", "supabase/migrations/015_envio_informes.sql", "supabase/migrations/017_portal_familias.sql", "supabase/migrations/019_mensajes.sql", "supabase/migrations/021_comunicados_generales.sql", "supabase/migrations/022_modificaciones_dic.sql", "supabase/migrations/023_registro_detallado.sql", "supabase/migrations/024_registro_sin_link.sql", "supabase/migrations/025_super_admin.sql", "supabase/migrations/026_legajos.sql", "supabase/migrations/027_mensajes_tutores.sql", "supabase/migrations/028_seccion_mensajes.sql", "supabase/migrations/029_roles_personalizados.sql", "supabase/migrations/030_super_oculto.sql", "datos/carga_alumnos_2027.sql"])
+for (const f of ["supabase/migrations/001_esquema.sql", "supabase/migrations/002_permisos.sql", "supabase/migrations/003_alertas.sql", "supabase/migrations/004_nota_trimestral_automatica.sql", "supabase/migrations/005_practicas_por_items.sql", "supabase/migrations/006_endurecer_permisos.sql", "supabase/migrations/007_search_path.sql", "supabase/migrations/008_report_cards.sql", "supabase/migrations/009_report_comments.sql", "supabase/migrations/010_reading_descriptor.sql", "supabase/migrations/011_planificacion.sql", "supabase/migrations/012_recuperatorio.sql", "supabase/migrations/013_practicas_dos_temas.sql", "supabase/migrations/014_familias.sql", "supabase/migrations/015_envio_informes.sql", "supabase/migrations/017_portal_familias.sql", "supabase/migrations/019_mensajes.sql", "supabase/migrations/021_comunicados_generales.sql", "supabase/migrations/022_modificaciones_dic.sql", "supabase/migrations/023_registro_detallado.sql", "supabase/migrations/024_registro_sin_link.sql", "supabase/migrations/025_super_admin.sql", "supabase/migrations/026_legajos.sql", "supabase/migrations/027_mensajes_tutores.sql", "supabase/migrations/028_seccion_mensajes.sql", "supabase/migrations/029_roles_personalizados.sql", "supabase/migrations/030_super_oculto.sql", "supabase/migrations/031_actos.sql", "datos/carga_alumnos_2027.sql"])
   await db.exec(readFileSync(`${P}/${f}`, "utf8"));
 
 const U = { dir: "00000000-0000-0000-0000-000000000001", doc: "00000000-0000-0000-0000-000000000002",
@@ -774,6 +774,74 @@ const hid = async (u) => (await as(u, `select * from hidden_users() h`)).rows?.m
 ok(JSON.stringify(await hid(U.dir)) === JSON.stringify([SUP]), "a Dirección se le oculta el Super Administrador");
 ok((await hid(SUP))?.length === 0, "el Super Administrador se ve a sí mismo");
 ok((await as(null, `select * from hidden_users()`)).error, "sin login no se consulta");
+
+// 031: Actos escolares
+const D2 = "00000000-0000-0000-0000-000000000010";
+await db.query(`insert into auth.users values ($1, 'd2@x.com')`, [D2]);
+const RSP = "00000000-0000-0000-0000-000000000011", OTRO = "00000000-0000-0000-0000-000000000012";
+await db.query(`insert into auth.users values ($1, 'rsp@x.com'), ($2, 'otro@x.com')`, [RSP, OTRO]);
+await db.exec(`select set_config('request.jwt.claim.sub', '', false); update profiles set role='direccion', active=true, full_name='Directora Primaria' where id='${D2}';
+  update profiles set role='docente', active=true, full_name='Laura Bianchi' where id='${RSP}'; update profiles set role='preceptoria', active=true where id='${OTRO}';`);
+ok((await as(U.dir, `select act_access() a`)).rows[0].a === "head" && (await as(RSP, `select act_access() a`)).rows[0].a === null, "directivo entra a Actos; docente sin actos no");
+ok(!(await as(U.dir, `insert into act_heads values ($1, 'primaria_es')`, [D2])).error, "la dirección general asigna el nivel a un directivo");
+ok((await as(D2, `insert into act_heads values ($1, 'jardin')`, [D2])).error, "un directivo con nivel NO se agrega niveles");
+ok((await as(U.dir, `insert into act_heads values ($1, 'jardin')`, [RSP])).error, "solo se asignan niveles a usuarios de Dirección");
+ok(JSON.stringify((await as(D2, `select act_my_levels() l`)).rows[0].l) === JSON.stringify(["primaria_es"]), "el directivo maneja solo Primaria Castellano");
+ok((await as(U.dir, `select cardinality(act_my_levels()) n`)).rows[0].n === 5, "la dirección general maneja los 5 niveles");
+ok(!(await as(D2, `insert into act_places (name, capacity) values ('Salón de actos', 220)`)).error, "un directivo carga lugares");
+ok((await as(RSP, `insert into act_places (name) values ('Patio')`)).error, "un docente NO carga lugares");
+const aplace = (await db.query(`select id from act_places limit 1`)).rows[0].id;
+ok((await as(D2, `insert into acts (title, levels, date) values ('Muestra', '{jardin}', '2027-05-25')`)).error, "un directivo NO crea actos de otro nivel");
+const acto = await as(D2, `insert into acts (title, levels, date, start_time, end_time, place_id, audience, status) values ('25 de Mayo', '{primaria_es}', '2027-05-25', '09:00', '10:30', $1, '{J1A}', 'confirmado') returning id, status, created_by`, [aplace]);
+ok(!acto.error && acto.rows[0].status === "borrador" && acto.rows[0].created_by === D2, "el directivo crea su acto; nace en borrador");
+const actId = acto.rows?.[0]?.id;
+const ajard = await as(U.dir, `insert into acts (title, levels, date, start_time, end_time, place_id) values ('Muestra de Jardín', '{jardin}', '2027-05-25', '08:30', '11:00', $1) returning id`, [aplace]);
+const jardId = ajard.rows?.[0]?.id;
+ok((await as(D2, `select id from acts`)).rows.length === 1, "cada directivo ve solo los actos de su nivel");
+ok((await as(U.dir, `select id from acts`)).rows.length === 2, "la dirección general ve todos");
+ok((await as(D2, `select * from act_conflicts($1, $2, '2027-05-25', '09:00', '10:30')`, [actId, aplace])).rows[0]?.title === "Muestra de Jardín", "avisa que el lugar ya está ocupado (aunque sea de otro nivel)");
+ok((await as(D2, `select * from act_conflicts($1, $2, '2027-05-25', '11:00', '12:00')`, [actId, aplace])).rows.length === 0, "sin aviso si los horarios no se pisan");
+ok((await as(D2, `insert into act_people values ($1, $2)`, [jardId, RSP])).error, "no asigna responsables en actos de otro nivel");
+ok(!(await as(D2, `insert into act_people values ($1, $2)`, [actId, RSP])).error, "el directivo asigna un responsable");
+ok((await as(D2, `insert into act_people values ($1, $2)`, [actId, U.nad])).error, "un usuario inactivo no puede ser responsable");
+ok((await as(RSP, `select act_access() a`)).rows[0].a === "resp", "el responsable entra a Actos");
+ok((await as(RSP, `select title from acts`)).rows.map((r) => r.title).join() === "25 de Mayo", "el responsable ve solo su acto");
+ok(!(await as(RSP, `update acts set participants='1° A y 1° B', start_time='09:30' where id=$1`, [actId])).error, "el responsable edita los datos");
+ok((await as(RSP, `update acts set status='confirmado' where id=$1`, [actId])).error, "el responsable NO confirma el acto");
+ok((await as(RSP, `update acts set levels='{primaria_es,jardin}' where id=$1`, [actId])).error, "el responsable NO cambia el nivel");
+ok((await as(D2, `update acts set levels='{primaria_es,jardin}' where id=$1`, [actId])).error, "el directivo no suma niveles ajenos");
+ok(!(await as(D2, `update acts set status='confirmado' where id=$1`, [actId])).error, "el directivo confirma");
+ok((await as(RSP, `insert into act_people values ($1, $2)`, [actId, OTRO])).error, "el responsable NO agrega responsables");
+ok((await as(RSP, `delete from acts where id=$1 returning id`, [actId])).rows?.length === 0, "el responsable NO borra el acto");
+ok(!(await as(RSP, `insert into act_requests (act_id, item, qty, due_at) values ($1, 'Sillas', '180', '2027-05-24 17:00-03'), ($1, 'Telón', null, null)`, [actId])).error, "el responsable carga pedidos a Mantenimiento");
+ok(!(await as(RSP, `update act_requests set status='hecho' where item='Sillas'`)).error, "marca un pedido como hecho");
+ok((await as(RSP, `insert into act_requests (act_id, item) values ($1, 'X')`, [jardId])).error, "no carga pedidos en actos ajenos");
+ok(!(await as(RSP, `insert into act_tasks (act_id, title, user_id) values ($1, 'Ensayo general', $2)`, [actId, RSP])).error, "carga tareas del equipo");
+ok((await as(OTRO, `select * from act_requests`)).rows.length === 0 && (await as(OTRO, `select act_access() a`)).rows[0].a === null, "otro usuario no ve nada");
+// Aviso a las familias
+const ant = await as(RSP, `insert into act_notices (act_id, subject, body, audience, status) values ($1, 'Acto del 25 de Mayo', 'Los esperamos…', '{J1A}', 'sent') returning id, status`, [actId]);
+ok(!ant.error && ant.rows[0].status === "draft", "el responsable escribe el aviso; nace en borrador");
+const ntId = ant.rows?.[0]?.id;
+ok((await as(RSP, `update act_notices set status='sent' where id=$1`, [ntId])).error, "el estado no se cambia a mano");
+ok((await as(RSP, `select act_notice_review($1, true)`, [ntId])).error, "el responsable NO aprueba el aviso");
+ok(!(await as(RSP, `select act_notice_submit($1)`, [ntId])).error, "el responsable lo manda a revisión");
+ok((await as(RSP, `update act_notices set body='otro' where id=$1 returning id`, [ntId])).rows?.length === 0, "en revisión no se puede editar");
+ok((await as(D2, `select act_notice_review($1, false, '')`, [ntId])).error, "observar exige un comentario");
+ok(!(await as(D2, `select act_notice_review($1, false, 'Agregar el horario')`, [ntId])).error, "el directivo lo observa");
+ok(!(await as(RSP, `update act_notices set body='Los esperamos a las 9:30' where id=$1`, [ntId])).error && !(await as(RSP, `select act_notice_submit($1)`, [ntId])).error, "el responsable corrige y lo reenvía");
+const aconv = (await as(D2, `select act_notice_review($1, true) c`, [ntId])).rows?.[0]?.c;
+const asent = (await db.query(`select status, conversation_id from act_notices where id=$1`, [ntId])).rows[0];
+ok(aconv && asent.status === "sent" && asent.conversation_id === aconv, "el directivo lo aprueba y se envía");
+const acv = (await db.query(`select kind, audience, subject from familias.conversations where id=$1`, [aconv])).rows[0];
+ok(acv?.kind === "announcement" && JSON.stringify(acv.audience) === '["J1A"]' && acv.subject === "Acto del 25 de Mayo", "sale como comunicado a los cursos del acto");
+ok((await as(D2, `select act_notice_review($1, true)`, [ntId])).error, "no se envía dos veces");
+// Duplicar e historial
+const adup = (await as(D2, `select act_duplicate($1, '2028-05-25') d`, [actId])).rows?.[0]?.d;
+ok(adup && (await db.query(`select count(*)::int n from act_requests where act_id=$1 and status='pendiente'`, [adup])).rows[0].n === 2
+   && (await db.query(`select status from acts where id=$1`, [adup])).rows[0].status === "borrador", "duplicar copia los pedidos (pendientes) y queda en borrador");
+ok((await as(RSP, `select * from act_history($1)`, [actId])).rows.length > 0 && (await as(OTRO, `select * from act_history($1)`, [actId])).rows.length === 0, "historial del acto solo para quien lo ve");
+ok((await as(U.dir, `select * from audit_feed(500, 0, null, 'actos', false)`)).rows.some((r) => r.place === "Actos escolares" && r.item === "25 de Mayo"), "el registro de cambios tiene el área Actos");
+ok((await as(RSP, `select act_options() o`)).rows[0].o.staff.length > 0 && (await as(OTRO, `select act_options() o`)).rows[0].o === null, "lista de personal solo para quien usa Actos");
 
 console.log(fails ? `\n${fails} FALLAS` : "\nTodo OK");
 process.exit(fails ? 1 : 0);

@@ -105,6 +105,13 @@
           <span class="hub-tags"><span>Mensajes</span><span>Comunicados</span><span>Calendario</span></span>
           <span class="hub-card-go">Entrar <span class="hub-arrow">→</span></span>
         </button>
+        <button class="hub-card" data-enter="actos" hidden style="--c:#b5532a;--c-soft:#fbeee6">
+          <span class="hub-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v3H3z" /><path d="M5 7c0 5 1.5 9 4 13M19 7c0 5-1.5 9-4 13" /><path d="M9 20h6" /><circle cx="12" cy="12" r="2" /></svg></span>
+          <span class="hub-card-title">Actos escolares</span>
+          <span class="hub-card-text">Agenda de actos, lugares, pedidos a Mantenimiento y aviso a las familias.</span>
+          <span class="hub-tags"><span>Actos</span><span>Mantenimiento</span><span>Familias</span></span>
+          <span class="hub-card-go">Entrar <span class="hub-arrow">→</span></span>
+        </button>
         <button class="hub-card only-dir" data-enter="admin" hidden style="--c:#7a1f2b;--c-soft:#f6e9eb">
           <span class="hub-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5" /><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.8c1.7.8 2.8 2.5 3 5.2" /></svg></span>
           <span class="hub-card-title">Administrator</span>
@@ -166,6 +173,19 @@
     <main id="fam-main"></main>
   </div>
 
+  <!-- Actos escolares (031) -->
+  <div id="view-actos" hidden>
+    <header class="topbar">
+      <button class="ghost" data-go="hub">← Inicio</button>
+      <div class="brand-sm"><span class="crest-badge"><img src="img/escudo.png" alt=""></span><span class="brand-name">Actos escolares</span></div>
+      <div class="spacer"></div>
+      <div class="who"><span id="actos-who-name"></span> <span id="actos-who-role" class="pill"></span></div>
+      <button class="logout ghost">Exit</button>
+    </header>
+    <nav class="tabs" id="actos-tabs"></nav>
+    <main id="actos-main"></main>
+  </div>
+
   <!-- Portal de familias (017): lo ven los padres y tutores (rol Familia) -->
   <div id="view-portal" hidden>
     <header class="topbar pt-top">
@@ -220,6 +240,7 @@
   <script src="legajos.js"></script>
   <script src="portal.js"></script>
   <script src="mensajes.js"></script>
+  <script src="actos.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

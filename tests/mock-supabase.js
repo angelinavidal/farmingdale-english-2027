@@ -50,7 +50,7 @@
   const params = new URLSearchParams(location.search), off = (params.get("off") ?? "").split(",");
   const isSuper = params.get("super") === "1" && role === "direccion";
   T.custom_roles = [];   // 029
-  T.app_sections = ["evaluaciones", "planificacion", "familias", "mensajes", "admin", "fam_msg", "fam_cal", "fam_asis", "fam_fam", "fam_inf", "fam_app", "fam_imp", "fam_cfg"].map((key) => ({ key, enabled: !off.includes(key) }));
+  T.app_sections = ["evaluaciones", "planificacion", "familias", "mensajes", "admin", "fam_msg", "fam_cal", "fam_asis", "fam_fam", "fam_inf", "fam_app", "fam_imp", "fam_cfg", "actos"].map((key) => ({ key, enabled: !off.includes(key) }));
   // Notas de prueba (igual que supabase/demo/cargar_notas_demo.sql). Desactivar con ?demo=0
   if (new URLSearchParams(location.search).get("demo") !== "0") {
     const names = ["Prueba escrita", "Dictado", "Lección oral", "Trabajo de cierre de unidad"];
@@ -294,6 +294,7 @@
     rows() { return ["official_grades", "assessment_averages", "low_grade_alerts"].includes(this.t) ? view(this.t) : T[this.t]; }
     exec() {
       if (this.t.startsWith("familias.") && window.MOCK_FAM) return window.MOCK_FAM.exec(this, CTX);
+      if (/^act(s|_)/.test(this.t) && window.MOCK_ACTOS) return window.MOCK_ACTOS.exec(this, CTX);
       const res = this.exec0();
       // Igual que la base (migración 004): la nota trimestral = promedio de las evaluaciones.
       if (this.op !== "select" && ["assessments", "assessment_scores", "term_grades", "assessment_items", "item_scores"].includes(this.t)) { recalcPractice(); recalcTermGrades(); }
@@ -384,7 +385,7 @@
         resetPasswordForEmail: async () => ({}), updateUser: async () => ({}),
         verifyOtp: async () => ({ data: { session: fullSession }, error: null }),
       },
-      rpc: async (f, args = {}) => f === "is_super" ? { data: isSuper, error: null } : f === "hidden_users" ? { data: isSuper ? [] : (window.MOCK_HIDDEN ?? []), error: null } : f === "audit_feed" ? { data: auditFeed(args), error: null } : { data: null, error: null },   // password_changed
+      rpc: async (f, args = {}) => f.startsWith("act_") && window.MOCK_ACTOS ? window.MOCK_ACTOS.rpc(f, args, CTX) : f === "is_super" ? { data: isSuper, error: null } : f === "hidden_users" ? { data: isSuper ? [] : (window.MOCK_HIDDEN ?? []), error: null } : f === "audit_feed" ? { data: auditFeed(args), error: null } : { data: null, error: null },   // password_changed
       functions: { invoke: async (n, { body }) => {
         if (n === "admin-users" && body.action === "create") {
           if (T.profiles.some((p) => p.email === body.email)) return { data: { error: "Ya existe un usuario con ese email" }, error: null };
