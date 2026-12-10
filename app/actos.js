@@ -5,13 +5,11 @@
  * Los permisos reales los aplica la base; acá solo se ocultan controles. */
 "use strict";
 (function () {
-  const A = { tab: "agenda", view: "lista", level: "", status: "", period: "next", month: null, act: null, opts: null };
+  const A = { tab: "agenda", view: "lista", level: "", status: "", period: "next", month: null, act: null, opts: null, onlySel: false };
   const LV = { jardin: "Jardín", primaria_es: "Primaria Castellano", primaria_en: "Primaria Inglés", secundaria_es: "Secundaria Castellano", secundaria_en: "Secundaria Inglés" };
   const ST = { borrador: ["Borrador", "warn"], confirmado: ["Confirmado", "ok"], realizado: ["Realizado", "info"], suspendido: ["Suspendido", ""] };
   const RQ = { pendiente: ["Pendiente", ""], en_curso: ["En curso", "info"], hecho: ["Hecho", "ok"], problema: ["Problema", "bad"] };
   const NT = { draft: ["Borrador", ""], review: ["En revisión", "info"], observed: ["Observado", "warn"], sent: ["Enviado", "ok"] };
-  const ITEMS = ["Sillas", "Fundas de silla", "Telón", "Proyector", "Pantalla", "Equipo de sonido", "Micrófonos inalámbricos", "Atril",
-    "Tarima", "Mesas", "Manteles", "Banderas de ceremonia", "Mástil", "Decoración", "Alargues / zapatillas", "Iluminación", "Gazebo", "Vallas"];
   const box = () => $("#actos-main");
   const chip = (map, k) => `<span class="chip ${map[k]?.[1] ?? ""}">${esc(map[k]?.[0] ?? k)}</span>`;
   const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -30,7 +28,7 @@
   const myLevels = () => A.opts?.my_levels ?? [];
   const isHeadOf = (act) => S.profile?.role === "direccion" && (act.levels ?? []).some((l) => myLevels().includes(l));
   const canCreate = () => S.profile?.role === "direccion" && myLevels().length > 0;
-  let places = [];
+  let places = [], items = [];
 
   // Día y hora en que se registró (hora de Argentina): "09/12/2026 a las 18:42 h".
   const regDate = (ts) => { if (!ts) return ""; const d = new Date(ts), o = { timeZone: "America/Argentina/Buenos_Aires" };
@@ -71,14 +69,15 @@
   }
   function tabs() {
     const t = [["agenda", "Agenda"]];
-    if (canCreate()) t.push(["lugares", "Lugares"]);
+    if (canCreate()) t.push(["lugares", "Lugares y elementos"]);
     if (A.opts?.general) t.push(["directivos", "Directivos y niveles"]);
     $("#actos-tabs").innerHTML = t.map(([k, l]) => `<button data-atab="${k}" class="${A.tab === k && !A.act ? "active" : ""}">${l}</button>`).join("");
     $$("[data-atab]").forEach((b) => (b.onclick = () => { A.tab = b.dataset.atab; A.act = null; run(render); }));
   }
   async function render() {
     tabs();
-    places = check(await sb.from("act_places").select("*").order("name")) ?? [];
+    [places, items] = await Promise.all([sb.from("act_places").select("*").order("name").then(check), sb.from("act_items").select("*").order("position").order("name").then(check)]);
+    places ??= []; items ??= [];
     if (A.act) return ficha(A.act);
     if (A.tab === "lugares") return renderPlaces();
     if (A.tab === "directivos") return renderHeads();
@@ -184,6 +183,9 @@
     const done = reqs.filter((r) => r.status === "hecho").length, bad = reqs.filter((r) => r.status === "problema").length;
     const openTasks = tasks.filter((t) => !t.done).length;
     const respIds = people.map((p) => p.user_id);
+    // Planilla: elementos activos (y los inactivos que este evento ya usa), después los pedidos sueltos.
+    const sheetRows = [...items.filter((it) => it.active || reqs.some((r) => r.item_id === it.id)).map((it) => ({ it, r: reqs.find((r) => r.item_id === it.id) })),
+      ...reqs.filter((r) => !r.item_id || !items.some((it) => it.id === r.item_id)).map((r) => ({ it: null, r }))].filter((x) => !A.onlySel || x.r);
     const staffOpts = (sel, blank = "—") => `<option value="">${blank}</option>` + A.opts.staff.map((s) => `<option value="${s.id}" ${s.id === sel ? "selected" : ""}>${esc(s.name)}</option>`).join("");
     const actions = !head ? "" : act.status === "borrador" ? '<button class="primary" data-st="confirmado">Confirmar evento</button>'
       : act.status === "confirmado" ? '<button data-st="suspendido">Suspender</button><button class="primary" data-st="realizado">Marcar realizado</button>'
@@ -221,18 +223,22 @@
         </div>
 
         <div class="card">
-          <h3>Pedidos a Mantenimiento</h3>
-          <p class="hint">Lo que hay que preparar. Mantenimiento no usa la aplicación: imprimí la hoja y marcá acá lo que se va haciendo.</p>
-          <div class="table-wrap"><table class="act-edit"><thead><tr><th>Qué</th><th>Cant.</th><th>Para cuándo</th><th>Estado</th><th>Nota</th><th></th></tr></thead><tbody>
-            ${reqs.map((r) => `<tr data-rq="${r.id}" class="${r.status}">
-              <td><input data-k="item" value="${esc(r.item)}" maxlength="150"></td><td><input data-k="qty" value="${esc(r.qty ?? "")}" maxlength="30" class="act-qty"></td>
-              <td><input data-k="due_at" type="datetime-local" value="${localInput(r.due_at)}"></td>
-              <td><select data-k="status">${Object.entries(RQ).map(([k, [l]]) => `<option value="${k}" ${k === r.status ? "selected" : ""}>${l}</option>`).join("")}</select></td>
-              <td><input data-k="note" value="${esc(r.note ?? "")}" maxlength="500" placeholder="—"></td><td><button class="icon" data-delrq="${r.id}" title="Quitar">✕</button></td></tr>`).join("")}
-            <tr class="act-add"><td><input id="rq-item" list="act-items" placeholder="Agregar pedido…" maxlength="150"></td><td><input id="rq-qty" class="act-qty" maxlength="30"></td>
-              <td><input id="rq-due" type="datetime-local" value="${localInput(act.setup_at)}"></td><td colspan="2"><input id="rq-note" maxlength="500" placeholder="Nota"></td><td><button class="primary" id="rq-add">+</button></td></tr>
+          <div class="toolbar" style="margin:0 0 .3rem"><h3 style="margin:0">Pedidos a Mantenimiento</h3><span class="spacer"></span>
+            <label class="check" style="margin:0"><input type="checkbox" id="rq-only" ${A.onlySel ? "checked" : ""}> Ver solo lo tildado</label></div>
+          <p class="hint">Planilla de elementos: tildá lo que vas a usar en este evento y poné la cantidad (si escribís una cantidad, se tilda solo). Mantenimiento no usa la aplicación: imprimí la hoja y marcá acá lo que se va haciendo.</p>
+          <div class="table-wrap"><table class="act-edit act-sheet"><thead><tr><th></th><th>Elemento</th><th>Cant.</th><th>Para cuándo</th><th>Estado</th><th>Nota</th><th></th></tr></thead><tbody>
+            ${sheetRows.map(({ it, r }) => `<tr data-it="${it?.id ?? ""}" data-rq="${r?.id ?? ""}" class="${r ? r.status : "off"}">
+              <td><input type="checkbox" data-pick ${r ? "checked" : ""} title="Usar en este evento"></td>
+              <td>${it ? `${esc(it.name)}${it.active ? "" : ' <span class="hint">(ya no está en la planilla)</span>'}` : `<input data-k="item" value="${esc(r.item)}" maxlength="150">`}</td>
+              <td><input data-k="qty" value="${esc(r?.qty ?? "")}" maxlength="30" class="act-qty" placeholder="—"></td>
+              <td><input data-k="due_at" type="datetime-local" value="${localInput(r?.due_at)}" ${r ? "" : "disabled"}></td>
+              <td><select data-k="status" ${r ? "" : "disabled"}>${Object.entries(RQ).map(([k, [l]]) => `<option value="${k}" ${k === (r?.status ?? "pendiente") ? "selected" : ""}>${l}</option>`).join("")}</select></td>
+              <td><input data-k="note" value="${esc(r?.note ?? "")}" maxlength="500" placeholder="—" ${r ? "" : "disabled"}></td>
+              <td>${!it ? `<button class="icon" data-delrq="${r.id}" title="Quitar">✕</button>` : ""}</td></tr>`).join("")
+              || '<tr><td colspan="7" class="hint">No hay nada tildado todavía.</td></tr>'}
+            <tr class="act-add"><td></td><td><input id="rq-item" placeholder="Agregar otro elemento…" maxlength="80"></td><td><input id="rq-qty" class="act-qty" maxlength="30" placeholder="Cant."></td>
+              <td colspan="3"><label class="check" style="margin:0"><input type="checkbox" id="rq-tosheet" checked> Sumarlo a la planilla del colegio (para próximos eventos)</label></td><td><button class="primary" id="rq-add">+</button></td></tr>
           </tbody></table></div>
-          <datalist id="act-items">${ITEMS.map((i) => `<option value="${esc(i)}">`).join("")}</datalist>
         </div>
 
         <div class="card">
@@ -304,23 +310,49 @@
       check(await sb.from("acts").delete().eq("id", act.id));
       toast("Evento borrado"); A.act = null; render();
     }));
-    // pedidos
-    $$("[data-rq] [data-k]").forEach((i) => (i.onchange = () => run(async () => {
-      const k = i.dataset.k; let v = i.value;
+    // pedidos (planilla)
+    const rowOf = (el) => el.closest("tr[data-it]");
+    const pick = async (tr, qty) => {
+      const it = items.find((x) => x.id === tr.dataset.it);
+      check(await sb.from("act_requests").insert({ act_id: act.id, item: it.name, item_id: it.id, qty: qty || null, due_at: act.setup_at ?? null,
+        position: items.indexOf(it) }).select("id"));
+    };
+    $("#rq-only").onchange = (e) => { A.onlySel = e.target.checked; openAct(act.id); };
+    $$("[data-pick]").forEach((c) => (c.onchange = () => run(async () => {
+      const tr = rowOf(c), rid = tr.dataset.rq;
+      if (c.checked) await pick(tr, $("[data-k=qty]", tr).value.trim());
+      else {
+        const r = reqs.find((x) => x.id === rid);
+        if (r && (r.status !== "pendiente" || r.note) && !confirm(`¿Destildar "${r.item}"? Tiene estado o nota cargados.`)) { c.checked = true; return; }
+        check(await sb.from("act_requests").delete().eq("id", rid));
+      }
+      openAct(act.id);
+    })));
+    $$("tr[data-it] [data-k]").forEach((i) => (i.onchange = () => run(async () => {
+      const tr = rowOf(i), rid = tr.dataset.rq, k = i.dataset.k; let v = i.value;
+      if (!rid) { if (k === "qty" && v.trim()) { await pick(tr, v.trim()); openAct(act.id); } return; }   // cantidad en un elemento sin tildar: se tilda
       if (k === "due_at") v = fromInput(v); else if (k !== "status") v = v.trim() || null;
       if (k === "item" && !v) { toast("El pedido necesita un nombre.", true); return openAct(act.id); }
-      check(await sb.from("act_requests").update({ [k]: v }).eq("id", i.closest("[data-rq]").dataset.rq).select("id"));
+      check(await sb.from("act_requests").update({ [k]: v }).eq("id", rid).select("id"));
       if (k === "status") openAct(act.id); else toast("Guardado");
     })));
     $$("[data-delrq]").forEach((b) => (b.onclick = () => run(async () => { check(await sb.from("act_requests").delete().eq("id", b.dataset.delrq)); openAct(act.id); })));
     $("#rq-add").onclick = () => run(async () => {
-      const item = $("#rq-item").value.trim();
-      if (!item) return $("#rq-item").focus();
-      check(await sb.from("act_requests").insert({ act_id: act.id, item, qty: $("#rq-qty").value.trim() || null, due_at: fromInput($("#rq-due").value),
-        note: $("#rq-note").value.trim() || null, position: reqs.length }).select("id"));
-      await openAct(act.id);
+      const name = $("#rq-item").value.trim(), qty = $("#rq-qty").value.trim() || null;
+      if (!name) return $("#rq-item").focus();
+      let it = null;
+      if ($("#rq-tosheet").checked) {
+        it = items.find((x) => x.name.trim().toLowerCase() === name.toLowerCase());
+        if (it && reqs.some((r) => r.item_id === it.id)) throw new Error(`"${it.name}" ya está tildado en este evento.`);
+        if (it && !it.active) it = null;   // desactivado por Dirección: va como pedido suelto
+        if (!it) try { it = check(await sb.from("act_items").insert({ name }).select("*").single()); }
+          catch (e) { if (!/duplicate|act_items_name/i.test(e.message)) throw e; }
+      }
+      check(await sb.from("act_requests").insert({ act_id: act.id, item: it?.name ?? name, item_id: it?.id ?? null, qty, due_at: act.setup_at ?? null,
+        position: items.length + reqs.length }).select("id"));
+      toast(it ? "Agregado a la planilla y tildado" : "Pedido agregado");
+      await render();
     });
-    $("#rq-item").onkeydown = (e) => { if (e.key === "Enter") $("#rq-add").click(); };
     // tareas
     $$("[data-tk] [data-k]").forEach((i) => (i.onchange = () => run(async () => {
       const k = i.dataset.k, v = k === "done" ? i.checked : i.value.trim() || null;
@@ -469,7 +501,32 @@
       ${places.map((p) => `<tr data-pl="${p.id}"><td><input data-k="name" value="${esc(p.name)}" maxlength="80"></td><td><input data-k="capacity" type="number" min="0" value="${p.capacity ?? ""}" class="act-qty"></td>
         <td><input data-k="fixed" value="${esc(p.fixed ?? "")}" maxlength="300"></td><td><input type="checkbox" data-k="active" ${p.active ? "checked" : ""}></td></tr>`).join("")}
       <tr class="act-add"><td><input id="pl-name" placeholder="Agregar lugar… (Patio, Salón de actos, Cancha)" maxlength="80"></td><td><input id="pl-cap" type="number" min="0" class="act-qty"></td>
-        <td><input id="pl-fixed" maxlength="300"></td><td><button class="primary" id="pl-add">+</button></td></tr></tbody></table></div></div></div>`;
+        <td><input id="pl-fixed" maxlength="300"></td><td><button class="primary" id="pl-add">+</button></td></tr></tbody></table></div></div>
+      <div class="card"><h3>Planilla de elementos</h3>
+      <p class="hint">Los elementos que aparecen para tildar en cada evento (pedidos a Mantenimiento). Un elemento que ya no se usa se desmarca: deja de aparecer, pero queda en los eventos que lo usaron.</p>
+      <div class="table-wrap"><table class="act-edit"><thead><tr><th>Orden</th><th>Elemento</th><th>En la planilla</th></tr></thead><tbody>
+      ${items.map((it, n) => `<tr data-itm="${it.id}"><td class="nowrap"><button class="icon" data-mv="-1" ${n ? "" : "disabled"} title="Subir">↑</button><button class="icon" data-mv="1" ${n < items.length - 1 ? "" : "disabled"} title="Bajar">↓</button></td>
+        <td><input data-k="name" value="${esc(it.name)}" maxlength="80"></td><td class="center"><input type="checkbox" data-k="active" ${it.active ? "checked" : ""}></td></tr>`).join("")}
+      <tr class="act-add"><td></td><td><input id="it-name" placeholder="Agregar elemento… (Pizarrón, Escalera)" maxlength="80"></td><td><button class="primary" id="it-add">+</button></td></tr></tbody></table></div></div></div>`;
+    $$("[data-itm] [data-k]").forEach((i) => (i.onchange = () => run(async () => {
+      const k = i.dataset.k, v = k === "active" ? i.checked : i.value.trim();
+      if (k === "name" && !v) { toast("El elemento necesita un nombre.", true); return render(); }
+      try { check(await sb.from("act_items").update({ [k]: v }).eq("id", i.closest("[data-itm]").dataset.itm).select("id")); }
+      catch (e) { throw /duplicate|act_items_name/i.test(e.message) ? new Error("Ya hay un elemento con ese nombre.") : e; }
+      toast("Guardado");
+    })));
+    $$("[data-itm] [data-mv]").forEach((b) => (b.onclick = () => run(async () => {
+      const n = items.findIndex((x) => x.id === b.closest("[data-itm]").dataset.itm), m = n + Number(b.dataset.mv);
+      const order = [...items]; [order[n], order[m]] = [order[m], order[n]];
+      for (const [pos, it] of order.entries()) if (it.position !== pos + 1) check(await sb.from("act_items").update({ position: pos + 1 }).eq("id", it.id).select("id"));
+      render();
+    })));
+    $("#it-add").onclick = () => run(async () => {
+      const name = $("#it-name").value.trim(); if (!name) return $("#it-name").focus();
+      try { check(await sb.from("act_items").insert({ name }).select("id")); }
+      catch (e) { throw /duplicate|act_items_name/i.test(e.message) ? new Error("Ya hay un elemento con ese nombre.") : e; }
+      toast("Elemento agregado"); render();
+    });
     $$("[data-pl] [data-k]").forEach((i) => (i.onchange = () => run(async () => {
       const k = i.dataset.k, v = k === "active" ? i.checked : k === "capacity" ? (i.value === "" ? null : Number(i.value)) : i.value.trim() || null;
       if (k === "name" && !v) { toast("El lugar necesita un nombre.", true); return render(); }

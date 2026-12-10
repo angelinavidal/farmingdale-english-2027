@@ -22,12 +22,14 @@
     { id: "a4", title: "Graduation Ceremony", levels: ["secundaria_en"], date: D(60), start_time: "18:00:00", end_time: "20:00:00", setup_at: null, place_id: "pl3", place_note: null, participants: "5th year", audience: null, notes: null, status: "borrador" },
   ];
   T.acts.forEach((a, i) => Object.assign(a, { created_at: new Date(Date.now() - (10 - i) * 864e5).toISOString(), created_by: a.levels[0] === "jardin" ? "u-dir-jardin" : "u-dir-prim" }));
+  T.act_items = ["Sillas", "Fundas de silla", "Mesas", "Manteles", "Telón", "Proyector", "Pantalla", "Equipo de sonido", "Micrófonos inalámbricos", "Atril",
+    "Tarima", "Banderas de ceremonia", "Mástil", "Decoración", "Alargues / zapatillas", "Iluminación", "Gazebo", "Vallas"].map((name, i) => ({ id: "it" + i, name, active: true, position: i + 1 }));
   T.act_people = [{ act_id: "a1", user_id: "u-docente" }, { act_id: "a1", user_id: "u-preceptoria" }, { act_id: "a3", user_id: "u-docente" }];
   T.act_requests = [
     ["Sillas", "180", ts(8, "17:00"), "hecho", null], ["Fundas de silla", "180", ts(8, "17:00"), "problema", "Hay 150. Faltan 30."],
     ["Telón cerrado al inicio", null, ts(9, "08:30"), "pendiente", null], ["Proyector y pantalla", "1", ts(9, "08:00"), "en_curso", "Probar con la notebook"],
     ["Banderas de ceremonia", "2", ts(9, "08:30"), "hecho", null],
-  ].map(([item, qty, due_at, status, note], i) => ({ id: "r" + i, act_id: "a1", item, qty, due_at, status, note, position: i }));
+  ].map(([item, qty, due_at, status, note], i) => ({ id: "r" + i, act_id: "a1", item, item_id: T.act_items.find((x) => item.startsWith(x.name))?.id ?? null, qty, due_at, status, note, position: i }));
   T.act_tasks = [{ id: "t1", act_id: "a1", title: "Ensayo general", user_id: "u-docente", due: D(6), done: true, position: 0 },
     { id: "t2", act_id: "a1", title: "Imágenes para la pantalla", user_id: "u-preceptoria", due: D(7), done: false, position: 1 }];
   T.act_notices = [{ id: "n1", act_id: "a1", subject: "Acto del 25 de Mayo", body: "Queridas familias:\n\nLos invitamos al acto del 25 de Mayo…", audience: ["J1A", "J1B", "J4A", "J4B"],
@@ -41,7 +43,7 @@
   const actOf = (id) => T.acts.find((a) => a.id === id);
   const see = (C, id) => { const a = actOf(id); return !!a && (head(C, a.levels) || resp(C, id)); };
   const access = (C) => myLevels(C).length ? "head" : T.act_people.some((p) => p.user_id === C.uid) ? "resp" : null;
-  const vis = (t, r, C) => t === "acts" ? head(C, r.levels) || resp(C, r.id) : t === "act_places" ? !!access(C) : t === "act_heads" ? isDir(C) : see(C, r.act_id);
+  const vis = (t, r, C) => t === "acts" ? head(C, r.levels) || resp(C, r.id) : t === "act_places" || t === "act_items" ? !!access(C) : t === "act_heads" ? isDir(C) : see(C, r.act_id);
   const err = (m) => ({ data: null, error: { message: m } });
 
   function exec(q, C) {
@@ -57,6 +59,9 @@
         if (t === "act_places" && !isDir(C)) return err("new row violates row-level security policy");
         if (t === "act_people" && !see(C, r.act_id)) return err("new row violates row-level security policy");
         if (t === "act_people" && !head(C, actOf(r.act_id)?.levels)) return err("new row violates row-level security policy");
+        if (t === "act_items" && !access(C)) return err("new row violates row-level security policy");
+        if (t === "act_items" && T.act_items.some((x) => x.name.trim().toLowerCase() === r.name.trim().toLowerCase())) return err("duplicate key value violates unique constraint \"act_items_name\"");
+        if (t === "act_requests" && r.item_id && T.act_requests.some((x) => x.act_id === r.act_id && x.item_id === r.item_id)) return err("duplicate key value violates unique constraint \"act_requests_item\"");
         if (t === "act_heads" && !general(C)) return err("new row violates row-level security policy");
         if (["act_requests", "act_tasks", "act_notices"].includes(t) && !see(C, r.act_id)) return err("new row violates row-level security policy");
         r = { id: C.uuid(), ...r };
@@ -64,6 +69,7 @@
         if (t === "act_requests") r.status ??= "pendiente";
         if (t === "act_tasks") r.done ??= false;
         if (t === "act_places") r.active ??= true;
+        if (t === "act_items") Object.assign(r, { active: true, position: Math.max(0, ...T.act_items.map((x) => x.position)) + 1 });
         if (t === "act_notices") Object.assign(r, { status: "draft", created_by: C.uid, created_at: new Date().toISOString() });
         all.push(r); out.push(r);
       }
@@ -73,7 +79,7 @@
         if (t === "acts" && !head(C, r.levels) && (("levels" in q.v && JSON.stringify(q.v.levels) !== JSON.stringify(r.levels)) || ("status" in q.v && q.v.status !== r.status)))
           return err("Solo un directivo del nivel cambia el nivel o el estado del acto.");
         if (t === "act_notices" && !["draft", "observed"].includes(r.status)) { out = []; break; }
-        if (t === "act_places" && !isDir(C)) { out = []; break; }
+        if ((t === "act_places" || t === "act_items") && !isDir(C)) { out = []; break; }
         Object.assign(r, q.v);
         if (t === "acts" && Array.isArray(r.audience) && !r.audience.length) r.audience = null;
       }
