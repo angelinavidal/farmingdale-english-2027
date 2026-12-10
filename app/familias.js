@@ -170,7 +170,7 @@
       const counts = { absent: 0, late: 0, early_leave: 0 };
       Object.values(byDay).forEach((r) => counts[r.status]++);
       body = `
-        ${edit && pend.length ? `<div class="banner-info">Cursos sin asistencia tomada este día: ${pend.map((c) => `<button class="chip linkchip" data-goto-course="${c.id}">${esc(c.id)}</button>`).join(" ")}</div>` : ""}
+        ${edit && pend.length ? `<div class="banner-info">Cursos sin asistencia tomada este día: ${pend.map((c) => `<button class="chip linkchip" data-goto-course="${c.id}">${esc(c.name)}</button>`).join(" ")}</div>` : ""}
         <div class="stats"><span>${longDate(d)}</span><span><b>${st.length - counts.absent}</b> presentes</span><span><b>${counts.absent}</b> ausentes</span><span><b>${counts.late}</b> tarde</span><span><b>${counts.early_leave}</b> retiros</span>
           <span>${taken ? `<span class="chip edit">Asistencia tomada ${taken.taken_at ? "· " + fmtTs(taken.taken_at) : ""}</span>` : `<span class="chip warn">Sin tomar</span>`}</span></div>
         <div class="table-wrap"><table class="fam-att">
