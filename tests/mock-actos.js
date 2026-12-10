@@ -93,7 +93,8 @@
       staff: T.profiles.filter((p) => p.active && p.role && p.role !== "familia").map((p) => ({ id: p.id, name: p.full_name || p.email, role: p.role })).sort((x, y) => x.name.localeCompare(y.name)),
       courses: T.courses.map((c) => ({ id: c.id, name: c.name })), heads: T.act_heads, my_levels: myLevels(C), general: general(C) } : null);
     if (f === "act_conflicts") return ok(T.acts.filter((x) => x.place_id === a.p_place && x.date === a.p_date && x.id !== a.p_act && x.status !== "suspendido"
-      && (!a.p_start || !x.end_time || x.end_time > a.p_start) && (!a.p_end || !x.start_time || x.start_time < a.p_end)).map((x) => ({ title: x.title, start_time: x.start_time, end_time: x.end_time, levels: x.levels })));
+      && (!a.p_start || !x.end_time || x.end_time > a.p_start) && (!a.p_end || !x.start_time || x.start_time < a.p_end)).map((x) => ({ title: x.title, start_time: x.start_time, end_time: x.end_time, levels: x.levels, status: x.status,
+      created_by_name: C.T.profiles.find((p) => p.id === x.created_by)?.full_name ?? "Sofía Lagos (Jardín)" })));
     if (f === "act_history") return ok([{ at: new Date().toISOString(), who: "Marta Ríos (Primaria)", table_name: "act_requests", action: "UPDATE", old_data: { status: "pendiente" }, new_data: { item: "Sillas", status: "hecho" } },
       { at: new Date(Date.now() - 864e5).toISOString(), who: "Docente Prueba", table_name: "act_requests", action: "INSERT", old_data: null, new_data: { item: "Fundas de silla" } }]);
     const n = T.act_notices.find((x) => x.id === a.p_notice);

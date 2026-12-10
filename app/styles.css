@@ -884,3 +884,4 @@ button.chip.linkchip { border: 0; cursor: pointer; font-weight: 600; }
 .act-phone-subj { font-weight: 700; margin: .35rem 0 .1rem; }
 .act-phone-from { font-size: .78rem; color: var(--muted); margin-bottom: .5rem; }
 .act-phone-body { white-space: pre-wrap; font-size: .9rem; }
+.act-alert ul { margin: .3rem 0 .3rem 1.1rem; padding: 0; }

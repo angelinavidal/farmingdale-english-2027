@@ -148,7 +148,6 @@
       sb.from("act_notices").select("*").eq("act_id", id).order("created_at").then(check),
     ]);
     const head = isHeadOf(act), mine = myLevels();
-    const conf = act.place_id ? check(await sb.rpc("act_conflicts", { p_act: act.id, p_place: act.place_id, p_date: act.date, p_start: act.start_time, p_end: act.end_time })) ?? [] : [];
     const place = places.find((p) => p.id === act.place_id);
     const done = reqs.filter((r) => r.status === "hecho").length, bad = reqs.filter((r) => r.status === "problema").length;
     const openTasks = tasks.filter((t) => !t.done).length;
@@ -178,8 +177,7 @@
             <label>Lugar <select id="f-place"><option value="">—</option>${places.filter((p) => p.active || p.id === act.place_id).map((p) => `<option value="${p.id}" ${p.id === act.place_id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
             <label>Detalle del lugar <input id="f-pnote" maxlength="150" value="${esc(act.place_note ?? "")}" placeholder="Ej.: sector escenario"></label>
           </div>
-          ${place?.fixed ? `<p class="hint">El lugar ya tiene: ${esc(place.fixed)}${place.capacity ? ` · capacidad ${place.capacity}` : ""}</p>` : ""}
-          ${conf.length ? `<div class="act-alert warn">⚠ ${esc(place?.name ?? "El lugar")} ya está reservado ese día: ${conf.map((c) => `<b>${esc(c.title)}</b>${c.start_time ? ` (${esc(hours(c))})` : ""}`).join(", ")}. Podés guardarlo igual.</div>` : ""}
+          <div id="f-placeinfo"></div>
           <div class="act-checks"><span class="hint">Nivel${head ? "" : " (lo cambia un directivo)"}</span>${Object.keys(LV).map((l) =>
             `<label class="check"><input type="checkbox" data-lv="${l}" ${act.levels.includes(l) ? "checked" : ""} ${head && mine.includes(l) ? "" : "disabled"}> ${LV[l]}</label>`).join("")}</div>
           <label>Cursos o grupos que participan <input id="f-part" maxlength="500" value="${esc(act.participants ?? "")}" placeholder="Ej.: 1° A y B, coro de 6°"></label>
@@ -238,6 +236,20 @@
         </div>
       </aside></div></div>`;
 
+    // Lugar: lo que ya tiene y si está ocupado. Se revisa al elegir lugar, fecha u horario (antes de guardar).
+    let seq = 0;
+    const placeCheck = async () => {
+      const my = ++seq, pid = $("#f-place").value, p = places.find((x) => x.id === pid);
+      const date = $("#f-date").value, start = $("#f-start").value || null, end = $("#f-end").value || null;
+      const conf = pid && date ? check(await sb.rpc("act_conflicts", { p_act: act.id, p_place: pid, p_date: date, p_start: start, p_end: end })) ?? [] : [];
+      if (my !== seq || !$("#f-placeinfo")) return;
+      $("#f-placeinfo").innerHTML = (p?.fixed || p?.capacity ? `<p class="hint">${p.fixed ? `El lugar ya tiene: ${esc(p.fixed)}` : ""}${p.fixed && p.capacity ? " · " : ""}${p.capacity ? `capacidad ${p.capacity}` : ""}</p>` : "")
+        + (conf.length ? `<div class="act-alert warn">⚠ <b>${esc(p?.name ?? "El lugar")}</b> ya está reservado ese día a esa hora:<ul>${conf.map((c) =>
+          `<li><b>${esc(c.title)}</b>${c.start_time ? ` · ${esc(hours(c))}` : " · sin horario"} · reservado por ${esc(c.created_by_name ?? "—")}`
+          + `${c.levels?.length ? ` · ${c.levels.map((l) => LV[l] ?? l).join(", ")}` : ""}${c.status === "borrador" ? " · en borrador" : ""}</li>`).join("")}</ul>Podés guardarlo igual: coordiná con quien lo reservó.</div>` : "");
+    };
+    ["#f-place", "#f-date", "#f-start", "#f-end"].forEach((s) => $(s).addEventListener("change", () => run(placeCheck)));
+    run(placeCheck);
     $("#af-back").onclick = () => { A.act = null; run(render); };
     $("#af-print").onclick = () => printSheet(act, people, reqs, place);
     $("#af-dup")?.addEventListener("click", () => duplicate(act));
