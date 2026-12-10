@@ -278,7 +278,7 @@
     const q = norm(S.q.trim());
     const shown = q ? S.list.filter((c) => norm(`${c.subject} ${c.title} ${c.student_name} ${c.last_body}`).includes(q)) : S.list;
     const unread = S.list.reduce((a, c) => a + (c.unread || 0), 0);
-    document.title = (unread ? `(${unread}) ` : "") + "Mensajes · Farmingdale College";
+    document.title = (unread ? `(${unread}) ` : "") + "Mensajes · Nexo";
     setHTML($("#list"), shown.length ? shown.map((c) => {
       const av = c.kind === "announcement" ? "📣" : c.internal ? "🏫" : esc(initials(String(c.title).replace(/^Familia /, "")));
       const tag = S.box === "scheduled" ? `<span class="mv-tag info">Programado</span>` : S.box === "drafts" ? `<span class="mv-tag warn">Borrador</span>` : "";
@@ -300,7 +300,7 @@
     const s = sheet(S.profile.full_name || "Menú", `<div class="mv-menu">
       ${isDir() ? `<button data-m="mine">${S.onlyMine ? "Ver todos los mensajes" : "Ver solo donde me copiaron"}</button>` : ""}
       ${otherSections().length ? `<button data-m="secs">Otras secciones</button>` : ""}
-      ${window.FDInstall && !FDInstall.standalone() ? `<button data-m="install">📲 Tener Farmingdale como app</button>` : ""}
+      ${window.FDInstall && !FDInstall.standalone() ? `<button data-m="install">📲 Tener Nexo como app</button>` : ""}
       <button data-m="out" class="danger">Salir</button></div>`);
     $$("[data-m]", s.el).forEach((b) => (b.onclick = () => {
       s.close();
@@ -324,7 +324,7 @@
   async function installApp() {
     if (!FI) return;
     const r = await FI.install();
-    if (r === "accepted") { toast("¡Listo! Ya tenés el ícono Farmingdale en tu pantalla de inicio."); paintInstall(); }
+    if (r === "accepted") { toast("¡Listo! Ya tenés el ícono Nexo en tu pantalla de inicio."); paintInstall(); }
   }
   function installSnoozed() {
     try {
@@ -337,7 +337,7 @@
     const on = FI && FI.env.phoneOrTablet && !FI.standalone() && !FI.installed() && !installSnoozed();
     if (!on) { box.hidden = true; box.innerHTML = ""; return; }
     box.innerHTML = `<img src="img/apple-touch-icon.png" alt="">
-      <div class="t"><b>Tené Farmingdale como app</b>Un ícono en tu celular para entrar directo.<br>
+      <div class="t"><b>Tené Nexo como app</b>Un ícono en tu celular para entrar directo.<br>
       <button data-inst="later">Ahora no</button> · <button data-inst="never">Ya la tengo</button></div>
       <button class="go" data-inst="go">Instalar</button>`;
     box.hidden = false;

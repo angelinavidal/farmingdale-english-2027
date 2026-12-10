@@ -11,7 +11,7 @@
 .pw-wrap{position:relative;display:block;margin-top:.3rem}
 .pw-wrap>input{display:block;width:100%;margin:0!important;padding-right:2.8rem!important}
 .pw-eye{position:absolute;right:.2rem;top:50%;transform:translateY(-50%);width:2.4rem;height:2.4rem;border:0;background:none;padding:0;margin:0;display:grid;place-items:center;color:#6b7686;cursor:pointer;border-radius:8px;-webkit-tap-highlight-color:transparent}
-.pw-eye:hover,.pw-eye:focus-visible{color:#1f4d36;background:rgba(31,77,54,.08);outline:none}
+.pw-eye:hover,.pw-eye:focus-visible{color:#0F766E;background:rgba(15,118,110,.08);outline:none}
 .pw-eye svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}`;
   document.head.appendChild(css);
 

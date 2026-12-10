@@ -1,8 +1,9 @@
 :root {
-  --navy: #1f4d36; --navy-2: #2d6b4b; --accent: #c8102e; --school: #339967;
-  --bg: #f4f6f2; --card: #fff; --line: #dfe5dd; --text: #1c2430; --muted: #6b7686;
-  --ok: #1f7a4d; --warn: #9a6700; --off: #f0f3ef; --hl: #ecf5ef;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --navy: #0F766E; --navy-2: #0B5A54; --accent: #c8102e; --school: #0F766E;
+  --amber: #F59E0B; --night: #0B3B37; --ink: #0B1F1D; --doc: #339967;
+  --bg: #F5F7F6; --card: #fff; --line: #dfe5dd; --text: #1c2430; --muted: #6b7686;
+  --ok: #1f7a4d; --warn: #9a6700; --off: #EFF3F2; --hl: #ECFDF5;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font-size: 15px; }
@@ -172,16 +173,16 @@ input.pts.bad { border-color: var(--accent); background: #fff0f2; }
 /* ============================================================
    Inicio — estilo académico
    ============================================================ */
-:root { --serif: "Source Serif 4", Georgia, "Times New Roman", serif; --burgundy: #7a1f2b; --gold: #b08d57; --paper: #fbfaf7; }
+:root { --serif: "Space Grotesk", Inter, system-ui, sans-serif; --burgundy: #7a1f2b; --gold: #F59E0B; --paper: #ffffff; }
 .home { max-width: 1180px; margin: 0 auto; }
 .home-hero {
-  background: linear-gradient(135deg, var(--navy) 0%, #24593f 60%, #2f6e4e 100%);
+  background: linear-gradient(135deg, #0B5A54 0%, var(--navy) 100%);
   color: #fff; border-radius: 14px; padding: 1.8rem 2rem 1.6rem; position: relative; overflow: hidden;
 }
 .home-hero::after { /* línea dorada al pie */
   content: ""; position: absolute; left: 2rem; right: 2rem; bottom: 0; height: 3px; background: var(--gold); border-radius: 3px 3px 0 0;
 }
-.home-eyebrow { margin: 0 0 .5rem; font-size: .78rem; letter-spacing: .14em; text-transform: uppercase; color: #d9c7a3; }
+.home-eyebrow { margin: 0 0 .5rem; font-size: .78rem; letter-spacing: .14em; text-transform: uppercase; color: #CDEFE2; }
 .home-title { font-family: var(--serif); font-weight: 600; font-size: 2.1rem; line-height: 1.15; margin: 0; }
 .home-sub { margin: .45rem 0 0; color: #cfe3d7; }
 
@@ -244,8 +245,8 @@ input.pts.bad { border-color: var(--accent); background: #fff0f2; }
 .login-logo { display: block; width: 100%; max-width: 400px; height: auto; margin: 0 auto .8rem; }
 .login-sub { margin: 0 0 1.2rem; color: var(--muted); font-size: .9rem; letter-spacing: .02em; }
 .center-card { background:
-  radial-gradient(circle at 15% 10%, rgba(51,153,103,.10), transparent 45%),
-  radial-gradient(circle at 85% 90%, rgba(176,141,87,.10), transparent 40%), var(--bg); }
+  radial-gradient(circle at 15% 10%, rgba(15,118,110,.10), transparent 45%),
+  radial-gradient(circle at 85% 90%, rgba(245,158,11,.10), transparent 40%), var(--bg); }
 
 /* Barra superior */
 .brand-sm { display: flex; align-items: center; gap: .55rem; white-space: nowrap; }
@@ -256,7 +257,7 @@ input.pts.bad { border-color: var(--accent); background: #fff0f2; }
 /* Inicio: escudo como marca de agua y lema */
 .home-hero { padding-right: 9rem; }
 .hero-crest { position: absolute; right: 1.6rem; top: 50%; transform: translateY(-50%); width: 120px; height: auto; opacity: .22; filter: brightness(1.6) saturate(.6); pointer-events: none; }
-.home-motto { margin: .7rem 0 0; font-family: var(--serif); font-style: italic; color: #d9c7a3; letter-spacing: .03em; }
+.home-motto { margin: .7rem 0 0; font-family: var(--serif); font-style: italic; color: #CDEFE2; letter-spacing: .03em; }
 .course-card { border-top-color: var(--school); }
 .course-level { color: var(--school); }
 
@@ -899,3 +900,26 @@ button.chip.linkchip { border: 0; cursor: pointer; font-weight: 600; }
 @media print { .cm { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
 
 .msg-modal-box input.bad, .msg-modal-box textarea.bad { border-color: var(--accent); box-shadow: 0 0 0 2px #fdecef; }
+
+/* ============================================================
+   Marca Nexo (sistema). Los documentos del colegio (Report Cards,
+   boletines, informes) conservan la identidad de Farmingdale.
+   ============================================================ */
+.nexo-brand { display: inline-flex; align-items: center; gap: .4rem; font-family: "Space Grotesk", Inter, sans-serif; font-weight: 600; font-size: 1.3rem; letter-spacing: -.03em; color: #fff; }
+.nexo-brand img { width: 34px; height: auto; display: block; }
+.brand-sep { width: 1px; height: 26px; background: rgba(255,255,255,.35); flex: none; }
+.brand-sm .brand-name { font-family: "Space Grotesk", Inter, sans-serif; font-weight: 600; }
+.nexo-login { display: flex; align-items: center; justify-content: center; gap: .7rem; margin: .2rem 0 .1rem; }
+.nexo-login img { width: 78px; height: auto; }
+.nexo-login span { font-family: "Space Grotesk", Inter, sans-serif; font-weight: 600; font-size: 3.4rem; letter-spacing: -.03em; line-height: 1; color: var(--navy); }
+.nexo-tag { margin: 0 0 1rem; font-size: .72rem; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; color: var(--muted); }
+.nexo-for { display: flex; align-items: center; justify-content: center; gap: .5rem; margin: 0 0 .3rem; font-weight: 600; color: var(--text); }
+.nexo-for img { width: 30px; height: auto; }
+/* Documentos del colegio: escudo, serifa y dorado de Farmingdale */
+.rc-title { font-family: "Source Serif 4", Georgia, serif; color: var(--doc); }
+.rc-head, .rc-comments { border-color: #b08d57; }
+.rc-cm-input:focus { outline-color: var(--doc); border-color: var(--doc); }
+/* Pantallas medianas: en los módulos (con selectores en la barra) queda solo el isotipo */
+@media (max-width: 1440px) { .topbar:has(.sel) .nexo-brand span, .topbar:has(.sel) .brand-sub { display: none; } }
+@media (max-width: 560px) { .nexo-brand span { display: none; } .brand-sep { display: none; } }
+@media print { .nexo-brand, .brand-sep { display: none; } }

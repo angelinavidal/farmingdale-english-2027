@@ -1,7 +1,7 @@
 {
   "id": "mensajes.html",
-  "name": "Farmingdale College",
-  "short_name": "Farmingdale",
+  "name": "Nexo · Farmingdale College",
+  "short_name": "Nexo",
   "description": "Mensajes y comunicados del colegio.",
   "lang": "es",
   "start_url": "mensajes.html",
@@ -9,7 +9,7 @@
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#ffffff",
-  "theme_color": "#1f4d36",
+  "theme_color": "#0F766E",
   "icons": [
     {
       "src": "img/icono-192.png",
