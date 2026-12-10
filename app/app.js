@@ -370,6 +370,11 @@ async function loadSections() {
   } catch { /* sin la migración 029 */ }
   // Actos escolares (031): entra quien es directivo con niveles o responsable de algún acto.
   try { const r = await sb.rpc("act_access"); if (!r.error) S.actAccess = r.data ?? null; } catch { /* sin la migración 031 */ }
+  // Directivo de nivel (043/044): sus niveles limitan cursos y usuarios en Administración.
+  try {
+    const [sc, lv] = await Promise.all([sb.rpc("dir_scoped"), sb.rpc("act_my_levels")]);
+    S.dirScoped = sc.data === true; S.dirLevels = lv.data ?? [];
+  } catch { S.dirScoped = false; }
 }
 // Una sección se ve si el Super Administrador la dejó habilitada y, con rol personalizado, si el rol la incluye.
 // Las tarjetas de Castellano (036) se ven solo si el rol personalizado las incluye (las elige el Super Administrador).
@@ -538,8 +543,10 @@ function editRole(r) {
 }
 // Opciones del desplegable de rol en Administrator: roles de siempre + roles personalizados ("c:<id>").
 function roleOptions(cur, { family = false, labels = ROLE_FULL } = {}) {
-  const base = [...BASE_ROLES, ...(family ? ["familia"] : [])].map((r) => `<option value="${r}" ${cur === r ? "selected" : ""}>${esc(labels[r] ?? ROLE_LABEL[r])}</option>`).join("");
-  const custom = S.customRoles.map((c) => `<option value="c:${c.id}" ${cur === "c:" + c.id ? "selected" : ""}>${esc(c.name)} (${esc(ROLE_LABEL[c.base_role])})</option>`).join("");
+  // El directivo de nivel solo da roles Docente o Consulta (y los personalizados con esa base).
+  const okBase = (r) => !S.dirScoped || ["docente", "consulta"].includes(r) || cur === r;
+  const base = [...BASE_ROLES, ...(family ? ["familia"] : [])].filter(okBase).map((r) => `<option value="${r}" ${cur === r ? "selected" : ""}>${esc(labels[r] ?? ROLE_LABEL[r])}</option>`).join("");
+  const custom = S.customRoles.filter((c) => okBase(c.base_role) || cur === "c:" + c.id).map((c) => `<option value="c:${c.id}" ${cur === "c:" + c.id ? "selected" : ""}>${esc(c.name)} (${esc(ROLE_LABEL[c.base_role])})</option>`).join("");
   return base + (custom ? `<optgroup label="Roles personalizados">${custom}</optgroup>` : "");
 }
 const ROLE_FULL = { docente: "Docente", consulta: "Consulta (solo lectura)", impresion: "Impresión (solo lista de impresión)", preceptoria: "Preceptoría (asistencia y familias)", direccion: "Dirección", familia: "Familia (padre, madre o tutor)" };
@@ -1874,9 +1881,10 @@ function paintAcc(sel) {
 
 function editUser(u, acc) {
   const cur = Object.fromEntries(acc.map((a) => [(a.department ?? "en") + ":" + a.course_id, a.can_edit ? "edit" : "read"]));
-  const grid = (d) => `<h4 style="margin:.8rem 0 .2rem">${d === "es" ? "Departamento de Castellano" : "English Department"}</h4>
+  const gridCourses = (d) => S.courses.filter((c) => courseInDept(c, d) && (!S.dirScoped || (S.dirLevels ?? []).includes(c.stage === "jardin" ? "jardin" : c.stage + "_" + d)));
+  const grid = (d) => !gridCourses(d).length ? "" : `<h4 style="margin:.8rem 0 .2rem">${d === "es" ? "Departamento de Castellano" : "English Department"}</h4>
       <div class="toolbar" style="margin:.2rem 0"><button data-all="none" data-dept="${d}">Ninguno</button><button data-all="read" data-dept="${d}">Todos solo lectura</button><button data-all="edit" data-dept="${d}">Todos con edición</button></div>
-      <div class="grid-access">${S.courses.filter((c) => courseInDept(c, d)).map((c) => { const v = cur[d + ":" + c.id]; return `<div>${esc(c.name)}
+      <div class="grid-access">${gridCourses(d).map((c) => { const v = cur[d + ":" + c.id]; return `<div>${esc(c.name)}
         <select data-course="${c.id}" data-dept="${d}" class="acc-sel acc-${v === "edit" ? "edit" : v === "read" ? "read" : "none"}"><option value="">Sin acceso</option><option value="read" ${v === "read" ? "selected" : ""}>Solo lectura</option><option value="edit" ${v === "edit" ? "selected" : ""}>Edición</option></select></div>`; }).join("")}</div>`;
   const self = u.id === S.user.id;
   const box = $("#user-editor");
