@@ -12,7 +12,9 @@
     ["literature", "Literature", 4, false], ["writing", "Writing", 5, true], ["working_habits", "Working Habits", 6, false],
   ].map(([id, name, sort, in_official_avg]) => ({ id, name, sort, in_official_avg }));
   const courses = [];
-  for (let l = 1; l <= 6; l++) for (const d of "AB") courses.push({ id: `J${l}${d}`, name: `Junior ${l}${d}`, level: l, division: d });
+  for (let l = 2; l <= 5; l++) for (const d of "AB") courses.push({ id: `K${l}${d}`, name: `Sala de ${l} ${d}`, level: l, division: d, stage: "jardin" });
+  for (let l = 1; l <= 6; l++) for (const d of "AB") courses.push({ id: `J${l}${d}`, name: `Junior ${l}${d}`, level: l, division: d, stage: "primaria" });
+  for (let l = 1; l <= 6; l++) for (const d of "AB") courses.push({ id: `S${l}${d}`, name: `Senior ${l}${d}`, level: l, division: d, stage: "secundaria" });
   const T = {
     courses, subjects, students: window.MOCK_STUDENTS.map(([c, ln, fn]) => ({ id: uuid(), course_id: c, last_name: ln, first_name: fn, full_name: `${ln}, ${fn}`, active: true })),
     profiles: [

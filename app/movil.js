@@ -241,7 +241,8 @@
       if (!S.isSuper && (S.secs[isFamily() ? "familias" : "mensajes"] === false || S.secs.fam_msg === false)) return note("Mensajes no está habilitado por el momento." + others);
       if (!isFamily()) {
         S.access = check(await sb.from("course_access").select("course_id, can_edit").eq("user_id", S.user.id)) ?? [];
-        S.courses = check(await sb.from("courses").select("*").order("level").order("division")) ?? [];
+        S.courses = (check(await sb.from("courses").select("*").order("level").order("division")) ?? [])
+          .sort((a, b) => ("KJS".indexOf(a.id[0]) - "KJS".indexOf(b.id[0])) || a.level - b.level || a.division.localeCompare(b.division));
       }
       $("#who").textContent = `${S.profile.full_name || S.profile.email.replace("@" + USER_DOMAIN, "")} · ${S.customRoleName ?? ROLE_ES[role()] ?? ""}`;
       $("#btn-new").hidden = !canWrite();

@@ -19,7 +19,7 @@ create table storage.objects (id uuid primary key default gen_random_uuid(), buc
 alter table storage.objects enable row level security;
 grant usage on schema storage to authenticated, anon; grant select, insert, update, delete on storage.objects to authenticated, anon;
 `);
-for (const f of ["supabase/migrations/001_esquema.sql", "supabase/migrations/002_permisos.sql", "supabase/migrations/003_alertas.sql", "supabase/migrations/004_nota_trimestral_automatica.sql", "supabase/migrations/005_practicas_por_items.sql", "supabase/migrations/006_endurecer_permisos.sql", "supabase/migrations/007_search_path.sql", "supabase/migrations/008_report_cards.sql", "supabase/migrations/009_report_comments.sql", "supabase/migrations/010_reading_descriptor.sql", "supabase/migrations/011_planificacion.sql", "supabase/migrations/012_recuperatorio.sql", "supabase/migrations/013_practicas_dos_temas.sql", "supabase/migrations/014_familias.sql", "supabase/migrations/015_envio_informes.sql", "supabase/migrations/017_portal_familias.sql", "supabase/migrations/019_mensajes.sql", "supabase/migrations/021_comunicados_generales.sql", "supabase/migrations/022_modificaciones_dic.sql", "supabase/migrations/023_registro_detallado.sql", "supabase/migrations/024_registro_sin_link.sql", "supabase/migrations/025_super_admin.sql", "supabase/migrations/026_legajos.sql", "supabase/migrations/027_mensajes_tutores.sql", "supabase/migrations/028_seccion_mensajes.sql", "supabase/migrations/029_roles_personalizados.sql", "supabase/migrations/030_super_oculto.sql", "supabase/migrations/031_actos.sql", "supabase/migrations/032_actos_quien_reservo.sql", "supabase/migrations/033_eventos_escolares.sql", "supabase/migrations/034_planilla_elementos.sql", "datos/carga_alumnos_2027.sql"])
+for (const f of ["supabase/migrations/001_esquema.sql", "supabase/migrations/002_permisos.sql", "supabase/migrations/003_alertas.sql", "supabase/migrations/004_nota_trimestral_automatica.sql", "supabase/migrations/005_practicas_por_items.sql", "supabase/migrations/006_endurecer_permisos.sql", "supabase/migrations/007_search_path.sql", "supabase/migrations/008_report_cards.sql", "supabase/migrations/009_report_comments.sql", "supabase/migrations/010_reading_descriptor.sql", "supabase/migrations/011_planificacion.sql", "supabase/migrations/012_recuperatorio.sql", "supabase/migrations/013_practicas_dos_temas.sql", "supabase/migrations/014_familias.sql", "supabase/migrations/015_envio_informes.sql", "supabase/migrations/017_portal_familias.sql", "supabase/migrations/019_mensajes.sql", "supabase/migrations/021_comunicados_generales.sql", "supabase/migrations/022_modificaciones_dic.sql", "supabase/migrations/023_registro_detallado.sql", "supabase/migrations/024_registro_sin_link.sql", "supabase/migrations/025_super_admin.sql", "supabase/migrations/026_legajos.sql", "supabase/migrations/027_mensajes_tutores.sql", "supabase/migrations/028_seccion_mensajes.sql", "supabase/migrations/029_roles_personalizados.sql", "supabase/migrations/030_super_oculto.sql", "supabase/migrations/031_actos.sql", "supabase/migrations/032_actos_quien_reservo.sql", "supabase/migrations/033_eventos_escolares.sql", "supabase/migrations/034_planilla_elementos.sql", "supabase/migrations/035_niveles_cursos.sql", "datos/carga_alumnos_2027.sql"])
   await db.exec(readFileSync(`${P}/${f}`, "utf8"));
 
 const U = { dir: "00000000-0000-0000-0000-000000000001", doc: "00000000-0000-0000-0000-000000000002",
@@ -43,7 +43,7 @@ ok(!(await as(U.dir, `insert into course_access (user_id, course_id, can_edit) v
 ok((await as(U.doc, `insert into course_access (user_id, course_id, can_edit) values ('${U.doc}','J2A',true)`)).error, "docente NO puede asignarse cursos");
 
 ok((await as(U.dir, `select count(*)::int n from students`)).rows[0].n === 331, "Dirección ve 331 alumnos");
-ok((await as(U.dir, `select count(*)::int n from courses`)).rows[0].n === 12, "Dirección ve 12 cursos");
+ok((await as(U.dir, `select count(*)::int n from courses`)).rows[0].n === 32, "Dirección ve 32 cursos (Jardín, Primaria y Secundaria)");
 ok((await as(U.doc, `select string_agg(id, ',') c from courses`)).rows[0].c === "J1A", "docente ve solo J1A");
 ok((await as(U.doc, `select count(*)::int n from students`)).rows[0].n === 25, "docente ve sus 25 alumnos");
 ok((await as(U.con, `select string_agg(id, ',') c from courses`)).rows[0].c === "J2A", "consulta ve solo J2A");
@@ -312,7 +312,7 @@ ok((await q(U.dir)).length === 2, "Dirección también ve la lista de impresión
 U.pre = "00000000-0000-0000-0000-000000000006";
 await db.query(`insert into auth.users values ($1, 'pre@x.com')`, [U.pre]);
 ok(!(await as(U.dir, `update profiles set role='preceptoria', active=true where id='${U.pre}' returning 1`)).error, "Dirección crea un usuario con perfil Preceptoría");
-ok((await as(U.pre, `select count(*)::int n from students`)).rows[0].n === 331 && (await as(U.pre, `select count(*)::int n from courses`)).rows[0].n === 12, "Preceptoría ve todos los cursos y alumnos");
+ok((await as(U.pre, `select count(*)::int n from students`)).rows[0].n === 331 && (await as(U.pre, `select count(*)::int n from courses`)).rows[0].n === 32, "Preceptoría ve todos los cursos y alumnos");
 ok((await as(U.pre, `select count(*)::int n from assessments`)).rows[0].n === 0 && (await as(U.pre, `select count(*)::int n from term_grades`)).rows[0].n === 0, "Preceptoría NO ve notas");
 ok((await as(U.pre, `select count(*)::int n from planificacion.week_plans`)).rows[0].n === 0, "Preceptoría NO ve la planificación");
 
@@ -860,5 +860,8 @@ ok((await as(RSP, `select * from act_history($1)`, [actId])).rows.length > 0 && 
 ok((await as(U.dir, `select * from audit_feed(500, 0, null, 'actos', false)`)).rows.some((r) => r.place === "Eventos Escolares" && r.item === "25 de Mayo"), "el registro de cambios tiene el área Actos");
 ok((await as(RSP, `select act_options() o`)).rows[0].o.staff.length > 0 && (await as(OTRO, `select act_options() o`)).rows[0].o === null, "lista de personal solo para quien usa Actos");
 
+// 035: niveles
+ok((await db.query(`select string_agg(stage || ':' || count, ',' order by stage) s from (select stage, count(*) from courses group by stage) x`)).rows[0].s === "jardin:8,primaria:12,secundaria:12", "cursos de Jardín, Primaria y Secundaria");
+ok((await db.query(`insert into courses (id, name, level, division, stage) values ('K6A','Sala de 6 A',6,'A','jardin') returning id`).catch((e) => ({ error: e }))).error, "Jardín solo tiene salas de 2 a 5");
 console.log(fails ? `\n${fails} FALLAS` : "\nTodo OK");
 process.exit(fails ? 1 : 0);
