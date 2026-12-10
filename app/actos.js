@@ -549,7 +549,7 @@
     const heads = check(await sb.from("act_heads").select("*")) ?? [];
     const dirs = A.opts.staff.filter((s) => s.role === "direccion");
     box().innerHTML = `<div class="act-wrap"><div class="card"><h3>Directivos y niveles</h3>
-      <p class="hint">Cada directivo ve y maneja solo los eventos de sus niveles. Un directivo sin niveles marcados es dirección general: ve todos los eventos y asigna los niveles.</p>
+      <p class="hint">Cada directivo ve y maneja solo los cursos, alumnos, notas, informes y eventos de sus niveles (Jardín es solo Castellano). Un directivo sin niveles marcados es dirección general: ve todo y asigna los niveles.</p>
       <div class="table-wrap"><table><thead><tr><th>Directivo</th>${Object.values(LV).map((l) => `<th>${l}</th>`).join("")}</tr></thead><tbody>
       ${dirs.map((d) => { const mine = heads.filter((h) => h.user_id === d.id).map((h) => h.level);
         return `<tr><td>${esc(d.name)}${mine.length ? "" : ' <span class="chip info">Dirección general</span>'}</td>${Object.keys(LV).map((l) =>
