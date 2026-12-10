@@ -96,7 +96,8 @@
   async function informes() {
     const kid = P.home.children.find((c) => c.id === P.kid);
     const reps = check(await fa().rpc("my_reports", { p_student: P.kid })) ?? [];
-    const open = P.report && reps.find((r) => r.month === P.report);
+    const [pm, pd] = String(P.report ?? "").split("|");
+    const open = P.report && reps.find((r) => r.month === pm && (!pd || (r.department ?? "en") === pd));
     if (open) {
       main().innerHTML = `<div class="pt-bar no-print"><button id="pt-back">← Informes</button><span class="spacer"></span><button id="pt-print">Descargar / imprimir</button></div>
         ${window.famReportHTML(open.snapshot, { comment: open.comment, status: "Approved", reviewed_at: open.reviewed_at })}`;
@@ -106,7 +107,7 @@
     }
     main().innerHTML = `<h1 class="pt-hello">Informes</h1>${kidChips()}
       <p class="pt-sub">${esc(kid.full_name)} · ${esc(kid.course)}</p>
-      ${reps.length ? reps.map((r) => `<button class="pt-row" data-rep="${r.month}"><span class="pt-doc">PDF</span><span><b>${esc(monthName(r.month))}</b><br><span class="pt-muted">Informe mensual</span></span><span class="pt-go">›</span></button>`).join("")
+      ${reps.length ? reps.map((r) => `<button class="pt-row" data-rep="${r.month}|${r.department ?? "en"}"><span class="pt-doc">PDF</span><span><b>${esc(monthName(r.month))}</b><br><span class="pt-muted">Informe mensual · ${r.department === "es" ? "Castellano" : "Inglés"}</span></span><span class="pt-go">›</span></button>`).join("")
         : `<section class="pt-card"><p>Todavía no hay informes publicados de ${esc(kid.first_name)}.</p></section>`}`;
     bindKids();
     $$("[data-rep]").forEach((b) => (b.onclick = () => { P.report = b.dataset.rep; renderPortal(); }));

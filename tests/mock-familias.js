@@ -301,7 +301,7 @@
   function reportGuard(ctx, R, n, o) {
     const dir = R.role === "direccion", teacher = ctx.canEdit(R.courseOf(n.student_id));
     if (dir) {
-      if (n.status === "Approved" && (!o || o.status !== "Approved")) { n.snapshot = reportData(n.student_id, n.month); n.reviewed_by = ctx.uid; n.reviewed_at = new Date().toISOString(); n.delivered_at = null; }
+      if (n.status === "Approved" && (!o || o.status !== "Approved")) { n.snapshot = reportData(n.student_id, n.month, n.department ?? "en"); n.reviewed_by = ctx.uid; n.reviewed_at = new Date().toISOString(); n.delivered_at = null; }
       else if (n.status === "Changes requested" && (!o || o.status !== n.status || o.review_comment !== n.review_comment)) { n.reviewed_by = ctx.uid; n.reviewed_at = new Date().toISOString(); }
       if (n.status !== "Approved") { n.snapshot = null; n.delivered_at = null; }
     } else if (teacher) {
@@ -344,7 +344,7 @@
     } else if (q.op === "insert" || q.op === "upsert") {
       for (const v of q.v) {
         const ex = key.every((c) => v[c] != null) ? all.find((x) => key.every((c) => x[c] === v[c])) : null;
-        if (t === "monthly_reports" && all.some((x) => x.student_id === v.student_id && x.month === v.month && x.id !== v.id)) return err("duplicate key value violates unique constraint");
+        if (t === "monthly_reports" && all.some((x) => x.student_id === v.student_id && x.month === v.month && (x.department ?? "en") === (v.department ?? "en") && x.id !== v.id)) return err("duplicate key value violates unique constraint");
         if (ex && q.op === "insert") return err("duplicate key value violates unique constraint");
         const n = ex ? { ...ex, ...v, updated_by: ctx.uid, updated_at: now } : { id: crypto.randomUUID(), status: t === "monthly_reports" ? "Draft" : undefined, justified: false, ...v, created_by: ctx.uid, created_at: now, updated_by: ctx.uid, updated_at: now };
         if (!R.writable(t, n) || (t === "monthly_reports" && !ex && R.role === "preceptoria")) return err("new row violates row-level security policy");
@@ -370,11 +370,13 @@
   }
 
   // ---------- funciones (rpc) ----------
-  function reportData(sid, month) {
+  function reportData(sid, month, dept = "en") {
     const s = T.students.find((x) => x.id === sid); if (!s) return null;
+    const stage = T.courses.find((c) => c.id === s.course_id)?.stage ?? "primaria";
+    const subOk = (x) => (x.department ?? "en") === dept && (!x.stages || x.stages.includes(stage));
     const m1d = new Date(+month.slice(0, 4), +month.slice(5, 7), 1), m1 = iso(m1d), y0 = month.slice(0, 4) + "-01-01";
     const cfg = F("settings")[0], w = (st) => (st === "absent" ? 1 : st === "late" ? cfg.late_weight : cfg.early_weight);
-    const asmts = T.assessments.filter((a) => a.course_id === s.course_id);
+    const asmts = T.assessments.filter((a) => a.course_id === s.course_id && subOk(T.subjects.find((x) => x.id === a.subject_id) ?? {}));
     const inMonth = asmts.filter((a) => a.date >= month && a.date < m1);
     const term = inMonth.length ? Math.max(...inMonth.map((a) => a.term)) : asmts.filter((a) => a.date < m1).sort((a, b) => (a.date < b.date ? 1 : -1))[0]?.term ?? 1;
     const subj = Object.fromEntries(T.subjects.map((x) => [x.id, x]));
@@ -382,7 +384,7 @@
       .filter(({ sc }) => sc && (sc.score != null || sc.recovery_score != null))
       .sort((x, y) => subj[x.a.subject_id].sort - subj[y.a.subject_id].sort || (x.a.date < y.a.date ? -1 : 1))
       .map(({ a, sc }) => ({ subject_id: a.subject_id, subject: subj[a.subject_id].name, name: a.name, date: a.date, score: sc.score, recovery_score: sc.recovery_score ?? null }));
-    const tg = T.subjects.map((x) => ({ subject_id: x.id, subject: x.name, in_official_avg: x.in_official_avg, score: T.term_grades.find((g) => g.student_id === sid && g.subject_id === x.id && g.term === term)?.score ?? null }));
+    const tg = T.subjects.filter((x) => subOk(x) && x.grading !== "conceptual").map((x) => ({ subject_id: x.id, subject: x.name, in_official_avg: x.in_official_avg, score: T.term_grades.find((g) => g.student_id === sid && g.subject_id === x.id && g.term === term)?.score ?? null }));
     const off4 = tg.filter((x) => x.in_official_avg && x.score != null);
     const att = F("attendance").filter((a) => a.student_id === sid);
     const mAtt = att.filter((a) => a.date >= month && a.date < m1);
@@ -390,12 +392,15 @@
     for (let d = new Date(+month.slice(0, 4), +month.slice(5, 7) - 1, 1); iso(d) < m1 && iso(d) <= today; d.setDate(d.getDate() + 1))
       if (!weekend(iso(d)) && !F("days_off").some((o) => o.date === iso(d))) school++;
     const fams = F("family_students").filter((l) => l.student_id === sid).map((l) => F("families").find((f) => f.id === l.family_id)).filter(Boolean);
+    const need = dept === "en" ? 4 : tg.filter((x) => x.in_official_avg).length;
     return {
+      department: dept, stage,
+      concept: T.subjects.filter((x) => subOk(x) && x.grading === "conceptual").map((x) => { const c = (T.concept_marks ?? []).find((m) => m.student_id === sid && m.subject_id === x.id && m.term === term); return { subject: x.name, mark: c?.mark ?? null, comment: c?.comment ?? null }; }),
       student: { id: s.id, full_name: s.full_name, course_id: s.course_id, course: T.courses.find((c) => c.id === s.course_id).name },
       month, term,
       families: fams.map((f) => ({ id: f.id, name: f.name, guardians: F("guardians").filter((g) => g.family_id === f.id && g.receives_reports).map((g) => ({ name: `${g.last_name}, ${g.first_name}`, relation: g.relation })) })),
       evaluations, term_grades: tg,
-      official_avg: off4.length === 4 ? Math.round(off4.reduce((a, x) => a + Number(x.score), 0) / 4 * 100) / 100 : null,
+      official_avg: need && off4.length === need ? Math.round(off4.reduce((a, x) => a + Number(x.score), 0) / need * 100) / 100 : null,
       attendance: { school_days: school, absent: mAtt.filter((a) => a.status === "absent").length, absent_justified: mAtt.filter((a) => a.status === "absent" && a.justified).length,
         late: mAtt.filter((a) => a.status === "late").length, early_leave: mAtt.filter((a) => a.status === "early_leave").length,
         month_total: mAtt.reduce((a, x) => a + w(x.status), 0), year_total: att.filter((a) => a.date >= y0 && a.date < m1).reduce((a, x) => a + w(x.status), 0),
@@ -461,7 +466,7 @@
     }
     if (f === "report_data") {
       if (!(R.role === "direccion" || ctx.canView(R.courseOf(args.p_student)))) return err("No tenés permiso para ver este informe.");
-      return { data: reportData(args.p_student, args.p_month), error: null };
+      return { data: reportData(args.p_student, args.p_month, args.p_dept ?? "en"), error: null };
     }
     FAMCTX = ctx;
     const mr = msgRpc(f, args, ctx); if (mr) return mr;
