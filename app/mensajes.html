@@ -9,12 +9,13 @@
   <script src="dispositivo.js"></script>
   <script src="ojo.js"></script>
   <script src="instalar.js"></script>
-  <meta name="theme-color" content="#1f4d36">
+  <meta name="theme-color" content="#0F766E">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Farmingdale">
-  <title>Mensajes · Farmingdale College</title>
+  <meta name="apple-mobile-web-app-title" content="Nexo">
+  <title>Mensajes · Nexo</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600&display=swap">
   <link rel="icon" type="image/png" href="img/favicon.png">
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
   <link rel="manifest" href="mensajes.webmanifest">
@@ -24,7 +25,8 @@
   <!-- Ingreso -->
   <section id="v-login" class="mv-center" hidden>
     <div class="mv-login">
-      <img src="img/logo-completo.png" alt="Farmingdale College">
+      <div class="nexo-login"><img src="img/nexo-isotipo.svg" alt=""><span>nexo</span></div>
+      <p class="nexo-for"><img src="img/escudo.png" alt="">Farmingdale College</p>
       <h1>Mensajes</h1>
       <form id="login-form">
         <label>Email o usuario<input type="text" name="email" required autocomplete="username" autocapitalize="none" spellcheck="false"></label>
@@ -33,7 +35,7 @@
       </form>
       <button type="button" class="mv-link" id="forgot">Olvidé mi contraseña</button>
       <p id="login-msg" class="mv-err"></p>
-      <button type="button" class="mv-install-link" id="login-install" hidden>📲 Tener Farmingdale como app en este celular</button>
+      <button type="button" class="mv-install-link" id="login-install" hidden>📲 Tener Nexo como app en este celular</button>
     </div>
   </section>
 

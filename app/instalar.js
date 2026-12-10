@@ -71,7 +71,7 @@
       steps: [`Tocá <b>Abrir en Safari</b>`, `Seguí los pasos que aparecen ahí`],
     };
     if (ios && browser === "chrome" && !brave) return {
-      title: "Agregá Farmingdale a tu inicio", where: "top-right",
+      title: "Agregá Nexo a tu inicio", where: "top-right",
       steps: [`Tocá ${key("share")} <b>Compartir</b>, a la derecha de la dirección <small>(arriba; o abajo, si tenés la barra abajo)</small>`,
         `Deslizá hacia arriba y tocá ${key("add", "Agregar a inicio")} <small>(si no aparece, tocá “Editar acciones” o “Más”)</small>`, `Tocá <b>Agregar</b>`],
       after: [`<p class="fdi-alt">¿No encontrás <b>Compartir</b>? Tocá ${key("dots")} y después ${key("share", "Compartir")}. O, si te resulta más fácil, <a href="${safariLink()}">abrilo en Safari</a>.</p>`],
@@ -84,12 +84,12 @@
     if (ios) {
       const sv = [`<p class="fdi-alt">¿No encontrás estos botones o no aparece <b>Agregar a inicio</b>? Puede que estés en <b>Brave</b>, otro navegador o dentro de WhatsApp: esos no dejan agregarlo. Abrilo en Safari:</p>
         <a class="fdi-btn fdi-btn2" href="${safariLink()}">Abrir en Safari</a>${copyHTML()}`];
-      if (ipad) return { title: "Agregá Farmingdale a tu inicio", where: "top-right", after: sv,
+      if (ipad) return { title: "Agregá Nexo a tu inicio", where: "top-right", after: sv,
         steps: [`Tocá ${key("share")} <b>Compartir</b>, arriba a la derecha`, `Tocá ${key("add", "Agregar a inicio")}`, `Tocá <b>Agregar</b>`] };
       // iOS 26: el menú es ≡ a la izquierda de la dirección (abajo); en algunas configuraciones es ···.
-      if (safariVersion >= 26) return { title: "Agregá Farmingdale a tu inicio", where: "bottom-left", after: sv,
+      if (safariVersion >= 26) return { title: "Agregá Nexo a tu inicio", where: "bottom-left", after: sv,
         steps: [`Tocá ${key("burger")} abajo, a la izquierda de la dirección <small>(en algunos iPhone es ${key("dots")})</small>`, `Tocá ${key("share")} <b>Compartir</b>`, `Tocá ${key("add", "Agregar a inicio")} <small>(si no lo ves, deslizá hacia arriba o tocá “Ver más”)</small>`, `Tocá <b>Agregar</b>`] };
-      return { title: "Agregá Farmingdale a tu inicio", where: "bottom-center", after: sv,
+      return { title: "Agregá Nexo a tu inicio", where: "bottom-center", after: sv,
         steps: [`Tocá ${key("share")} <b>Compartir</b>, abajo en el medio`, `Deslizá hacia arriba y tocá ${key("add", "Agregar a inicio")}`, `Tocá <b>Agregar</b>, arriba a la derecha`] };
     }
     if (android && inApp) return {
@@ -98,13 +98,13 @@
       steps: [`Tocá <b>Abrir en Chrome</b>`, `Ahí tocá <b>Instalar</b>`],
     };
     if (android && browser === "samsung") return {
-      title: "Agregá Farmingdale a tu inicio", where: "bottom-right",
+      title: "Agregá Nexo a tu inicio", where: "bottom-right",
       steps: [`Tocá ${key("burger")} abajo a la derecha`, `Tocá <b>Agregar página a</b>`, `Elegí <b>Pantalla de inicio</b> y tocá <b>Agregar</b>`],
     };
     if (android) return {
-      title: "Agregá Farmingdale a tu inicio", where: "top-right",
+      title: "Agregá Nexo a tu inicio", where: "top-right",
       steps: [`Tocá ${key("kebab")} arriba a la derecha`, `Tocá <b>Instalar app</b> o <b>Agregar a la pantalla principal</b>`, `Tocá <b>Instalar</b>`],
-      after: [`<p class="fdi-alt">¿No aparece? Puede que estés dentro de otra app: <a href="${chromeIntent()}">abrilo en Chrome</a>. Si ya la instalaste, buscá el ícono <b>Farmingdale</b> en tu teléfono.</p>`],
+      after: [`<p class="fdi-alt">¿No aparece? Puede que estés dentro de otra app: <a href="${chromeIntent()}">abrilo en Chrome</a>. Si ya la instalaste, buscá el ícono <b>Nexo</b> en tu teléfono.</p>`],
     };
     return null;   // computadora
   }
@@ -148,7 +148,7 @@
 .fdi-steps{list-style:none;counter-reset:fdi;margin:1rem 0 0;padding:0;text-align:left}
 .fdi-steps li{counter-increment:fdi;position:relative;padding:.75rem .2rem .75rem 2.9rem;border-top:1px solid #e2e7e0;line-height:1.5;font-size:1.02rem}
 .fdi-steps li:first-child{border-top:0}
-.fdi-steps li::before{content:counter(fdi);position:absolute;left:.2rem;top:.65rem;width:1.9rem;height:1.9rem;border-radius:50%;background:#1f4d36;color:#fff;font-weight:700;display:grid;place-items:center;font-size:.95rem}
+.fdi-steps li::before{content:counter(fdi);position:absolute;left:.2rem;top:.65rem;width:1.9rem;height:1.9rem;border-radius:50%;background:#0F766E;color:#fff;font-weight:700;display:grid;place-items:center;font-size:.95rem}
 .fdi-steps small{color:#6b7686}
 .fdi-key{display:inline-flex;align-items:center;gap:.3rem;vertical-align:middle;background:#eef2ee;border:1px solid #d6ddd5;border-radius:8px;padding:.12rem .4rem;margin:0 .1rem;white-space:nowrap}
 .fdi-key svg{width:20px;height:20px;fill:none;stroke:#0a6cff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -156,10 +156,10 @@
 .fdi-key b{font-weight:600}
 .fdi-intro{margin:.2rem 0 .4rem;color:#1c2430}
 .fdi-alt{font-size:.88rem;color:#6b7686;margin:.8rem 0 0;line-height:1.45;text-align:left}
-.fdi-alt a{color:#2d6b4b}
-.fdi-btn{display:block;width:100%;text-align:center;text-decoration:none;background:#1f4d36;color:#fff;border:0;border-radius:14px;padding:1rem;font:inherit;font-weight:700;font-size:1.08rem;margin-top:.8rem;cursor:pointer}
+.fdi-alt a{color:#0B5A54}
+.fdi-btn{display:block;width:100%;text-align:center;text-decoration:none;background:#0F766E;color:#fff;border:0;border-radius:14px;padding:1rem;font:inherit;font-weight:700;font-size:1.08rem;margin-top:.8rem;cursor:pointer}
 .fdi-btn:disabled{opacity:.6}
-.fdi-btn2{background:#fff;color:#1f4d36;border:1.5px solid #1f4d36;padding:.8rem;font-size:1rem;margin-top:.6rem}
+.fdi-btn2{background:#fff;color:#0F766E;border:1.5px solid #0F766E;padding:.8rem;font-size:1rem;margin-top:.6rem}
 .fdi-arrow{position:fixed;z-index:10001;width:64px;height:64px;color:#fff;background:#c8102e;border-radius:50%;display:grid;place-items:center;box-shadow:0 6px 20px rgba(0,0,0,.35);animation:fdi-b 1s ease-in-out infinite;pointer-events:none}
 .fdi-arrow svg{width:36px;height:36px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
 .fdi-arrow.bottom-center{bottom:calc(10px + env(safe-area-inset-bottom,0px));left:calc(50% - 32px)}
@@ -173,7 +173,7 @@
 .fdi-ov{position:fixed;inset:0;z-index:10000;background:rgba(10,25,18,.72);display:flex;align-items:center;justify-content:center;padding:calc(84px + env(safe-area-inset-top,0px)) 16px calc(84px + env(safe-area-inset-bottom,0px));font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#1c2430}
 .fdi-card{background:#fff;border-radius:20px;padding:1.3rem 1.2rem 1.1rem;width:100%;max-width:400px;max-height:100%;overflow:auto;box-shadow:0 10px 40px rgba(0,0,0,.3);text-align:center}
 .fdi-card img{width:64px;height:64px;border-radius:14px}
-.fdi-card h2{font-size:1.2rem;color:#1f4d36;margin:.5rem 0 .2rem}
+.fdi-card h2{font-size:1.2rem;color:#0F766E;margin:.5rem 0 .2rem}
 .fdi-close{display:block;width:100%;margin-top:1rem;background:none;border:1px solid #e2e7e0;border-radius:12px;padding:.8rem;font:inherit;font-weight:600;cursor:pointer}`;
     document.head.appendChild(s);
   }

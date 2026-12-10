@@ -1,8 +1,8 @@
 /* Farmingdale – Mensajes para el celular (mensajes.html). Mismos colores que la app completa. */
 :root {
-  --navy: #1f4d36; --navy-2: #2d6b4b; --school: #339967; --accent: #c8102e;
+  --navy: #0F766E; --navy-2: #0B5A54; --school: #0F766E; --accent: #c8102e;
   --bg: #f4f6f2; --card: #fff; --line: #e2e7e0; --text: #1c2430; --muted: #6b7686;
-  --mine: #dcefe3; --fam: #fff6e5; --hl: #ecf5ef;
+  --mine: #D5F0E8; --fam: #FEF3DC; --hl: #ECFDF5;
   --top: env(safe-area-inset-top, 0px); --bot: env(safe-area-inset-bottom, 0px);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   -webkit-text-size-adjust: 100%;
@@ -206,3 +206,10 @@ button.mv-link:disabled { text-decoration: none; color: var(--muted); }
   .mv-screen { left: 50%; right: auto; width: 480px; transform: translateX(-50%); box-shadow: 0 0 30px rgba(0,0,0,.08); }
   .mv-sheet-box { max-width: 480px; margin: 0 auto; }
 }
+
+/* Marca Nexo en el ingreso */
+.mv-login .nexo-login { display: flex; align-items: center; justify-content: center; gap: .6rem; margin-top: .3rem; }
+.mv-login .nexo-login img { width: 64px; max-width: none; }
+.mv-login .nexo-login span { font-family: "Space Grotesk", -apple-system, sans-serif; font-weight: 600; font-size: 2.8rem; letter-spacing: -.03em; line-height: 1; color: var(--navy); }
+.mv-login .nexo-for { display: flex; align-items: center; justify-content: center; gap: .45rem; margin: .5rem 0 0; font-weight: 600; font-size: .95rem; }
+.mv-login .nexo-for img { width: 24px; max-width: none; }

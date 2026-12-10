@@ -13,12 +13,12 @@
     if (matchMedia("(display-mode: standalone)").matches || navigator.standalone === true) location.replace("mensajes.html");
   </script>
   <script src="instalar.js"></script>
-  <meta name="theme-color" content="#1f4d36">
+  <meta name="theme-color" content="#0F766E">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="Farmingdale">
-  <title>Farmingdale en tu celular</title>
+  <meta name="apple-mobile-web-app-title" content="Nexo">
+  <title>Nexo en tu celular</title>
   <link rel="icon" type="image/png" href="img/favicon.png">
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
   <link rel="manifest" href="mensajes.webmanifest">
@@ -40,8 +40,8 @@
   <main class="mv-center">
     <div class="in-wrap">
       <div class="in-card" id="card">
-        <img class="in-icon" src="img/apple-touch-icon.png" alt="Ícono de Farmingdale">
-        <h1 id="title">Farmingdale en tu celular</h1>
+        <img class="in-icon" src="img/apple-touch-icon.png" alt="Ícono de Nexo">
+        <h1 id="title">Nexo en tu celular</h1>
         <p id="sub">Los mensajes del colegio a un toque, como una app más.</p>
         <div id="body"></div>
       </div>
@@ -57,7 +57,7 @@
       function done() {
         F.close();
         $("#title").textContent = "¡Listo!";
-        $("#sub").innerHTML = "Ya tenés el ícono <b>Farmingdale</b> en la pantalla de inicio de tu teléfono. Desde ahora entrá tocándolo.";
+        $("#sub").innerHTML = "Ya tenés el ícono <b>Nexo</b> en la pantalla de inicio de tu teléfono. Desde ahora entrá tocándolo.";
         $("#body").innerHTML = `<p class="in-done">✅</p><a class="fdi-btn" href="mensajes.html">Entrar ahora</a>`;
       }
       function paint() {
@@ -69,18 +69,18 @@
         }
         if (F.installed() && !F.canPrompt()) {
           $("#title").textContent = "Ya la tenés instalada";
-          $("#sub").innerHTML = "Buscá el ícono <b>Farmingdale</b> en tu teléfono y entrá desde ahí.";
+          $("#sub").innerHTML = "Buscá el ícono <b>Nexo</b> en tu teléfono y entrá desde ahí.";
           $("#body").innerHTML = `<a class="fdi-btn" href="mensajes.html">Entrar desde acá</a>`;
           return;
         }
         // Android en Chrome / Samsung / Edge: un solo botón.
         if (E.android && !E.inApp) {
-          $("#body").innerHTML = `<button class="fdi-btn" id="go">📲 Instalar Farmingdale</button><p class="fdi-alt" style="text-align:center">Es gratis y ocupa muy poco lugar.</p>`;
+          $("#body").innerHTML = `<button class="fdi-btn" id="go">📲 Instalar Nexo</button><p class="fdi-alt" style="text-align:center">Es gratis y ocupa muy poco lugar.</p>`;
           $("#go").onclick = async () => {
             const b = $("#go"); b.disabled = true; b.textContent = "Un momento…";
             const r = await F.install();
             if (r === "accepted") return done();
-            b.disabled = false; b.textContent = "📲 Instalar Farmingdale";
+            b.disabled = false; b.textContent = "📲 Instalar Nexo";
           };
           return;
         }
