@@ -10,7 +10,7 @@
   const subjects = [
     ["oral_work", "Oral Work", 1, true], ["use_of_english", "Use of English", 2, true], ["reading", "Reading", 3, true],
     ["literature", "Literature", 4, false], ["writing", "Writing", 5, true], ["working_habits", "Working Habits", 6, false],
-  ].map(([id, name, sort, in_official_avg]) => ({ id, name, sort, in_official_avg, department: "en", stages: null, grading: "numeric" }));
+  ].map(([id, name, sort, in_official_avg]) => ({ id, name, sort, in_official_avg, department: "en", stages: ["primaria", "secundaria"], grading: "numeric" }));
   // 038: materias de Castellano (por nivel; Jardín conceptual)
   [["es_k_lenguaje", "Lenguaje", "jardin"], ["es_k_matematica", "Matemática", "jardin"], ["es_k_ambiente", "Ambiente natural y social", "jardin"],
    ["es_p_lenguaje", "Prácticas del Lenguaje", "primaria"], ["es_p_matematica", "Matemática", "primaria"], ["es_p_naturales", "Ciencias Naturales", "primaria"], ["es_p_sociales", "Ciencias Sociales", "primaria"],

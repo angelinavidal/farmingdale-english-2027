@@ -590,6 +590,9 @@
   async function renderInformes() {
     if (F.repOpen) return renderReportView();
     if (!F.course) return (box().innerHTML = `<div class="empty">No tenés cursos asignados.</div>`);
+    if ((F.dept ?? "en") === "en" && S.courses.find((c) => c.id === F.course)?.stage === "jardin")
+      return (box().innerHTML = `<div class="toolbar">${courseSelect("fr-course", F.course)}</div><div class="empty">Jardín no tiene informe mensual de Inglés: es solo del Departamento de Castellano (tarjeta Familias y Asistencia).</div>`,
+        $("#fr-course").onchange = (e) => { F.course = e.target.value; renderFam(); });
     const m = F.repMonth, dir = isDir(), teacher = canEdit(F.course) && !dir, staff = isStaff();
     const st = await students(F.course);
     const [reps, cfg, att] = await Promise.all([
