@@ -380,8 +380,12 @@ window.sectionOn = (key) => !!S.isSuper || (S.sections?.[key] !== false && (ES_S
 // Departamento de la tarjeta por la que se entró: "en" (Inglés) o "es" (Castellano). Cambia nombres y textos.
 S.dept = "en";
 const DEPT_SUB = { en: "English 2027", es: "Castellano 2027" };
+// Nombre del curso según el departamento: en Castellano, "Primaria 1A" / "Secundaria 1A" (no Junior / Senior).
+window.courseLabel = (c, d = S.dept) => !c ? "" : d === "es" && c.stage === "primaria" ? `Primaria ${c.level}${c.division}`
+  : d === "es" && c.stage === "secundaria" ? `Secundaria ${c.level}${c.division}` : (c.name_en ?? c.name);
 function setDept(d) {
   S.dept = d;
+  (S.courses ?? []).forEach((c) => { c.name_en ??= c.name; c.name = courseLabel(c, d); });
   $$(".brand-sub").forEach((el) => (el.textContent = DEPT_SUB[d]));
   $("#view-admin .brand-name").textContent = d === "es" ? "Administración" : "Administrator";
   $$(".logout").forEach((b) => (b.textContent = d === "es" ? "Salir" : "Exit"));
@@ -764,7 +768,7 @@ async function renderInicio() {
     const low = [...d.lows.values()].sort((a, b) => b.subjects.length - a.subjects.length);
     return `<article class="course-card">
       <header class="course-card-head">
-        <div><div class="course-level">${esc(STAGE_LABEL[c.stage ?? "primaria"])} ${c.stage === "jardin" ? "· Sala de " + c.level : c.level}</div><h2 class="course-name">${esc(c.name)}</h2></div>
+        <div><div class="course-level">${c.stage === "jardin" ? "Jardín · Sala de " + c.level : isEs() ? (c.stage === "secundaria" ? "Secundaria · " + c.level + ".º año" : "Primaria · " + c.level + ".º grado") : esc(STAGE_LABEL[c.stage ?? "primaria"]) + " " + c.level}</div><h2 class="course-name">${esc(c.name)}</h2></div>
         <span class="role-chip ${edit ? "edit" : ""}">${edit ? "Edición" : "Solo lectura"}</span>
       </header>
       <dl class="course-stats">

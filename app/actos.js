@@ -24,6 +24,7 @@
   const tsText = (ts) => (ts ? cap(new Date(ts).toLocaleString("es-AR", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })) : "");
   const staffName = (id) => A.opts?.staff.find((s) => s.id === id)?.name ?? "—";
   const courseName = (id) => A.opts?.courses.find((c) => c.id === id)?.name ?? id;
+  const relabel = () => A.opts?.courses.forEach((c) => { const x = S.courses?.find((y) => y.id === c.id); if (x) c.name = window.courseLabel(x); });
   const audienceText = (aud) => (aud?.length ? "Familias de " + aud.map(courseName).join(", ") : "Todas las familias del colegio");
   const myLevels = () => A.opts?.my_levels ?? [];
   const isHeadOf = (act) => S.profile?.role === "direccion" && (act.levels ?? []).some((l) => myLevels().includes(l));
@@ -64,6 +65,7 @@
     await run(async () => {
       A.opts = check(await sb.rpc("act_options"));
       A.opts?.courses.sort((a, b) => ("KJS".indexOf(a.id[0]) - "KJS".indexOf(b.id[0])) || a.id.localeCompare(b.id));
+      relabel();
       if (!A.opts) { toast("No tenés eventos asignados.", true); return enterHub(); }
       await render();
     });
