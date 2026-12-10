@@ -136,10 +136,21 @@ function practiceNumber(name) {
 const isDir = () => S.profile?.role === "direccion";
 function canEdit(courseId = S.course) {
   if (isDir()) return true;
-  return S.profile?.role === "docente" && S.access.some((a) => a.course_id === courseId && a.can_edit);
+  return S.profile?.role === "docente" && S.access.some((a) => a.course_id === courseId && a.can_edit && (a.department ?? "en") === S.dept);
 }
+// Cursos del departamento actual (Dirección: todos). La base ya limita a los cursos asignados.
+const deptCourses = () => isDir() ? S.courses : S.courses.filter((c) => S.access.some((a) => a.course_id === c.id && (a.department ?? "en") === S.dept));
+// Materias del departamento y del nivel del curso actual (038).
+function applySubjects() {
+  const stage = S.courses.find((c) => c.id === S.course)?.stage ?? "primaria";
+  S.subjects = (S.allSubjects ?? []).filter((x) => (x.department ?? "en") === S.dept && (!x.stages || x.stages.includes(stage)));
+}
+const isEs = () => S.dept === "es";
+const officialView = () => (isEs() ? "official_grades_es" : "official_grades");
+const OFFICIAL_LABEL = () => (isEs() ? "Promedio general" : "Nota oficial Inglés");
+const deptSubjectIds = () => new Set((S.allSubjects ?? []).filter((x) => (x.department ?? "en") === S.dept).map((x) => x.id));
 const courseName = (id) => S.courses.find((c) => c.id === id)?.name ?? id;
-const subjectName = (id) => S.subjects.find((s) => s.id === id)?.name ?? id;
+const subjectName = (id) => (S.allSubjects ?? S.subjects).find((s) => s.id === id)?.name ?? id;
 const avgSubjects = () => S.subjects.filter((s) => s.in_official_avg);
 
 function show(view) {
@@ -272,9 +283,10 @@ async function start() {
       $("#password-msg").className = "msg"; $("#password-msg").textContent = "Tu contraseña es provisoria: elegí una nueva para seguir.";
       return;
     }
-    S.access = check(await sb.from("course_access").select("course_id, can_edit").eq("user_id", S.user.id));
+    S.access = check(await sb.from("course_access").select("course_id, can_edit, department").eq("user_id", S.user.id));
     S.courses = sortCourses(check(await sb.from("courses").select("*").order("level").order("division")));
-    S.subjects = check(await sb.from("subjects").select("*").order("sort"));
+    S.allSubjects = check(await sb.from("subjects").select("*").order("sort"));
+    S.subjects = S.allSubjects.filter((x) => (x.department ?? "en") === "en");
     await loadSections();
     paintWho();
     if (VIEW_AS.on) showViewAsBar();
@@ -345,7 +357,7 @@ async function loadSections() {
 }
 // Una sección se ve si el Super Administrador la dejó habilitada y, con rol personalizado, si el rol la incluye.
 // Las tarjetas de Castellano (036) se ven solo si el rol personalizado las incluye (las elige el Super Administrador).
-const ES_SECTIONS = ["familias_es", "admin_es"];
+const ES_SECTIONS = ["familias_es", "admin_es", "eval_es"];
 window.sectionOn = (key) => !!S.isSuper || (S.sections?.[key] !== false && (ES_SECTIONS.includes(key)
   ? (S.customRole?.sections ?? []).includes(key)
   : (!S.customRole || (S.customRole.sections ?? []).includes(key))));
@@ -362,7 +374,7 @@ window.setDept = setDept;
 const roleSections = (role) => ({
   evaluaciones: !["impresion", "preceptoria"].includes(role), planificacion: role !== "preceptoria",
   familias: role !== "impresion", mensajes: role !== "impresion", admin: role === "direccion",
-  familias_es: role !== "impresion", admin_es: role === "direccion",
+  familias_es: role !== "impresion", admin_es: role === "direccion", eval_es: !["impresion", "preceptoria"].includes(role),
   actos: !!S.actAccess && !["impresion", "familia"].includes(role),
 });
 function paintHubCards() {
@@ -384,6 +396,7 @@ const SECTION_LIST = [
     ["fam_inf", "Informes mensuales"], ["fam_app", "App familias"], ["fam_imp", "Importar Excel"], ["fam_cfg", "Ajustes"]]],
   ["actos", "Eventos Escolares", "Directivos y responsables de cada evento"],
   ["admin", "Administrator", "Usuarios, roles y registro de cambios (Dirección)"],
+  ["eval_es", "Evaluación y Seguimiento (Castellano)", "Materias, notas, informe conceptual de Jardín y boletín del Departamento de Castellano. Solo la ven los roles que la incluyen"],
   ["familias_es", "Familias y Asistencia (Castellano)", "Misma información que Families & Attendance, en español, con las pestañas tildadas arriba (sin Informes mensuales). Solo la ven los roles que la incluyen"],
   ["admin_es", "Administración (Castellano)", "Misma información que Administrator, en español (Dirección). Solo la ven los roles que la incluyen"],
 ];
@@ -526,9 +539,17 @@ function enterAdmin(dept = "en") {
   run(renderAdmin);
 }
 // Entra al módulo de Evaluaciones (pantalla de siempre).
-async function enterEvaluaciones() {
+async function enterEvaluaciones(dept = "en") {
+  setDept(dept);
   show("app");
   paintWho();
+  $("#view-app .brand-name").textContent = dept === "es" ? "Evaluación y Seguimiento" : "Student Assessment & Progress";
+  const list = deptCourses();
+  $("#sel-course").innerHTML = courseOptions(list);
+  if (!list.some((c) => c.id === S.course)) S.course = list[0]?.id ?? null;
+  $("#sel-course").value = S.course ?? "";
+  S.descriptors = null;
+  applySubjects(); paintTabs();
   S.tab = "inicio";
   $$("button[data-tab]").forEach((x) => x.classList.toggle("active", x.dataset.tab === "inicio"));
   await run(async () => {
@@ -578,9 +599,10 @@ function goSection(target) {
   const role = S.profile?.role;
   if (role === "familia") return;   // las familias solo usan su portal
   if (target === "super") return enterSuper();
-  if (["evaluaciones", "planificacion", "familias", "mensajes", "actos", "familias_es"].includes(target) && !sectionOn(target)) return enterHub();
+  if (["evaluaciones", "planificacion", "familias", "mensajes", "actos", "familias_es", "eval_es"].includes(target) && !sectionOn(target)) return enterHub();
   setDept(target.endsWith("_es") ? "es" : "en");
-  if (target === "evaluaciones" && !["impresion", "preceptoria"].includes(role)) enterEvaluaciones();
+  if (target === "evaluaciones" && !["impresion", "preceptoria"].includes(role)) enterEvaluaciones("en");
+  else if (target === "eval_es" && !["impresion", "preceptoria"].includes(role)) enterEvaluaciones("es");
   else if (target === "planificacion" && role !== "preceptoria") enterPlan();
   else if (target === "familias" && role !== "impresion") enterFam("fam");
   else if (target === "familias_es" && role !== "impresion") enterFam("fam", "es");
@@ -612,7 +634,17 @@ document.addEventListener("click", (e) => {
   render();
 });
 
+// Pestañas según departamento y nivel: en Jardín de Castellano no hay notas, hay informe conceptual.
+function paintTabs() {
+  const kj = isEs() && window.CAST?.isJardin();
+  const tb = (k) => $(`#tabs button[data-tab="${k}"]`);
+  tb("general").textContent = kj ? "Informe conceptual" : "Vista general";
+  tb("evaluaciones").hidden = kj; tb("trimestrales").hidden = kj;
+  tb("reportcards").textContent = isEs() ? (kj ? "Informe de desempeño" : "Boletín") : "Report Cards";
+  if (kj && ["evaluaciones", "trimestrales"].includes(S.tab)) S.tab = "general";
+}
 async function loadCourse() {
+  applySubjects(); paintTabs();
   if (!S.course) return render();
   await run(async () => {
     S.students = await fetchAll(() => sb.from("students").select("*").eq("course_id", S.course).order("last_name").order("first_name"));
@@ -624,6 +656,10 @@ const activeStudents = () => S.students.filter((s) => s.active);
 function render() {
   $("#readonly-banner").hidden = !S.course || canEdit() || S.tab === "admin" || S.tab === "alertas" || S.tab === "inicio";
   const views = { inicio: renderInicio, general: renderGeneral, evaluaciones: renderEvaluaciones, trimestrales: renderTrimestrales, alumnos: renderAlumnos, reportcards: renderReportCards, alertas: renderAlertas, admin: renderAdmin };
+  if (isEs()) {
+    views.reportcards = window.CAST.boletin;
+    if (window.CAST.isJardin() && S.tab !== "inicio") views.general = views.evaluaciones = views.trimestrales = window.CAST.conceptual;
+  }
   run(() => views[S.tab]());
 }
 
@@ -631,6 +667,7 @@ function render() {
 const TERM_NAME = { 1: "First term", 2: "Second term", 3: "Third term" };
 function greeting() {
   const h = new Date().getHours();
+  if (S.dept === "es") return h < 12 ? "Buen día" : h < 19 ? "Buenas tardes" : "Buenas noches";
   return h < 12 ? "Good morning" : h < 19 ? "Good afternoon" : "Good evening";
 }
 function firstName() {
@@ -641,17 +678,19 @@ function firstName() {
 async function openCourse(courseId, tab, newEval = false) {
   S.course = courseId; $("#sel-course").value = courseId; localSet("course", courseId);
   S.tab = tab; S.ficha = null; S.fichaFrom = null;
-  $$("button[data-tab]").forEach((x) => x.classList.toggle("active", x.dataset.tab === tab));
+  applySubjects(); paintTabs();
+  if (isEs() && window.CAST?.isJardin() && tab === "evaluaciones") { S.tab = "general"; newEval = false; }
+  $$("button[data-tab]").forEach((x) => x.classList.toggle("active", x.dataset.tab === S.tab));
   S.students = await fetchAll(() => sb.from("students").select("*").eq("course_id", S.course).order("last_name").order("first_name"));
   if (newEval) { $("#readonly-banner").hidden = true; return editEvaluacion(null); }
   render();
 }
 
 async function renderInicio() {
-  const myCourses = S.courses;                       // la base ya filtra: solo los asignados (Dirección: todos)
+  const myCourses = deptCourses();                   // cursos asignados en este departamento (Dirección: todos)
   const ids = myCourses.map((c) => c.id);
   if (!ids.length) {
-    main().innerHTML = `<section class="home"><div class="home-hero"><img class="hero-crest" src="img/escudo.png" alt=""><p class="home-eyebrow">Farmingdale College · English Department</p>
+    main().innerHTML = `<section class="home"><div class="home-hero"><img class="hero-crest" src="img/escudo.png" alt=""><p class="home-eyebrow">Farmingdale College · ${isEs() ? "Departamento de Castellano" : "English Department"}</p>
       <h1 class="home-title">${greeting()}, ${esc(firstName())}</h1></div>
       <div class="empty">Todavía no tenés cursos asignados. Pedile a Dirección que te los asigne.</div></section>`;
     return;
@@ -659,10 +698,11 @@ async function renderInicio() {
   const [students, assessments, official] = await Promise.all([
     fetchAll(() => sb.from("students").select("id, course_id, full_name, active").in("course_id", ids).eq("active", true)),
     fetchAll(() => sb.from("assessments").select("id, course_id, subject_id, name, date").in("course_id", ids).eq("term", S.term).order("date", { ascending: false })),
-    fetchAll(() => sb.from("official_grades").select("student_id, course_id, official_avg").in("course_id", ids).eq("term", S.term)),
+    fetchAll(() => sb.from(officialView()).select("student_id, course_id, official_avg").in("course_id", ids).eq("term", S.term)),
   ]);
   // Los permisos de la base ya limitan a los cursos visibles; se filtra por curso acá.
-  const lows = await fetchAll(() => sb.from("term_grades").select("student_id, subject_id, score").eq("term", S.term).lte("score", 6));
+  const dsub = deptSubjectIds();
+  const lows = (await fetchAll(() => sb.from("term_grades").select("student_id, subject_id, score").eq("term", S.term).lte("score", 6))).filter((g) => dsub.has(g.subject_id));
 
   const byCourse = Object.fromEntries(ids.map((id) => [id, { students: [], evals: [], official: [], lows: new Map() }]));
   students.forEach((s) => byCourse[s.course_id].students.push(s));
@@ -679,7 +719,7 @@ async function renderInicio() {
   const totalStudents = students.length;
   const totalEvals = assessments.length;
   const totalLow = ids.reduce((t, id) => t + byCourse[id].lows.size, 0);
-  const today = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const today = new Date().toLocaleDateString(isEs() ? "es-AR" : "en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 
   const card = (c) => {
     const d = byCourse[c.id];
@@ -695,7 +735,7 @@ async function renderInicio() {
       <dl class="course-stats">
         <div><dt>Alumnos</dt><dd>${d.students.length}</dd></div>
         <div><dt>Evaluaciones</dt><dd>${d.evals.length}</dd></div>
-        <div><dt>Promedio oficial</dt><dd>${avg != null ? grade(Math.round(avg * 100) / 100) : "—"}</dd></div>
+        <div><dt>${isEs() ? "Promedio general" : "Promedio oficial"}</dt><dd>${avg != null ? grade(Math.round(avg * 100) / 100) : "—"}</dd></div>
       </dl>
       <div class="course-attention">
         <div class="attention-title">${low.length ? `<span class="dot"></span>${low.length} alumno${low.length > 1 ? "s" : ""} con materias en 6 o menos` : `<span class="dot ok"></span>Ningún alumno con materias en 6 o menos`}</div>
@@ -714,10 +754,10 @@ async function renderInicio() {
   main().innerHTML = `<section class="home">
     <div class="home-hero">
       <img class="hero-crest" src="img/escudo.png" alt="">
-      <p class="home-eyebrow">Farmingdale College · English Department · 2027</p>
+      <p class="home-eyebrow">Farmingdale College · ${isEs() ? "Departamento de Castellano" : "English Department"} · 2027</p>
       <h1 class="home-title">${greeting()}, ${esc(firstName())}</h1>
-      <p class="home-sub">${today.charAt(0).toUpperCase() + today.slice(1)} · ${TERM_NAME[S.term]}</p>
-      <p class="home-motto">Seek to Achieve</p>
+      <p class="home-sub">${today.charAt(0).toUpperCase() + today.slice(1)} · ${isEs() ? ["", "Primer trimestre", "Segundo trimestre", "Tercer trimestre"][S.term] : TERM_NAME[S.term]}</p>
+      <p class="home-motto">${isEs() ? "Aprender a aprender" : "Seek to Achieve"}</p>
     </div>
     <div class="home-summary">
       <div><span class="num">${ids.length}</span><span class="lbl">${isDir() ? "cursos" : ids.length === 1 ? "curso asignado" : "cursos asignados"}</span></div>
@@ -738,7 +778,7 @@ async function renderInicio() {
 async function renderGeneral() {
   const [grades, official] = await Promise.all([
     fetchAll(() => sb.from("term_grades").select("student_id, subject_id, score").eq("term", S.term).in("student_id", S.students.map((s) => s.id))),
-    fetchAll(() => sb.from("official_grades").select("student_id, official_avg, notas_cargadas").eq("course_id", S.course).eq("term", S.term)),
+    fetchAll(() => sb.from(officialView()).select("student_id, official_avg, notas_cargadas").eq("course_id", S.course).eq("term", S.term)),
   ]);
   const g = {}; grades.forEach((r) => ((g[r.student_id] ??= {})[r.subject_id] = r.score));
   const o = Object.fromEntries(official.map((r) => [r.student_id, r]));
@@ -750,23 +790,23 @@ async function renderGeneral() {
     <h2 class="print-title">${esc(courseName(S.course))} · ${S.term}.º trimestre</h2>
     <div class="toolbar no-print">
       <div><h2>${esc(courseName(S.course))} · ${S.term}.º trimestre</h2>
-      <div class="hint">Promedio oficial = (Oral Work + Use of English + Reading + Writing) ÷ 4. Literature y Working Habits no entran. Se muestra con 2 decimales hasta definir el redondeo.</div></div>
+      <div class="hint">${isEs() ? "Promedio general = promedio de las notas trimestrales de todas las materias. Aparece cuando están todas." : "Promedio oficial = (Oral Work + Use of English + Reading + Writing) ÷ 4. Literature y Working Habits no entran. Se muestra con 2 decimales hasta definir el redondeo."}</div></div>
       <div class="spacer"></div>
       <button id="exp-csv">Exportar a Excel (CSV)</button>
       <button onclick="window.print()">Imprimir</button>
     </div>
-    <div class="stats"><span>Alumnos: <b>${st.length}</b></span><span>Con promedio oficial completo: <b>${completos}</b></span></div>
+    <div class="stats"><span>Alumnos: <b>${st.length}</b></span><span>Con ${isEs() ? "promedio general" : "promedio oficial"} completo: <b>${completos}</b></span></div>
     <div class="table-wrap"><table>
       <thead><tr><th>#</th><th>Alumno</th>
         ${S.subjects.map((s) => `<th class="num ${s.in_official_avg ? "inavg" : ""}">${esc(s.name)}${s.in_official_avg ? " *" : ""}</th>`).join("")}
-        <th class="num official">Nota oficial Inglés</th></tr></thead>
+        <th class="num official">${OFFICIAL_LABEL()}</th></tr></thead>
       <tbody>${st.map((s, i) => `<tr class="clickable" data-ficha="${s.id}" title="Ver la ficha de ${esc(s.full_name)}">
         <td class="idx">${i + 1}</td><td class="name"><span class="name-link">${esc(s.full_name)}</span></td>
         ${S.subjects.map((sub) => `<td class="num">${grade(g[s.id]?.[sub.id])}</td>`).join("")}
         <td class="num official">${o[s.id]?.official_avg != null ? grade(o[s.id].official_avg) : `<span class="hint">${o[s.id]?.notas_cargadas ?? 0}/4</span>`}</td>
       </tr>`).join("")}</tbody>
     </table></div>
-    <p class="hint">* Materias que forman el promedio oficial del boletín.</p>`;
+    <p class="hint">* Materias que forman el ${isEs() ? "promedio general" : "promedio oficial"} del boletín.</p>`;
   $("#exp-csv").onclick = exportGeneralCsv;
   $$("tr[data-ficha]").forEach((tr) => tr.addEventListener("click", () => run(() => openFicha(tr.dataset.ficha, S.course, "general"))));
 }
@@ -777,6 +817,7 @@ async function openFicha(studentId, courseId, from) {
   if (courseId !== S.course) {
     S.course = courseId; $("#sel-course").value = courseId; localSet("course", courseId);
     S.students = await fetchAll(() => sb.from("students").select("*").eq("course_id", S.course).order("last_name").order("first_name"));
+    applySubjects(); paintTabs();
   }
   S.tab = "alumnos"; S.ficha = studentId;
   $$("button[data-tab]").forEach((x) => x.classList.toggle("active", x.dataset.tab === "alumnos"));
@@ -786,7 +827,7 @@ function exportGeneralCsv() {
   const { st, g, o } = S.lastGeneral;
   const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
   const num = (v) => (v == null ? "" : String(v).replace(".", ","));
-  const head = ["Alumno", ...S.subjects.map((s) => s.name), "Nota oficial Inglés"];
+  const head = ["Alumno", ...S.subjects.map((s) => s.name), OFFICIAL_LABEL()];
   const rows = st.map((s) => [q(s.full_name), ...S.subjects.map((sub) => num(g[s.id]?.[sub.id])), num(o[s.id]?.official_avg)]);
   const csv = "﻿" + [head.map(q).join(";"), ...rows.map((r) => r.join(";"))].join("\r\n");
   const a = document.createElement("a");
@@ -1172,7 +1213,7 @@ async function renderTrimestrales(subject = S.tgSubject ?? S.subjects[0]?.id) {
   main().innerHTML = `
     <div class="toolbar">
       <label>Materia <select id="t-subject">${S.subjects.map((s) => `<option value="${s.id}" ${s.id === subject ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label>
-      <div class="hint" style="align-self:center">${sub?.in_official_avg ? "Forma parte del promedio oficial de Inglés." : "No forma parte del promedio oficial (queda registrada igual)."}</div>
+      <div class="hint" style="align-self:center">${isEs() ? "Forma parte del promedio general." : sub?.in_official_avg ? "Forma parte del promedio oficial de Inglés." : "No forma parte del promedio oficial (queda registrada igual)."}</div>
       <div class="spacer"></div>
     </div>
     <div class="banner-info">El <b>promedio</b> es la nota trimestral: se calcula solo con todas las notas de ${esc(sub?.name)} del ${S.term}.º trimestre. Si hubo recuperatorio (<span class="rec-tag">R</span>), cuenta esa nota y la original se ve tachada. Para corregir una nota, tocá el nombre de la evaluación.</div>
@@ -1326,7 +1367,7 @@ async function loadCourseReportData(students) {
   const [marks, grades, comments] = ids.length ? await Promise.all([
     fetchAll(() => sb.from("report_marks").select("student_id, descriptor_id, term, mark").in("student_id", ids)),
     fetchAll(() => sb.from("term_grades").select("student_id, subject_id, term, score").in("student_id", ids)),
-    fetchAll(() => sb.from("report_comments").select("student_id, term, comment").in("student_id", ids)),
+    fetchAll(() => sb.from("report_comments").select("student_id, term, comment").eq("department", "en").in("student_id", ids)),
   ]) : [[], [], []];
   const M = {}, G = {}, C = {};
   marks.forEach((r) => (((M[r.student_id] ??= {})[r.descriptor_id] ??= {})[r.term] = r.mark));
@@ -1383,7 +1424,7 @@ async function renderRcBoletin(modes) {
     const btn = $("#rc-cm-save"); btn.disabled = true;
     try {
       if (up.length) check(await sb.from("report_comments").upsert(up));
-      for (const t of del) check(await sb.from("report_comments").delete().eq("student_id", s.id).eq("term", t));
+      for (const t of del) check(await sb.from("report_comments").delete().eq("student_id", s.id).eq("term", t).eq("department", "en"));
       toast("Comentarios guardados");
       await renderReportCards();
     } finally { btn.disabled = false; }
@@ -1522,7 +1563,7 @@ async function renderFicha(id) {
   const s = S.students.find((x) => x.id === id);
   const [grades, official, assessments, scores] = await Promise.all([
     fetchAll(() => sb.from("term_grades").select("subject_id, term, score, observation").eq("student_id", id)),
-    fetchAll(() => sb.from("official_grades").select("term, official_avg, notas_cargadas").eq("student_id", id)),
+    fetchAll(() => sb.from(officialView()).select("term, official_avg, notas_cargadas").eq("student_id", id)),
     fetchAll(() => sb.from("assessments").select("id, subject_id, term, date, name").eq("course_id", s.course_id).order("date")),
     fetchAll(() => sb.from("assessment_scores").select("assessment_id, score, recovery_score, observation").eq("student_id", id)),
   ]);
@@ -1537,7 +1578,7 @@ async function renderFicha(id) {
   const detail = S.subjects.map((sub) => {
     const list = assessments.filter((a) => a.subject_id === sub.id && a.term === S.term);
     return `<div class="ficha-subject">
-      <h3>${esc(sub.name)}${sub.in_official_avg ? ' <span class="chip">promedio oficial</span>' : ""}</h3>
+      <h3>${esc(sub.name)}${sub.in_official_avg ? ` <span class="chip">${isEs() ? "promedio general" : "promedio oficial"}</span>` : ""}</h3>
       ${list.length ? `<table>
         <thead><tr><th>Fecha</th><th>Evaluación</th><th class="num">Nota</th><th>Observación</th></tr></thead>
         <tbody>${list.map((a) => `<tr><td class="name">${fmtDate(a.date)}</td><td>${esc(a.name)}</td>
@@ -1565,7 +1606,7 @@ async function renderFicha(id) {
       <thead><tr><th>Materia</th>${[1, 2, 3].map((t) => `<th class="num ${t === S.term ? "current" : ""}">${t}.º trimestre</th>`).join("")}</tr></thead>
       <tbody>${S.subjects.map((sub) => `<tr><td class="${sub.in_official_avg ? "inavg" : ""}">${esc(sub.name)}${sub.in_official_avg ? " *" : ""}</td>
         ${[1, 2, 3].map((t) => `<td class="num ${t === S.term ? "current" : ""}">${cell(g[sub.id]?.[t])}</td>`).join("")}</tr>`).join("")}
-        <tr><td class="official">Nota oficial de Inglés</td>${[1, 2, 3].map((t) => `<td class="num official">${o[t]?.official_avg != null ? grade(o[t].official_avg) : `<span class="hint">${o[t]?.notas_cargadas ?? 0}/4</span>`}</td>`).join("")}</tr>
+        <tr><td class="official">${isEs() ? "Promedio general" : "Nota oficial de Inglés"}</td>${[1, 2, 3].map((t) => `<td class="num official">${o[t]?.official_avg != null ? grade(o[t].official_avg) : `<span class="hint">${o[t]?.notas_cargadas ?? 0}/4</span>`}</td>`).join("")}</tr>
       </tbody>
     </table></div>
     <p class="hint">* Forman la nota oficial: (Oral Work + Use of English + Reading + Writing) ÷ 4.</p>
@@ -1589,7 +1630,8 @@ async function renderFicha(id) {
 // ---------- Alertas: notas trimestrales de 6 o menos, agrupadas por alumno (solo Dirección) ----------
 async function refreshAlertBadge() {
   if (!isDir()) return;
-  const rows = await fetchAll(() => sb.from("low_grade_alerts").select("student_id").eq("pending", true)).catch(() => []);
+  const dsub = deptSubjectIds();
+  const rows = (await fetchAll(() => sb.from("low_grade_alerts").select("student_id, subject_id").eq("pending", true)).catch(() => [])).filter((r) => dsub.has(r.subject_id));
   const n = new Set(rows.map((r) => r.student_id)).size;   // alumnos con algo pendiente
   const b = $("#alert-badge");
   b.textContent = n; b.hidden = n === 0;
@@ -1599,9 +1641,10 @@ async function renderAlertas() {
   if (!isDir()) return (main().innerHTML = `<div class="empty">Solo Dirección.</div>`);
   S.alertCourse ??= "";
   S.alertShowSeen ??= false;
-  const all = await fetchAll(() => sb.from("low_grade_alerts").select("*"));
+  const dsub = deptSubjectIds();
+  const all = (await fetchAll(() => sb.from("low_grade_alerts").select("*"))).filter((a) => dsub.has(a.subject_id));
   const pendStudents = [1, 2, 3].map((t) => new Set(all.filter((a) => a.term === t && a.pending).map((a) => a.student_id)).size);
-  const subjIdx = (id) => S.subjects.findIndex((x) => x.id === id);
+  const subjIdx = (id) => (S.allSubjects ?? S.subjects).findIndex((x) => x.id === id);
 
   // Una fila por alumno con todas sus materias en 6 o menos del trimestre elegido.
   const byStudent = new Map();
@@ -1720,7 +1763,7 @@ async function renderAdmin() {
         <td>${esc(u.full_name || "—")}<br><span class="hint">${isNoMail(u.email) ? "usuario: " + esc(shownUser(u.email)) + " · sin email" : esc(u.email)}</span></td>
         <td>${u.role ? esc(roleLabelOf(u)) + (u.custom_role_id ? `<br><span class="hint">base: ${ROLE_LABEL[u.role]}</span>` : "") : '<span class="hint">sin rol</span>'}${u.active ? "" : " · inactivo"}</td>
         <td>${u.role === "direccion" ? '<span class="chip edit">Todos (edición)</span>' : u.role === "preceptoria" ? '<span class="chip">Todos (asistencia y familias)</span>' :
-          (accBy[u.id] ?? []).sort((a, b) => a.course_id.localeCompare(b.course_id)).map((a) => `<span class="chip ${a.can_edit ? "edit" : ""}">${esc(a.course_id)}${a.can_edit ? " ✎" : ""}</span>`).join("") || '<span class="hint">ninguno</span>'}</td>
+          (accBy[u.id] ?? []).sort((a, b) => (a.department ?? "en").localeCompare(b.department ?? "en") || a.course_id.localeCompare(b.course_id)).map((a) => `<span class="chip ${a.can_edit ? "edit" : ""}" title="${a.department === "es" ? "Castellano" : "Inglés"}">${a.department === "es" ? "Cast. " : ""}${esc(a.course_id)}${a.can_edit ? " ✎" : ""}</span>`).join("") || '<span class="hint">ninguno</span>'}</td>
         <td class="num"><div class="row-actions">${u.active && u.role && u.id !== S.user.id && (u.role !== "direccion" || S.isSuper)
           ? `<button data-view-as="${u.id}" title="Abre en una pestaña nueva la sesión de este usuario">Ver como</button>`
           : `<button class="slot" tabindex="-1" aria-hidden="true">Ver como</button>`}<button data-edit="${u.id}">Editar</button></div></td></tr>`).join("")}</tbody>
@@ -1791,7 +1834,11 @@ function paintAcc(sel) {
 }
 
 function editUser(u, acc) {
-  const cur = Object.fromEntries(acc.map((a) => [a.course_id, a.can_edit ? "edit" : "read"]));
+  const cur = Object.fromEntries(acc.map((a) => [(a.department ?? "en") + ":" + a.course_id, a.can_edit ? "edit" : "read"]));
+  const grid = (d) => `<h4 style="margin:.8rem 0 .2rem">${d === "es" ? "Departamento de Castellano" : "English Department"}</h4>
+      <div class="toolbar" style="margin:.2rem 0"><button data-all="none" data-dept="${d}">Ninguno</button><button data-all="read" data-dept="${d}">Todos solo lectura</button><button data-all="edit" data-dept="${d}">Todos con edición</button></div>
+      <div class="grid-access">${S.courses.map((c) => { const v = cur[d + ":" + c.id]; return `<div>${esc(c.name)}
+        <select data-course="${c.id}" data-dept="${d}" class="acc-sel acc-${v === "edit" ? "edit" : v === "read" ? "read" : "none"}"><option value="">Sin acceso</option><option value="read" ${v === "read" ? "selected" : ""}>Solo lectura</option><option value="edit" ${v === "edit" ? "selected" : ""}>Edición</option></select></div>`; }).join("")}</div>`;
   const self = u.id === S.user.id;
   const box = $("#user-editor");
   box.innerHTML = `<div class="panel" style="margin-top:1rem">
@@ -1802,10 +1849,8 @@ function editUser(u, acc) {
         ${roleOptions(u.custom_role_id ? "c:" + u.custom_role_id : u.role, { labels: ROLE_LABEL })}</select></label>
     </div>
     <div id="u-courses">
-      <div class="hint">Cursos (Dirección ve y edita todos; no hace falta asignarle).</div>
-      <div class="toolbar" style="margin:.4rem 0"><button data-all="none">Ninguno</button><button data-all="read">Todos solo lectura</button><button data-all="edit">Todos con edición</button></div>
-      <div class="grid-access">${S.courses.map((c) => `<div>${esc(c.name)}
-        <select data-course="${c.id}" class="acc-sel acc-${cur[c.id] === "edit" ? "edit" : cur[c.id] === "read" ? "read" : "none"}"><option value="">Sin acceso</option><option value="read" ${cur[c.id] === "read" ? "selected" : ""}>Solo lectura</option><option value="edit" ${cur[c.id] === "edit" ? "selected" : ""}>Edición</option></select></div>`).join("")}</div>
+      <div class="hint">Cursos por departamento (Dirección ve y edita todos; no hace falta asignarle). Una docente puede tener un curso en Inglés, en Castellano o en los dos.</div>
+      ${grid("en")}${grid("es")}
     </div>
     <div class="toolbar">
       <button class="primary" id="u-save">Guardar cambios</button>
@@ -1832,16 +1877,18 @@ function editUser(u, acc) {
   syncRole();
   $$("[data-all]", box).forEach((b) => b.addEventListener("click", () => {
     const v = b.dataset.all === "none" ? "" : (baseRole() === "consulta" && b.dataset.all === "edit" ? "read" : b.dataset.all);
-    $$("[data-course]", box).forEach((s) => { s.value = v; paintAcc(s); });
+    $$(`[data-course][data-dept="${b.dataset.dept}"]`, box).forEach((s) => { s.value = v; paintAcc(s); });
   }));
   $("#u-close").onclick = () => (box.innerHTML = "");
   $("#u-save").onclick = () => run(async () => {
     const { role, custom_role_id } = self ? { role: u.role, custom_role_id: u.custom_role_id } : pickRole($("#u-role").value);
     check(await sb.from("profiles").update({ full_name: $("#u-name").value.trim() || null, ...(self ? {} : { role, custom_role_id }) }).eq("id", u.id));
-    const want = ["direccion", "impresion", "preceptoria"].includes(role) ? [] : $$("[data-course]", box).filter((s) => s.value).map((s) => ({ user_id: u.id, course_id: s.dataset.course, can_edit: role === "docente" && s.value === "edit" }));
-    const wantIds = want.map((w) => w.course_id);
-    const remove = acc.map((a) => a.course_id).filter((c) => !wantIds.includes(c));
-    if (remove.length) check(await sb.from("course_access").delete().eq("user_id", u.id).in("course_id", remove));
+    const want = ["direccion", "impresion", "preceptoria"].includes(role) ? [] : $$("[data-course]", box).filter((s) => s.value).map((s) => ({ user_id: u.id, course_id: s.dataset.course, department: s.dataset.dept, can_edit: role === "docente" && s.value === "edit" }));
+    const wantKeys = want.map((w) => w.department + ":" + w.course_id);
+    for (const d of ["en", "es"]) {
+      const remove = acc.filter((a) => (a.department ?? "en") === d && !wantKeys.includes(d + ":" + a.course_id)).map((a) => a.course_id);
+      if (remove.length) check(await sb.from("course_access").delete().eq("user_id", u.id).eq("department", d).in("course_id", remove));
+    }
     if (want.length) check(await sb.from("course_access").upsert(want));
     toast("Usuario actualizado"); renderAdmin();
   });
