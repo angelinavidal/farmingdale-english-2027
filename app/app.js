@@ -357,7 +357,7 @@ async function loadSections() {
 }
 // Una sección se ve si el Super Administrador la dejó habilitada y, con rol personalizado, si el rol la incluye.
 // Las tarjetas de Castellano (036) se ven solo si el rol personalizado las incluye (las elige el Super Administrador).
-const ES_SECTIONS = ["familias_es", "admin_es", "eval_es"];
+const ES_SECTIONS = ["familias_es", "admin_es", "eval_es", "plan_es"];
 window.sectionOn = (key) => !!S.isSuper || (S.sections?.[key] !== false && (ES_SECTIONS.includes(key)
   ? (S.customRole?.sections ?? []).includes(key)
   : (!S.customRole || (S.customRole.sections ?? []).includes(key))));
@@ -374,7 +374,7 @@ window.setDept = setDept;
 const roleSections = (role) => ({
   evaluaciones: !["impresion", "preceptoria"].includes(role), planificacion: role !== "preceptoria",
   familias: role !== "impresion", mensajes: role !== "impresion", admin: role === "direccion",
-  familias_es: role !== "impresion", admin_es: role === "direccion", eval_es: !["impresion", "preceptoria"].includes(role),
+  familias_es: role !== "impresion", admin_es: role === "direccion", eval_es: !["impresion", "preceptoria"].includes(role), plan_es: !["impresion", "preceptoria"].includes(role),
   actos: !!S.actAccess && !["impresion", "familia"].includes(role),
 });
 function paintHubCards() {
@@ -397,6 +397,7 @@ const SECTION_LIST = [
   ["actos", "Eventos Escolares", "Directivos y responsables de cada evento"],
   ["admin", "Administrator", "Usuarios, roles y registro de cambios (Dirección)"],
   ["eval_es", "Evaluación y Seguimiento (Castellano)", "Materias, notas, informe conceptual de Jardín y boletín del Departamento de Castellano. Solo la ven los roles que la incluyen"],
+  ["plan_es", "Planificación (Castellano)", "Unidades y planificación semanal del Departamento de Castellano (Primaria y Secundaria). Solo la ven los roles que la incluyen"],
   ["familias_es", "Familias y Asistencia (Castellano)", "Misma información que Families & Attendance, en español, con las pestañas tildadas arriba (sin Informes mensuales). Solo la ven los roles que la incluyen"],
   ["admin_es", "Administración (Castellano)", "Misma información que Administrator, en español (Dirección). Solo la ven los roles que la incluyen"],
 ];
@@ -560,9 +561,22 @@ async function enterEvaluaciones(dept = "en") {
 }
 // Planificación: la aplicación del zip, sin cambios, guardada en el bucket privado de Supabase.
 // Solo la leen docentes y Dirección activos (política de storage); no queda publicada en la web.
-async function enterPlan() {
+// Cliente para la planificación de Castellano: misma sesión, con el encabezado que separa los datos (039).
+let sbEs = null;
+function planClient(dept) {
+  if (dept !== "es") return sb;
+  if (!sbEs) sbEs = supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY, {
+    global: { headers: { "x-fd-dept": "es" } },
+    accessToken: async () => (await sb.auth.getSession()).data.session?.access_token ?? null,
+  });
+  return sbEs;
+}
+async function enterPlan(dept = "en") {
+  setDept(dept);
   show("plan");
   paintWho();
+  $("#view-plan .brand-name").textContent = dept === "es" ? "Planificación" : "Curriculum & Planning";
+  window.FD_SB = planClient(dept);
   $("#view-plan [data-go=\"hub\"]").hidden = S.profile?.role === "impresion";
   const f = $("#plan-frame");
   const msg = (t) => `<p style="font:15px system-ui;padding:24px">${t}</p>`;
@@ -575,14 +589,17 @@ async function enterPlan() {
   } catch (e) { f.srcdoc = msg("No se pudo abrir la planificación. " + esc(e?.message ?? "")); return; }
   // Una planificación por grado: la docente ve los grados de sus cursos y edita los que tiene con permiso.
   // Dirección y Consulta ven todos; edita Dirección. (La base aplica las mismas reglas.)
-  const role = S.profile?.role ?? "";
-  const levelOf = (id) => { const c = S.courses.find((x) => x.id === id); return c && (c.stage ?? "primaria") === "primaria" ? c.level : null; };   // planificación: grados de Primaria
-  const all = [1, 2, 3, 4, 5, 6];
-  const mine = (pred) => [...new Set(S.access.filter(pred).map((a) => levelOf(a.course_id)).filter(Boolean))].sort();
+  // Inglés: grados 1–6 de Primaria. Castellano: 1–6 Primaria y 7–12 Secundaria (1.º a 6.º año).
+  const role = S.profile?.role ?? "", es = dept === "es";
+  const levelOf = (id) => { const c = S.courses.find((x) => x.id === id), st = c?.stage ?? "primaria";
+    return !c ? null : st === "primaria" ? c.level : es && st === "secundaria" ? c.level + 6 : null; };
+  const all = es ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] : [1, 2, 3, 4, 5, 6];
+  const mine = (pred) => [...new Set(S.access.filter((a) => (a.department ?? "en") === dept && pred(a)).map((a) => levelOf(a.course_id)).filter(Boolean))].sort((x, y) => x - y);
   const view = role === "direccion" || role === "consulta" ? all : mine(() => true);
   const edit = role === "direccion" ? all : role === "docente" ? mine((a) => a.can_edit) : [];
   const boot = `<script>window.FD_ROLE=${JSON.stringify(role)};window.FD_GRADES=${JSON.stringify(view)};window.FD_EDIT=${JSON.stringify(edit)};</script>`;
   // Se pasa antes que cualquier script de la aplicación.
+  if (es) html = window.PLAN_ES(html).html;
   f.srcdoc = html.replace(/<html([^>]*)>/i, (m, attrs) => `<html${attrs}>${boot}`);
 }
 // Antes de salir de Planificación, guarda lo que quedó pendiente.
@@ -599,11 +616,12 @@ function goSection(target) {
   const role = S.profile?.role;
   if (role === "familia") return;   // las familias solo usan su portal
   if (target === "super") return enterSuper();
-  if (["evaluaciones", "planificacion", "familias", "mensajes", "actos", "familias_es", "eval_es"].includes(target) && !sectionOn(target)) return enterHub();
+  if (["evaluaciones", "planificacion", "familias", "mensajes", "actos", "familias_es", "eval_es", "plan_es"].includes(target) && !sectionOn(target)) return enterHub();
   setDept(target.endsWith("_es") ? "es" : "en");
   if (target === "evaluaciones" && !["impresion", "preceptoria"].includes(role)) enterEvaluaciones("en");
   else if (target === "eval_es" && !["impresion", "preceptoria"].includes(role)) enterEvaluaciones("es");
-  else if (target === "planificacion" && role !== "preceptoria") enterPlan();
+  else if (target === "planificacion" && role !== "preceptoria") enterPlan("en");
+  else if (target === "plan_es" && !["preceptoria", "impresion"].includes(role)) enterPlan("es");
   else if (target === "familias" && role !== "impresion") enterFam("fam");
   else if (target === "familias_es" && role !== "impresion") enterFam("fam", "es");
   else if (target === "admin_es") enterAdmin("es");
