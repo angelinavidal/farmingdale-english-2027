@@ -32,7 +32,10 @@
   const canCreate = () => S.profile?.role === "direccion" && myLevels().length > 0;
   let places = [];
 
-  const regDate = (ts) => (ts ? new Date(ts).toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit", year: "numeric" }) : "");
+  // Día y hora en que se registró (hora de Argentina): "09/12/2026 a las 18:42 h".
+  const regDate = (ts) => { if (!ts) return ""; const d = new Date(ts), o = { timeZone: "America/Argentina/Buenos_Aires" };
+    return d.toLocaleDateString("es-AR", { ...o, day: "2-digit", month: "2-digit", year: "numeric" }) + " a las "
+      + d.toLocaleTimeString("es-AR", { ...o, hour: "2-digit", minute: "2-digit", hour12: false }) + " h"; };
   const CONFLICT = '<span class="chip bad" title="Otro evento confirmado usa el mismo lugar a la misma hora">⚠ Conflicto</span>';
   // Aviso de lugar ocupado: qué evento, horario, quién lo reservó y cuándo lo registró.
   async function conflictsHTML(actId, placeId, date, start, end) {
