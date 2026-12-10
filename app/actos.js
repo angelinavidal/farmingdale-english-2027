@@ -1,7 +1,7 @@
-/* Farmingdale – Actos escolares (migración 031). Tarjeta propia del inicio.
- * Directivos: ven y manejan los actos de sus niveles. Responsables: los actos donde están.
+/* Farmingdale – Eventos Escolares (migración 031). Tarjeta propia del inicio.
+ * Directivos: ven y manejan los eventos de sus niveles. Responsables: los eventos donde están.
  * Mantenimiento no usa la aplicación: los responsables le imprimen la hoja de pedidos.
- * El aviso a las familias sale solo cuando un directivo del acto lo aprueba (con vista previa).
+ * El aviso a las familias sale solo cuando un directivo del evento lo aprueba (con vista previa).
  * Los permisos reales los aplica la base; acá solo se ocultan controles. */
 "use strict";
 (function () {
@@ -32,6 +32,20 @@
   const canCreate = () => S.profile?.role === "direccion" && myLevels().length > 0;
   let places = [];
 
+  const regDate = (ts) => (ts ? new Date(ts).toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit", year: "numeric" }) : "");
+  const CONFLICT = '<span class="chip bad" title="Otro evento confirmado usa el mismo lugar a la misma hora">⚠ Conflicto</span>';
+  // Aviso de lugar ocupado: qué evento, horario, quién lo reservó y cuándo lo registró.
+  async function conflictsHTML(actId, placeId, date, start, end) {
+    if (!placeId || !date) return "";
+    const conf = check(await sb.rpc("act_conflicts", { p_act: actId, p_place: placeId, p_date: date, p_start: start || null, p_end: end || null })) ?? [];
+    if (!conf.length) return "";
+    const pname = places.find((x) => x.id === placeId)?.name ?? "El lugar";
+    return `<div class="act-alert warn">⚠ <b>${esc(pname)}</b> ya está reservado ese día a esa hora:<ul>${conf.map((c) =>
+      `<li><b>${esc(c.title)}</b>${c.start_time ? ` · ${esc(hours(c))}` : " · sin horario"} · reservado por ${esc(c.created_by_name ?? "—")}`
+      + `${c.created_at ? ` el ${esc(regDate(c.created_at))}` : ""}${c.levels?.length ? ` · ${c.levels.map((l) => LV[l] ?? l).join(", ")}` : ""}`
+      + ` · ${esc(ST[c.status]?.[0] ?? c.status)}</li>`).join("")}</ul>Podés guardarlo igual: coordiná con quien lo reservó. Si los dos quedan confirmados, se marcan con “Conflicto”.</div>`;
+  }
+
   function modal(html) {
     const m = document.createElement("div");
     m.className = "msg-modal";
@@ -48,7 +62,7 @@
     A.act = null;
     await run(async () => {
       A.opts = check(await sb.rpc("act_options"));
-      if (!A.opts) { toast("No tenés actos asignados.", true); return enterHub(); }
+      if (!A.opts) { toast("No tenés eventos asignados.", true); return enterHub(); }
       await render();
     });
   }
@@ -76,6 +90,7 @@
       sb.from("act_people").select("*").then(check),
       sb.from("act_notices").select("act_id, status").then(check),
     ]);
+    const clash = new Set(check(await sb.rpc("act_conflicted")) ?? []);
     const levels = A.opts.general || S.profile?.role !== "direccion" ? Object.keys(LV) : myLevels();
     const today = iso(new Date());
     A.month ??= today.slice(0, 7) + "-01";
@@ -89,17 +104,17 @@
     const bar = (id) => { const [h, t, bad] = prog(id); return t ? `<span class="act-bar"><i class="${bad ? "bad" : h / t < 0.6 ? "low" : ""}" style="width:${(h / t) * 100}%"></i></span> <span class="hint">${h}/${t}</span>` : '<span class="hint">Sin pedidos</span>'; };
     box().innerHTML = `<div class="act-wrap">
       <div class="toolbar">
-        <h2 style="margin:0">Actos escolares</h2><span class="spacer"></span>
+        <h2 style="margin:0">Eventos Escolares</h2><span class="spacer"></span>
         <label>Nivel <select id="ac-level"><option value="">Todos</option>${levels.map((l) => `<option value="${l}" ${A.level === l ? "selected" : ""}>${LV[l]}</option>`).join("")}</select></label>
         <label>Estado <select id="ac-status"><option value="">Todos</option>${Object.entries(ST).map(([k, [l]]) => `<option value="${k}" ${A.status === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
         ${A.view === "lista" ? `<label>Mostrar <select id="ac-period"><option value="next">Próximos</option><option value="all" ${A.period === "all" ? "selected" : ""}>Todo el año</option></select></label>` : ""}
         <button id="ac-view">${A.view === "lista" ? "Ver mes" : "Ver lista"}</button>
-        ${canCreate() ? '<button class="primary" id="ac-new">+ Nuevo acto</button>' : ""}
+        ${canCreate() ? '<button class="primary" id="ac-new">+ Nuevo evento</button>' : ""}
       </div>
-      ${A.view === "lista" ? `<div class="card table-wrap"><table class="act-table"><thead><tr><th>Fecha</th><th>Acto</th><th>Nivel</th><th>Lugar</th><th>Responsables</th><th>Pedidos hechos</th><th>Familias</th><th>Estado</th></tr></thead><tbody>
+      ${A.view === "lista" ? `<div class="card table-wrap"><table class="act-table"><thead><tr><th>Fecha</th><th>Evento</th><th>Nivel</th><th>Lugar</th><th>Responsables</th><th>Pedidos hechos</th><th>Familias</th><th>Estado</th></tr></thead><tbody>
         ${list.map((a) => `<tr class="act-row" data-act="${a.id}"><td>${esc(shortDate(a.date))}<br><span class="hint">${esc(hours(a))}</span></td><td><b>${esc(a.title)}</b></td>
-          <td>${a.levels.map((l) => `<span class="chip act-lv">${LV[l]}</span>`).join("")}</td><td>${placeName(a)}</td><td>${resp(a.id)}</td><td>${bar(a.id)}</td><td>${fam(a.id)}</td><td>${chip(ST, a.status)}</td></tr>`).join("")
-          || `<tr><td colspan="8" class="hint">${(acts ?? []).length ? "No hay actos con esos filtros." : canCreate() ? "Todavía no hay actos. Creá el primero con “+ Nuevo acto”." : "No hay actos."}</td></tr>`}
+          <td>${a.levels.map((l) => `<span class="chip act-lv">${LV[l]}</span>`).join("")}</td><td>${placeName(a)}</td><td>${resp(a.id)}</td><td>${bar(a.id)}</td><td>${fam(a.id)}</td><td>${chip(ST, a.status)}${clash.has(a.id) ? " " + CONFLICT : ""}</td></tr>`).join("")
+          || `<tr><td colspan="8" class="hint">${(acts ?? []).length ? "No hay eventos con esos filtros." : canCreate() ? "Todavía no hay eventos. Creá el primero con “+ Nuevo evento”." : "No hay eventos."}</td></tr>`}
       </tbody></table></div>` : monthView(list)}</div>`;
     $("#ac-level").onchange = (e) => { A.level = e.target.value; run(agenda); };
     $("#ac-status").onchange = (e) => { A.status = e.target.value; run(agenda); };
@@ -116,24 +131,38 @@
     for (let i = 0; i < lead; i++) cells += "<div class=\"act-cal-off\"></div>";
     for (let d = 1; d <= days; d++) {
       const k = iso(new Date(y, m, d)), evs = list.filter((a) => a.date === k);
-      cells += `<div class="act-cal-day ${k === iso(new Date()) ? "today" : ""}"><span>${d}</span>${evs.map((a) => `<button class="act-cal-ev st-${a.status}" data-act="${a.id}" title="${esc(a.title)}">${esc(hm(a.start_time))} ${esc(a.title)}</button>`).join("")}</div>`;
+      cells += `<div class="act-cal-day ${k === iso(new Date()) ? "today" : ""}"><span>${d}</span>${evs.map((a) => `<button class="act-cal-ev st-${a.status}" data-act="${a.id}" title="${esc(a.title)}${clash.has(a.id) ? " · Conflicto de lugar" : ""}">${clash.has(a.id) ? "⚠ " : ""}${esc(hm(a.start_time))} ${esc(a.title)}</button>`).join("")}</div>`;
     }
     return `<div class="card"><div class="toolbar"><button data-mon="-1">←</button><h3 style="margin:0">${esc(cap(first.toLocaleDateString("es-AR", { month: "long", year: "numeric" })))}</h3><button data-mon="1">→</button></div>
       <div class="act-cal">${cells}</div></div>`;
   }
   function newAct() {
     const mine = myLevels();
-    const m = modal(`<h3>Nuevo acto</h3>
+    const m = modal(`<h3>Nuevo evento</h3>
       <label>Nombre <input id="na-title" maxlength="150" placeholder="Ej.: Acto del 25 de Mayo"></label>
-      <label>Fecha <input id="na-date" type="date"></label>
+      <div class="act-fields">
+        <label>Fecha <input id="na-date" type="date"></label>
+        <label>Empieza <input id="na-start" type="time"></label>
+        <label>Termina <input id="na-end" type="time"></label>
+        <label>Lugar <select id="na-place"><option value="">—</option>${places.filter((p) => p.active).map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select></label>
+      </div>
+      <div id="na-conf"></div>
       <div class="act-checks"><span class="hint">Nivel</span>${mine.map((l) => `<label class="check"><input type="checkbox" value="${l}" ${mine.length === 1 ? "checked" : ""}> ${LV[l]}</label>`).join("")}</div>
       <div class="toolbar"><span class="spacer"></span><button data-close>Cancelar</button><button class="primary" id="na-ok">Crear</button></div>`);
     $("#na-ok", m).onclick = () => run(async () => {
       const title = $("#na-title", m).value.trim(), date = $("#na-date", m).value, levels = $$(".act-checks input:checked", m).map((i) => i.value);
       if (!title || !date || !levels.length) throw new Error("Completá nombre, fecha y nivel.");
-      const r = check(await sb.from("acts").insert({ title, date, levels }).select("id").single());
-      m.remove(); toast("Acto creado"); openAct(r.id);
+      const start_time = $("#na-start", m).value || null, end_time = $("#na-end", m).value || null;
+      if (start_time && end_time && end_time < start_time) throw new Error("La hora de fin es anterior a la de inicio.");
+      const r = check(await sb.from("acts").insert({ title, date, levels, start_time, end_time, place_id: $("#na-place", m).value || null }).select("id").single());
+      m.remove(); toast("Evento creado"); openAct(r.id);
     });
+    let seq = 0;
+    const recheck = () => run(async () => {
+      const my = ++seq, html = await conflictsHTML(null, $("#na-place", m).value, $("#na-date", m).value, $("#na-start", m).value, $("#na-end", m).value);
+      if (my === seq) $("#na-conf", m).innerHTML = html;
+    });
+    ["#na-place", "#na-date", "#na-start", "#na-end"].forEach((s) => $(s, m).addEventListener("change", recheck));
   }
   function openAct(id) { A.act = id; run(render); }
 
@@ -153,21 +182,22 @@
     const openTasks = tasks.filter((t) => !t.done).length;
     const respIds = people.map((p) => p.user_id);
     const staffOpts = (sel, blank = "—") => `<option value="">${blank}</option>` + A.opts.staff.map((s) => `<option value="${s.id}" ${s.id === sel ? "selected" : ""}>${esc(s.name)}</option>`).join("");
-    const actions = !head ? "" : act.status === "borrador" ? '<button class="primary" data-st="confirmado">Confirmar acto</button>'
+    const actions = !head ? "" : act.status === "borrador" ? '<button class="primary" data-st="confirmado">Confirmar evento</button>'
       : act.status === "confirmado" ? '<button data-st="suspendido">Suspender</button><button class="primary" data-st="realizado">Marcar realizado</button>'
       : '<button data-st="borrador">Volver a borrador</button>';
 
     box().innerHTML = `<div class="act-wrap">
       <div class="toolbar act-head">
         <button id="af-back">← Agenda</button>
-        <h2 style="margin:0">${esc(act.title)}</h2>${chip(ST, act.status)}
+        <h2 style="margin:0">${esc(act.title)}</h2>${chip(ST, act.status)}${(check(await sb.rpc("act_conflicted")) ?? []).includes(act.id) ? CONFLICT : ""}
+        ${act.created_at ? `<span class="hint">Registrado el ${esc(regDate(act.created_at))}${act.created_by && staffName(act.created_by) !== "—" ? ` por ${esc(staffName(act.created_by))}` : ""}</span>` : ""}
         <span class="spacer"></span>
         <button id="af-print" title="Hoja para imprimir y darle a Mantenimiento">🖨 Hoja para Mantenimiento</button>
         ${head ? '<button id="af-dup">Duplicar</button>' : ""}${actions}
       </div>
       <div class="act-layout"><div>
         <div class="card">
-          <h3>Datos del acto</h3>
+          <h3>Datos del evento</h3>
           <div class="act-fields">
             <label>Nombre <input id="f-title" maxlength="150" value="${esc(act.title)}"></label>
             <label>Fecha <input id="f-date" type="date" value="${act.date}"></label>
@@ -184,7 +214,7 @@
           <div class="act-checks"><span class="hint">Familias que reciben el aviso (sin marcar = todo el colegio)</span>${A.opts.courses.map((c) =>
             `<label class="check"><input type="checkbox" data-aud="${c.id}" ${(act.audience ?? []).includes(c.id) ? "checked" : ""}> ${esc(c.name)}</label>`).join("")}</div>
           <label>Notas <textarea id="f-notes" rows="3" maxlength="5000" placeholder="Programa, invitados, detalles…">${esc(act.notes ?? "")}</textarea></label>
-          <div class="toolbar"><span class="spacer"></span>${head ? '<button class="danger" id="f-del">Borrar acto</button>' : ""}<button class="primary" id="f-save">Guardar datos</button></div>
+          <div class="toolbar"><span class="spacer"></span>${head ? '<button class="danger" id="f-del">Borrar evento</button>' : ""}<button class="primary" id="f-save">Guardar datos</button></div>
         </div>
 
         <div class="card">
@@ -240,13 +270,9 @@
     let seq = 0;
     const placeCheck = async () => {
       const my = ++seq, pid = $("#f-place").value, p = places.find((x) => x.id === pid);
-      const date = $("#f-date").value, start = $("#f-start").value || null, end = $("#f-end").value || null;
-      const conf = pid && date ? check(await sb.rpc("act_conflicts", { p_act: act.id, p_place: pid, p_date: date, p_start: start, p_end: end })) ?? [] : [];
+      const html = await conflictsHTML(act.id, pid, $("#f-date").value, $("#f-start").value, $("#f-end").value);
       if (my !== seq || !$("#f-placeinfo")) return;
-      $("#f-placeinfo").innerHTML = (p?.fixed || p?.capacity ? `<p class="hint">${p.fixed ? `El lugar ya tiene: ${esc(p.fixed)}` : ""}${p.fixed && p.capacity ? " · " : ""}${p.capacity ? `capacidad ${p.capacity}` : ""}</p>` : "")
-        + (conf.length ? `<div class="act-alert warn">⚠ <b>${esc(p?.name ?? "El lugar")}</b> ya está reservado ese día a esa hora:<ul>${conf.map((c) =>
-          `<li><b>${esc(c.title)}</b>${c.start_time ? ` · ${esc(hours(c))}` : " · sin horario"} · reservado por ${esc(c.created_by_name ?? "—")}`
-          + `${c.levels?.length ? ` · ${c.levels.map((l) => LV[l] ?? l).join(", ")}` : ""}${c.status === "borrador" ? " · en borrador" : ""}</li>`).join("")}</ul>Podés guardarlo igual: coordiná con quien lo reservó.</div>` : "");
+      $("#f-placeinfo").innerHTML = (p?.fixed || p?.capacity ? `<p class="hint">${p.fixed ? `El lugar ya tiene: ${esc(p.fixed)}` : ""}${p.fixed && p.capacity ? " · " : ""}${p.capacity ? `capacidad ${p.capacity}` : ""}</p>` : "") + html;
     };
     ["#f-place", "#f-date", "#f-start", "#f-end"].forEach((s) => $(s).addEventListener("change", () => run(placeCheck)));
     run(placeCheck);
@@ -254,9 +280,9 @@
     $("#af-print").onclick = () => printSheet(act, people, reqs, place);
     $("#af-dup")?.addEventListener("click", () => duplicate(act));
     $$("[data-st]").forEach((b) => (b.onclick = () => run(async () => {
-      if (b.dataset.st === "suspendido" && !confirm("¿Suspender el acto? No se borra nada.")) return;
+      if (b.dataset.st === "suspendido" && !confirm("¿Suspender el evento? No se borra nada.")) return;
       check(await sb.from("acts").update({ status: b.dataset.st }).eq("id", act.id).select("id"));
-      toast("Acto: " + ST[b.dataset.st][0].toLowerCase()); openAct(act.id);
+      toast("Evento: " + ST[b.dataset.st][0].toLowerCase()); openAct(act.id);
     })));
     $("#f-save").onclick = () => run(async () => {
       const row = { title: $("#f-title").value.trim(), date: $("#f-date").value, start_time: $("#f-start").value || null, end_time: $("#f-end").value || null,
@@ -271,9 +297,9 @@
       toast("Datos guardados"); openAct(act.id);
     });
     $("#f-del")?.addEventListener("click", () => run(async () => {
-      if (!confirm(`¿Borrar el acto "${act.title}" con sus pedidos, tareas y avisos? No se puede deshacer.`)) return;
+      if (!confirm(`¿Borrar el evento "${act.title}" con sus pedidos, tareas y avisos? No se puede deshacer.`)) return;
       check(await sb.from("acts").delete().eq("id", act.id));
-      toast("Acto borrado"); A.act = null; render();
+      toast("Evento borrado"); A.act = null; render();
     }));
     // pedidos
     $$("[data-rq] [data-k]").forEach((i) => (i.onchange = () => run(async () => {
@@ -326,7 +352,7 @@
   // ---------- aviso a las familias ----------
   function draftBody(act) {
     const place = places.find((p) => p.id === act.place_id)?.name;
-    return `Queridas familias:\n\nLos invitamos al acto "${act.title}" el ${longDate(act.date).toLowerCase()}`
+    return `Queridas familias:\n\nLos invitamos al evento "${act.title}" el ${longDate(act.date).toLowerCase()}`
       + (act.start_time ? ` a las ${hm(act.start_time)} h` : "") + (place ? `, en ${place}` : "") + ".\n"
       + (act.participants ? `\nParticipan: ${act.participants}.\n` : "") + "\n¡Los esperamos!\n\nDirección";
   }
@@ -393,8 +419,8 @@
       td.box{width:22px;text-align:center;font-size:16px}.lines div{border-bottom:1px solid #999;height:26px}.foot{margin-top:18px;color:#666;font-size:11px}
       @media print{button{display:none}body{margin:10mm}}</style></head><body>
       <button onclick="print()" style="float:right;padding:6px 14px">Imprimir</button>
-      <h1>Hoja para Mantenimiento</h1><p class="sub">Farmingdale College · Actos escolares</p>
-      <div class="grid"><b>Acto</b><span>${esc(act.title)}</span><b>Día</b><span>${esc(longDate(act.date))}${act.start_time ? " · " + esc(hours(act)) : ""}</span>
+      <h1>Hoja para Mantenimiento</h1><p class="sub">Farmingdale College · Eventos Escolares</p>
+      <div class="grid"><b>Evento</b><span>${esc(act.title)}</span><b>Día</b><span>${esc(longDate(act.date))}${act.start_time ? " · " + esc(hours(act)) : ""}</span>
         <b>Armado desde</b><span>${esc(act.setup_at ? tsText(act.setup_at) : "—")}</span>
         <b>Lugar</b><span>${esc([place?.name, act.place_note].filter(Boolean).join(" · ") || "—")}${place?.fixed ? `<br><small>Ya tiene: ${esc(place.fixed)}</small>` : ""}</span>
         <b>Responsables</b><span>${esc(people.map((p) => staffName(p.user_id)).join(", ") || "—")}</span></div>
@@ -414,16 +440,16 @@
     $("#dp-ok", m).onclick = () => run(async () => {
       if (!$("#dp-date", m).value) throw new Error("Elegí la fecha.");
       const id = check(await sb.rpc("act_duplicate", { p_act: act.id, p_date: $("#dp-date", m).value, p_title: $("#dp-title", m).value.trim() }));
-      m.remove(); toast("Acto duplicado"); openAct(id);
+      m.remove(); toast("Evento duplicado"); openAct(id);
     });
   }
 
   async function history(id) {
     const rows = check(await sb.rpc("act_history", { p_act: id })) ?? [];
-    const T = { acts: "el acto", act_people: "responsable", act_requests: "pedido", act_tasks: "tarea", act_notices: "aviso" };
+    const T = { acts: "el evento", act_people: "responsable", act_requests: "pedido", act_tasks: "tarea", act_notices: "aviso" };
     const V = { INSERT: "agregó", UPDATE: "cambió", DELETE: "quitó" };
     const what = (r) => { const d = r.new_data ?? r.old_data ?? {};
-      if (r.table_name === "acts") return r.action === "UPDATE" && r.old_data?.status !== r.new_data?.status ? `pasó el acto a ${ST[r.new_data.status]?.[0].toLowerCase()}` : `${V[r.action]} los datos del acto`;
+      if (r.table_name === "acts") return r.action === "UPDATE" && r.old_data?.status !== r.new_data?.status ? `pasó el evento a ${ST[r.new_data.status]?.[0].toLowerCase()}` : `${V[r.action]} los datos del evento`;
       if (r.table_name === "act_people") return `${V[r.action]} responsable: ${staffName(d.user_id)}`;
       if (r.table_name === "act_requests") return r.action === "UPDATE" && r.old_data?.status !== d.status ? `${d.item} → ${RQ[d.status]?.[0]}` : `${V[r.action]} pedido: ${d.item}`;
       if (r.table_name === "act_tasks") return r.action === "UPDATE" && r.old_data?.done !== d.done ? `${d.done ? "completó" : "reabrió"} tarea: ${d.title}` : `${V[r.action]} tarea: ${d.title}`;
@@ -435,7 +461,7 @@
   // ---------- lugares ----------
   function renderPlaces() {
     box().innerHTML = `<div class="act-wrap"><div class="card"><h3>Lugares</h3>
-      <p class="hint">Los lugares donde se hacen los actos. "Ya tiene" es lo que el lugar tiene fijo (telón, proyector…), así no se pide de más. Un lugar que ya no se usa se desmarca (no se borra).</p>
+      <p class="hint">Los lugares donde se hacen los eventos. "Ya tiene" es lo que el lugar tiene fijo (telón, proyector…), así no se pide de más. Un lugar que ya no se usa se desmarca (no se borra).</p>
       <div class="table-wrap"><table class="act-edit"><thead><tr><th>Lugar</th><th>Capacidad</th><th>Ya tiene</th><th>En uso</th></tr></thead><tbody>
       ${places.map((p) => `<tr data-pl="${p.id}"><td><input data-k="name" value="${esc(p.name)}" maxlength="80"></td><td><input data-k="capacity" type="number" min="0" value="${p.capacity ?? ""}" class="act-qty"></td>
         <td><input data-k="fixed" value="${esc(p.fixed ?? "")}" maxlength="300"></td><td><input type="checkbox" data-k="active" ${p.active ? "checked" : ""}></td></tr>`).join("")}
@@ -460,7 +486,7 @@
     const heads = check(await sb.from("act_heads").select("*")) ?? [];
     const dirs = A.opts.staff.filter((s) => s.role === "direccion");
     box().innerHTML = `<div class="act-wrap"><div class="card"><h3>Directivos y niveles</h3>
-      <p class="hint">Cada directivo ve y maneja solo los actos de sus niveles. Un directivo sin niveles marcados es dirección general: ve todos los actos y asigna los niveles.</p>
+      <p class="hint">Cada directivo ve y maneja solo los eventos de sus niveles. Un directivo sin niveles marcados es dirección general: ve todos los eventos y asigna los niveles.</p>
       <div class="table-wrap"><table><thead><tr><th>Directivo</th>${Object.values(LV).map((l) => `<th>${l}</th>`).join("")}</tr></thead><tbody>
       ${dirs.map((d) => { const mine = heads.filter((h) => h.user_id === d.id).map((h) => h.level);
         return `<tr><td>${esc(d.name)}${mine.length ? "" : ' <span class="chip info">Dirección general</span>'}</td>${Object.keys(LV).map((l) =>
@@ -468,7 +494,7 @@
       </tbody></table></div></div></div>`;
     $$("[data-hd]").forEach((i) => (i.onchange = () => run(async () => {
       const left = heads.filter((h) => h.user_id === i.dataset.hd && h.level !== i.dataset.hl).length;
-      if (i.dataset.hd === S.user?.id && i.checked && !confirm("Si te asignás un nivel dejás de ser dirección general: vas a ver solo los actos de ese nivel y no vas a poder cambiar niveles. ¿Seguir?")) { i.checked = false; return; }
+      if (i.dataset.hd === S.user?.id && i.checked && !confirm("Si te asignás un nivel dejás de ser dirección general: vas a ver solo los eventos de ese nivel y no vas a poder cambiar niveles. ¿Seguir?")) { i.checked = false; return; }
       if (i.checked) check(await sb.from("act_heads").insert({ user_id: i.dataset.hd, level: i.dataset.hl }).select("user_id"));
       else check(await sb.from("act_heads").delete().eq("user_id", i.dataset.hd).eq("level", i.dataset.hl));
       toast(i.checked ? "Nivel asignado" : left ? "Nivel quitado" : "Sin niveles: queda como dirección general");

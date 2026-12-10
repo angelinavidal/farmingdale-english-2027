@@ -21,6 +21,7 @@
     { id: "a3", title: "Independence Day Show", levels: ["primaria_en"], date: D(30), start_time: "10:00:00", end_time: null, setup_at: null, place_id: "pl1", place_note: null, participants: null, audience: null, notes: null, status: "borrador" },
     { id: "a4", title: "Graduation Ceremony", levels: ["secundaria_en"], date: D(60), start_time: "18:00:00", end_time: "20:00:00", setup_at: null, place_id: "pl3", place_note: null, participants: "5th year", audience: null, notes: null, status: "borrador" },
   ];
+  T.acts.forEach((a, i) => Object.assign(a, { created_at: new Date(Date.now() - (10 - i) * 864e5).toISOString(), created_by: a.levels[0] === "jardin" ? "u-dir-jardin" : "u-dir-prim" }));
   T.act_people = [{ act_id: "a1", user_id: "u-docente" }, { act_id: "a1", user_id: "u-preceptoria" }, { act_id: "a3", user_id: "u-docente" }];
   T.act_requests = [
     ["Sillas", "180", ts(8, "17:00"), "hecho", null], ["Fundas de silla", "180", ts(8, "17:00"), "problema", "Hay 150. Faltan 30."],
@@ -59,7 +60,7 @@
         if (t === "act_heads" && !general(C)) return err("new row violates row-level security policy");
         if (["act_requests", "act_tasks", "act_notices"].includes(t) && !see(C, r.act_id)) return err("new row violates row-level security policy");
         r = { id: C.uuid(), ...r };
-        if (t === "acts") Object.assign(r, { status: "borrador", created_by: C.uid, start_time: null, end_time: null, setup_at: null, place_id: null, audience: null });
+        if (t === "acts") r = { start_time: null, end_time: null, setup_at: null, place_id: null, audience: null, ...r, status: "borrador", created_by: C.uid, created_at: new Date().toISOString() };
         if (t === "act_requests") r.status ??= "pendiente";
         if (t === "act_tasks") r.done ??= false;
         if (t === "act_places") r.active ??= true;
@@ -94,7 +95,12 @@
       courses: T.courses.map((c) => ({ id: c.id, name: c.name })), heads: T.act_heads, my_levels: myLevels(C), general: general(C) } : null);
     if (f === "act_conflicts") return ok(T.acts.filter((x) => x.place_id === a.p_place && x.date === a.p_date && x.id !== a.p_act && x.status !== "suspendido"
       && (!a.p_start || !x.end_time || x.end_time > a.p_start) && (!a.p_end || !x.start_time || x.start_time < a.p_end)).map((x) => ({ title: x.title, start_time: x.start_time, end_time: x.end_time, levels: x.levels, status: x.status,
-      created_by_name: C.T.profiles.find((p) => p.id === x.created_by)?.full_name ?? "Sofía Lagos (Jardín)" })));
+      created_by_name: C.T.profiles.find((p) => p.id === x.created_by)?.full_name ?? "Sofía Lagos", created_at: x.created_at ?? "2026-12-01T12:00:00Z" })));
+    if (f === "act_conflicted") {
+      const ov = (a, b) => (!a.start_time || !b.end_time || b.end_time > a.start_time) && (!a.end_time || !b.start_time || b.start_time < a.end_time);
+      return ok(T.acts.filter((a) => a.status === "confirmado" && a.place_id && see(C, a.id)
+        && T.acts.some((b) => b.id !== a.id && b.status === "confirmado" && b.place_id === a.place_id && b.date === a.date && ov(a, b))).map((a) => a.id));
+    }
     if (f === "act_history") return ok([{ at: new Date().toISOString(), who: "Marta Ríos (Primaria)", table_name: "act_requests", action: "UPDATE", old_data: { status: "pendiente" }, new_data: { item: "Sillas", status: "hecho" } },
       { at: new Date(Date.now() - 864e5).toISOString(), who: "Docente Prueba", table_name: "act_requests", action: "INSERT", old_data: null, new_data: { item: "Fundas de silla" } }]);
     const n = T.act_notices.find((x) => x.id === a.p_notice);

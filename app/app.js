@@ -355,7 +355,7 @@ const SECTION_LIST = [
   ["familias", "Families & Attendance", "Incluye el portal de los padres", [
     ["fam_asis", "Asistencia"], ["fam_fam", "Legajos / Contactos"],
     ["fam_inf", "Informes mensuales"], ["fam_app", "App familias"], ["fam_imp", "Importar Excel"], ["fam_cfg", "Ajustes"]]],
-  ["actos", "Actos escolares", "Directivos y responsables de cada acto"],
+  ["actos", "Eventos Escolares", "Directivos y responsables de cada evento"],
   ["admin", "Administrator", "Usuarios, roles y registro de cambios (Dirección)"],
 ];
 async function enterSuper() {
@@ -1844,7 +1844,7 @@ const LOG_TABLE = { assessments: "evaluación", assessment_scores: "nota de eval
   settings: "ajustes de asistencia", events: "evento", conversations: "conversación", invites: "invitación a la app", email_queue: "mail",
   units: "unidad", week_plans: "planificación semanal", timetables: "horario", print_jobs: "impresión" };
 const LOG_ACTION = { INSERT: "Creó", UPDATE: "Modificó", DELETE: "Eliminó", INVITE: "Invitó al", CREATE: "Creó (contraseña provisoria)", SET_PASSWORD: "Puso una contraseña provisoria al", VIEW_AS: "Abrió la sesión del" };
-const LOG_AREA = { eval: "Student Assessment & Progress", fam: "Families & Attendance", admin: "Administrator", plan: "Curriculum & Planning", actos: "Actos escolares" };
+const LOG_AREA = { eval: "Student Assessment & Progress", fam: "Families & Attendance", admin: "Administrator", plan: "Curriculum & Planning", actos: "Eventos Escolares" };
 const LOG_FIELD = { score: "Nota", recovery_score: "Recuperatorio", theme: "Tema", points: "Puntos", mark: "Marca", comment: "Comentario", status: "Estado",
   justified: "Justificada", base_role: "Rol base", sections: "Secciones", custom_role_id: "Rol personalizado", description: "Descripción", reason: "Motivo", role: "Rol", active: "Activo", can_edit: "Puede editar", date: "Fecha", max_points: "Puntaje máximo",
   starts_at: "Fecha y hora", ends_at: "Termina", email: "Email", relation: "Vínculo", configured: "Configurado (Tema 2)", review_status: "Revisión",

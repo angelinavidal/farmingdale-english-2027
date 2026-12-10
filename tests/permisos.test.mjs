@@ -19,7 +19,7 @@ create table storage.objects (id uuid primary key default gen_random_uuid(), buc
 alter table storage.objects enable row level security;
 grant usage on schema storage to authenticated, anon; grant select, insert, update, delete on storage.objects to authenticated, anon;
 `);
-for (const f of ["supabase/migrations/001_esquema.sql", "supabase/migrations/002_permisos.sql", "supabase/migrations/003_alertas.sql", "supabase/migrations/004_nota_trimestral_automatica.sql", "supabase/migrations/005_practicas_por_items.sql", "supabase/migrations/006_endurecer_permisos.sql", "supabase/migrations/007_search_path.sql", "supabase/migrations/008_report_cards.sql", "supabase/migrations/009_report_comments.sql", "supabase/migrations/010_reading_descriptor.sql", "supabase/migrations/011_planificacion.sql", "supabase/migrations/012_recuperatorio.sql", "supabase/migrations/013_practicas_dos_temas.sql", "supabase/migrations/014_familias.sql", "supabase/migrations/015_envio_informes.sql", "supabase/migrations/017_portal_familias.sql", "supabase/migrations/019_mensajes.sql", "supabase/migrations/021_comunicados_generales.sql", "supabase/migrations/022_modificaciones_dic.sql", "supabase/migrations/023_registro_detallado.sql", "supabase/migrations/024_registro_sin_link.sql", "supabase/migrations/025_super_admin.sql", "supabase/migrations/026_legajos.sql", "supabase/migrations/027_mensajes_tutores.sql", "supabase/migrations/028_seccion_mensajes.sql", "supabase/migrations/029_roles_personalizados.sql", "supabase/migrations/030_super_oculto.sql", "supabase/migrations/031_actos.sql", "supabase/migrations/032_actos_quien_reservo.sql", "datos/carga_alumnos_2027.sql"])
+for (const f of ["supabase/migrations/001_esquema.sql", "supabase/migrations/002_permisos.sql", "supabase/migrations/003_alertas.sql", "supabase/migrations/004_nota_trimestral_automatica.sql", "supabase/migrations/005_practicas_por_items.sql", "supabase/migrations/006_endurecer_permisos.sql", "supabase/migrations/007_search_path.sql", "supabase/migrations/008_report_cards.sql", "supabase/migrations/009_report_comments.sql", "supabase/migrations/010_reading_descriptor.sql", "supabase/migrations/011_planificacion.sql", "supabase/migrations/012_recuperatorio.sql", "supabase/migrations/013_practicas_dos_temas.sql", "supabase/migrations/014_familias.sql", "supabase/migrations/015_envio_informes.sql", "supabase/migrations/017_portal_familias.sql", "supabase/migrations/019_mensajes.sql", "supabase/migrations/021_comunicados_generales.sql", "supabase/migrations/022_modificaciones_dic.sql", "supabase/migrations/023_registro_detallado.sql", "supabase/migrations/024_registro_sin_link.sql", "supabase/migrations/025_super_admin.sql", "supabase/migrations/026_legajos.sql", "supabase/migrations/027_mensajes_tutores.sql", "supabase/migrations/028_seccion_mensajes.sql", "supabase/migrations/029_roles_personalizados.sql", "supabase/migrations/030_super_oculto.sql", "supabase/migrations/031_actos.sql", "supabase/migrations/032_actos_quien_reservo.sql", "supabase/migrations/033_eventos_escolares.sql", "datos/carga_alumnos_2027.sql"])
   await db.exec(readFileSync(`${P}/${f}`, "utf8"));
 
 const U = { dir: "00000000-0000-0000-0000-000000000001", doc: "00000000-0000-0000-0000-000000000002",
@@ -802,6 +802,8 @@ ok((await as(U.dir, `select id from acts`)).rows.length === 2, "la dirección ge
 ok((await as(D2, `select * from act_conflicts($1, $2, '2027-05-25', '09:00', '10:30')`, [actId, aplace])).rows[0]?.title === "Muestra de Jardín", "avisa que el lugar ya está ocupado (aunque sea de otro nivel)");
 ok((await as(D2, `select * from act_conflicts($1, $2, '2027-05-25', '11:00', '12:00')`, [actId, aplace])).rows.length === 0, "sin aviso si los horarios no se pisan");
 ok((await as(D2, `select created_by_name, status from act_conflicts($1, $2, '2027-05-25', '09:00', '10:30')`, [actId, aplace])).rows[0]?.created_by_name === "dir", "el aviso dice quién reservó el lugar");
+ok((await as(D2, `select created_at from act_conflicts($1, $2, '2027-05-25', '09:00', '10:30')`, [actId, aplace])).rows[0]?.created_at != null, "el aviso dice cuándo se registró el evento");
+ok((await as(D2, `select act_conflicted() c`)).rows[0].c.length === 0, "sin conflicto mientras uno de los dos no esté confirmado");
 ok((await as(D2, `insert into act_people values ($1, $2)`, [jardId, RSP])).error, "no asigna responsables en actos de otro nivel");
 ok(!(await as(D2, `insert into act_people values ($1, $2)`, [actId, RSP])).error, "el directivo asigna un responsable");
 ok((await as(D2, `insert into act_people values ($1, $2)`, [actId, U.nad])).error, "un usuario inactivo no puede ser responsable");
@@ -812,6 +814,9 @@ ok((await as(RSP, `update acts set status='confirmado' where id=$1`, [actId])).e
 ok((await as(RSP, `update acts set levels='{primaria_es,jardin}' where id=$1`, [actId])).error, "el responsable NO cambia el nivel");
 ok((await as(D2, `update acts set levels='{primaria_es,jardin}' where id=$1`, [actId])).error, "el directivo no suma niveles ajenos");
 ok(!(await as(D2, `update acts set status='confirmado' where id=$1`, [actId])).error, "el directivo confirma");
+await as(U.dir, `update acts set status='confirmado' where id=$1`, [jardId]);
+ok(JSON.stringify((await as(D2, `select act_conflicted() c`)).rows[0].c) === JSON.stringify([actId]), "con los dos confirmados, el evento queda en Conflicto (cada uno ve solo los suyos)");
+ok((await as(U.dir, `select cardinality(act_conflicted()) n`)).rows[0].n === 2, "la dirección general ve los dos en Conflicto");
 ok((await as(RSP, `insert into act_people values ($1, $2)`, [actId, OTRO])).error, "el responsable NO agrega responsables");
 ok((await as(RSP, `delete from acts where id=$1 returning id`, [actId])).rows?.length === 0, "el responsable NO borra el acto");
 ok(!(await as(RSP, `insert into act_requests (act_id, item, qty, due_at) values ($1, 'Sillas', '180', '2027-05-24 17:00-03'), ($1, 'Telón', null, null)`, [actId])).error, "el responsable carga pedidos a Mantenimiento");
@@ -841,7 +846,7 @@ const adup = (await as(D2, `select act_duplicate($1, '2028-05-25') d`, [actId]))
 ok(adup && (await db.query(`select count(*)::int n from act_requests where act_id=$1 and status='pendiente'`, [adup])).rows[0].n === 2
    && (await db.query(`select status from acts where id=$1`, [adup])).rows[0].status === "borrador", "duplicar copia los pedidos (pendientes) y queda en borrador");
 ok((await as(RSP, `select * from act_history($1)`, [actId])).rows.length > 0 && (await as(OTRO, `select * from act_history($1)`, [actId])).rows.length === 0, "historial del acto solo para quien lo ve");
-ok((await as(U.dir, `select * from audit_feed(500, 0, null, 'actos', false)`)).rows.some((r) => r.place === "Actos escolares" && r.item === "25 de Mayo"), "el registro de cambios tiene el área Actos");
+ok((await as(U.dir, `select * from audit_feed(500, 0, null, 'actos', false)`)).rows.some((r) => r.place === "Eventos Escolares" && r.item === "25 de Mayo"), "el registro de cambios tiene el área Actos");
 ok((await as(RSP, `select act_options() o`)).rows[0].o.staff.length > 0 && (await as(OTRO, `select act_options() o`)).rows[0].o === null, "lista de personal solo para quien usa Actos");
 
 console.log(fails ? `\n${fails} FALLAS` : "\nTodo OK");
