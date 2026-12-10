@@ -7,6 +7,7 @@
 //   { action: "reset_password", email, redirect_to }           → manda mail para nueva contraseña
 //   { action: "set_password", user_id, password }              → pone una contraseña provisoria (sin mail; al entrar la cambia)
 // Usuarios sin email: llegan como usuario@usuarios.farmingdale.invalid (dirección interna, nunca recibe correos).
+// Directivo de nivel (con niveles en act_heads): solo Docente/Consulta de sus niveles.
 //   { action: "view_as", user_id }                             → código de un solo uso para abrir la sesión de ese
 //                                                                 usuario en otra pestaña; queda en el registro. Dirección abre
 //                                                                 los perfiles que no son de Dirección; el Super Administrador, todos.
@@ -35,6 +36,35 @@ Deno.serve(async (req) => {
   if (!me || me.role !== "direccion" || !me.active) return json({ error: "Solo Dirección" }, 403);
 
   const body = await req.json().catch(() => ({}));
+
+  // Directivo de nivel (043/044): gestiona solo Docentes y Consulta de sus niveles (o sin cursos todavía).
+  const { data: heads } = await admin.from("act_heads").select("level").eq("user_id", who.user.id);
+  const { data: callerSuper } = await admin.rpc("is_super_user", { p_user: who.user.id });
+  const levels = new Set((heads ?? []).map((h: { level: string }) => h.level));
+  const scoped = !callerSuper && levels.size > 0 && levels.size < 5;   // los 5 niveles = dirección general
+  const canManage = async (targetId: string | undefined) => {
+    if (!scoped || !targetId || targetId === who.user.id) return true;
+    const { data: t } = await admin.from("profiles").select("role").eq("id", targetId).maybeSingle();
+    if (!t || (t.role && !["docente", "consulta"].includes(t.role))) return false;
+    const { data: acc } = await admin.from("course_access").select("department, courses(stage)").eq("user_id", targetId);
+    if (!acc?.length) return true;
+    return acc.some((x: { department: string; courses: { stage: string } | null }) =>
+      levels.has(x.courses?.stage === "jardin" ? "jardin" : `${x.courses?.stage}_${x.department}`));
+  };
+  if (scoped) {
+    if (["create", "invite"].includes(body.action) && !["docente", "consulta"].includes(String(body.role ?? "")))
+      return json({ error: "Un directivo de nivel solo crea usuarios Docente o Consulta" }, 403);
+    if (["set_active", "set_password", "view_as"].includes(body.action) && !(await canManage(body.user_id)))
+      return json({ error: "Ese usuario no es de tu nivel" }, 403);
+    if (body.action === "reset_password") {
+      const { data: t } = await admin.from("profiles").select("id").eq("email", String(body.email ?? "").trim().toLowerCase()).maybeSingle();
+      if (!(await canManage(t?.id))) return json({ error: "Ese usuario no es de tu nivel" }, 403);
+    }
+    if (body.action === "invite") {
+      const { data: t } = await admin.from("profiles").select("id").eq("email", String(body.email ?? "").trim().toLowerCase()).maybeSingle();
+      if (t && !(await canManage(t.id))) return json({ error: "Ese usuario no es de tu nivel" }, 403);
+    }
+  }
 
   // El usuario del Super Administrador (025) solo lo puede tocar él.
   if (["invite", "set_active", "set_password", "view_as"].includes(body.action)) {
