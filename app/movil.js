@@ -428,10 +428,16 @@
   async function openReport(student, month, dept = "en") {
     let d, rep;
     if (isFamily()) {
-      const r = (check(await fa().rpc("my_reports", { p_student: student })) ?? []).find((x) => x.month === month && (x.department ?? "en") === dept);
+      const all = check(await fa().rpc("my_reports", { p_student: student })) ?? [];
+      const r = all.find((x) => x.month === month && (x.department ?? "en") === dept) ?? all.find((x) => x.month === month);
       if (!r) throw new Error("Ese informe todavía no está publicado.");
       d = r.snapshot; rep = { comment: r.comment, status: "Approved", reviewed_at: r.reviewed_at };
     } else {
+      // Jardín es solo de Castellano: si piden el de Inglés de un alumno de Jardín, se abre el de Castellano.
+      if (dept !== "es") {
+        const sc = check(await sb.from("students").select("course_id").eq("id", student).maybeSingle());
+        if (S.courses?.find((c) => c.id === sc?.course_id)?.stage === "jardin") dept = "es";
+      }
       rep = check(await fa().from("monthly_reports").select("*").eq("student_id", student).eq("month", month).eq("department", dept).maybeSingle());
       d = rep?.status === "Approved" ? rep.snapshot : check(await fa().rpc("report_data", { p_student: student, p_month: month, p_dept: dept }));
     }
