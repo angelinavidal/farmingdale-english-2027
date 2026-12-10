@@ -522,10 +522,11 @@
     $("#cm-sched", m).onchange = (e) => ($("#cm-when", m).disabled = !e.target.checked);
     $("[data-close]", m).onclick = () => m.remove();
     paintChips();
+    ["#cm-subj", "#cm-body"].forEach((x) => $(x, m).addEventListener("input", (e) => e.target.classList.remove("bad")));
     const send = (draft) => run(async () => {
       const subject = $("#cm-subj", m).value.trim(), body = $("#cm-body", m).value.trim();
-      if (!subject) return toast("Escribí el asunto.", true);
-      if (!body && !tray.count()) return toast("Escribí el mensaje.", true);
+      if (!subject) { $("#cm-subj", m).classList.add("bad"); $("#cm-subj", m).focus(); return toast("Escribí el asunto.", true); }
+      if (!body && !tray.count()) { $("#cm-body", m).classList.add("bad"); $("#cm-body", m).focus(); return toast("Escribí el mensaje.", true); }
       const staffIds = [...sel.staff.keys()];
       const aud = kind === "ann" ? readCourses(m, "cm-aud") : null;
       if (kind === "msg" && !staffIds.length && !sel.fams.size) return toast("Elegí al menos un destinatario.", true);
