@@ -128,7 +128,7 @@
     const v = { msg: () => window.MSG.inbox(box()), cal: () => window.MSG.calendar(box()), asis: renderAsis, fam: isStaff() ? window.LEG.render : renderContactos, inf: renderInformes, app: renderAppFamilias, imp: renderImport, cfg: renderAjustes }[F.tab];
     run(v);
   }
-  const courseSelect = (id, val) => `<label>Curso <select id="${id}">${S.courses.map((c) => `<option value="${c.id}" ${c.id === val ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>`;
+  const courseSelect = (id, val) => `<label>Curso <select id="${id}">${window.courseOptions(S.courses, val)}</select></label>`;
 
   // ============================================================
   // Asistencia: Lista (un día) y Calendario (un mes)

@@ -27,6 +27,19 @@ const sb = VIEW_AS.on
 window.FD_SB = sb;
 window.FD_COMPRESS_URL = CFG.COMPRESS_URL || "";   // la planificación (misma sesión) sube sus adjuntos con este cliente
 
+// Niveles del colegio (035): Jardín (salas de 2 a 5), Primaria ("Junior") y Secundaria ("Senior").
+const STAGE_LABEL = { jardin: "Jardín", primaria: "Primaria · Junior", secundaria: "Secundaria · Senior" };
+const STAGE_ORDER = { jardin: 0, primaria: 1, secundaria: 2 };
+const sortCourses = (list) => (list ?? []).sort((a, b) => (STAGE_ORDER[a.stage ?? "primaria"] - STAGE_ORDER[b.stage ?? "primaria"]) || a.level - b.level || a.division.localeCompare(b.division));
+window.sortCourses = sortCourses;
+// <option> de cursos agrupados por nivel (si hay más de un nivel).
+window.courseOptions = (list, val) => {
+  const opt = (c) => `<option value="${c.id}" ${c.id === val ? "selected" : ""}>${esc(c.name)}</option>`;
+  const stages = [...new Set(list.map((c) => c.stage ?? "primaria"))];
+  if (stages.length < 2) return list.map(opt).join("");
+  return stages.map((s) => `<optgroup label="${{ jardin: "Jardín", primaria: "Primaria", secundaria: "Secundaria" }[s]}">${list.filter((c) => (c.stage ?? "primaria") === s).map(opt).join("")}</optgroup>`).join("");
+};
+const courseOptions = window.courseOptions;
 const ROLE_LABEL = { direccion: "Dirección", docente: "Docente", consulta: "Consulta", impresion: "Impresión", preceptoria: "Preceptoría", familia: "Familia" };
 const S = {
   user: null, profile: null, access: [], courses: [], subjects: [],
@@ -260,14 +273,14 @@ async function start() {
       return;
     }
     S.access = check(await sb.from("course_access").select("course_id, can_edit").eq("user_id", S.user.id));
-    S.courses = check(await sb.from("courses").select("*").order("level").order("division"));
+    S.courses = sortCourses(check(await sb.from("courses").select("*").order("level").order("division")));
     S.subjects = check(await sb.from("subjects").select("*").order("sort"));
     await loadSections();
     paintWho();
     if (VIEW_AS.on) showViewAsBar();
     $$(".only-dir").forEach((el) => (el.hidden = !isDir()));
     const sel = $("#sel-course");
-    sel.innerHTML = S.courses.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("");
+    sel.innerHTML = courseOptions(S.courses);
     const saved = localGet("course");
     S.course = S.courses.some((c) => c.id === saved) ? saved : S.courses[0]?.id ?? null;
     S.term = Number(localGet("term")) || 1;
@@ -523,7 +536,7 @@ async function enterPlan() {
   // Una planificación por grado: la docente ve los grados de sus cursos y edita los que tiene con permiso.
   // Dirección y Consulta ven todos; edita Dirección. (La base aplica las mismas reglas.)
   const role = S.profile?.role ?? "";
-  const levelOf = (id) => S.courses.find((c) => c.id === id)?.level;
+  const levelOf = (id) => { const c = S.courses.find((x) => x.id === id); return c && (c.stage ?? "primaria") === "primaria" ? c.level : null; };   // planificación: grados de Primaria
   const all = [1, 2, 3, 4, 5, 6];
   const mine = (pred) => [...new Set(S.access.filter(pred).map((a) => levelOf(a.course_id)).filter(Boolean))].sort();
   const view = role === "direccion" || role === "consulta" ? all : mine(() => true);
@@ -654,7 +667,7 @@ async function renderInicio() {
     const low = [...d.lows.values()].sort((a, b) => b.subjects.length - a.subjects.length);
     return `<article class="course-card">
       <header class="course-card-head">
-        <div><div class="course-level">Junior ${c.level}</div><h2 class="course-name">${esc(c.name)}</h2></div>
+        <div><div class="course-level">${esc(STAGE_LABEL[c.stage ?? "primaria"])} ${c.stage === "jardin" ? "· Sala de " + c.level : c.level}</div><h2 class="course-name">${esc(c.name)}</h2></div>
         <span class="role-chip ${edit ? "edit" : ""}">${edit ? "Edición" : "Solo lectura"}</span>
       </header>
       <dl class="course-stats">

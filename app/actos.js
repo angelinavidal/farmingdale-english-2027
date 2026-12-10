@@ -63,6 +63,7 @@
     A.act = null;
     await run(async () => {
       A.opts = check(await sb.rpc("act_options"));
+      A.opts?.courses.sort((a, b) => ("KJS".indexOf(a.id[0]) - "KJS".indexOf(b.id[0])) || a.id.localeCompare(b.id));
       if (!A.opts) { toast("No tenés eventos asignados.", true); return enterHub(); }
       await render();
     });
