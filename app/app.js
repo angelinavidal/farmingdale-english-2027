@@ -344,11 +344,25 @@ async function loadSections() {
   try { const r = await sb.rpc("act_access"); if (!r.error) S.actAccess = r.data ?? null; } catch { /* sin la migración 031 */ }
 }
 // Una sección se ve si el Super Administrador la dejó habilitada y, con rol personalizado, si el rol la incluye.
-window.sectionOn = (key) => !!S.isSuper || (S.sections?.[key] !== false && (!S.customRole || (S.customRole.sections ?? []).includes(key)));
+// Las tarjetas de Castellano (036) se ven solo si el rol personalizado las incluye (las elige el Super Administrador).
+const ES_SECTIONS = ["familias_es", "admin_es"];
+window.sectionOn = (key) => !!S.isSuper || (S.sections?.[key] !== false && (ES_SECTIONS.includes(key)
+  ? (S.customRole?.sections ?? []).includes(key)
+  : (!S.customRole || (S.customRole.sections ?? []).includes(key))));
+// Departamento de la tarjeta por la que se entró: "en" (Inglés) o "es" (Castellano). Cambia nombres y textos.
+S.dept = "en";
+const DEPT_SUB = { en: "English 2027", es: "Castellano 2027" };
+function setDept(d) {
+  S.dept = d;
+  $$(".brand-sub").forEach((el) => (el.textContent = DEPT_SUB[d]));
+  $("#view-admin .brand-name").textContent = d === "es" ? "Administración" : "Administrator";
+}
+window.setDept = setDept;
 // Tarjetas del inicio a las que puede entrar cada rol (base) por sus permisos.
 const roleSections = (role) => ({
   evaluaciones: !["impresion", "preceptoria"].includes(role), planificacion: role !== "preceptoria",
   familias: role !== "impresion", mensajes: role !== "impresion", admin: role === "direccion",
+  familias_es: role !== "impresion", admin_es: role === "direccion",
   actos: !!S.actAccess && !["impresion", "familia"].includes(role),
 });
 function paintHubCards() {
@@ -370,6 +384,8 @@ const SECTION_LIST = [
     ["fam_inf", "Informes mensuales"], ["fam_app", "App familias"], ["fam_imp", "Importar Excel"], ["fam_cfg", "Ajustes"]]],
   ["actos", "Eventos Escolares", "Directivos y responsables de cada evento"],
   ["admin", "Administrator", "Usuarios, roles y registro de cambios (Dirección)"],
+  ["familias_es", "Familias y Asistencia (Castellano)", "Misma información que Families & Attendance, en español, con las pestañas tildadas arriba (sin Informes mensuales). Solo la ven los roles que la incluyen"],
+  ["admin_es", "Administración (Castellano)", "Misma información que Administrator, en español (Dirección). Solo la ven los roles que la incluyen"],
 ];
 async function enterSuper() {
   if (!S.isSuper) return enterHub();
@@ -461,7 +477,9 @@ function editRole(r) {
     SECTION_LIST.forEach(([k, , , subs]) => {
       const parent = $(`[data-rsec="${k}"]`, box);
       [k, ...(subs ?? []).map(([sk]) => sk)].forEach((key) => {
-        const i = $(`[data-rsec="${key}"]`, box), off = !ok[k] || (key !== k && !parent.checked);
+        // Las pestañas de Families & Attendance también son las de Familias y Asistencia (Castellano).
+        const parentOn = parent.checked || (k === "familias" && $('[data-rsec="familias_es"]', box)?.checked);
+        const i = $(`[data-rsec="${key}"]`, box), off = !ok[k] || (key !== k && !parentOn);
         i.disabled = off; i.closest(".sec-row").classList.toggle("off", off);
       });
     });
@@ -499,8 +517,9 @@ function pickRole(v) {
 const roleLabelOf = (u) => S.customRoles.find((c) => c.id === u.custom_role_id)?.name ?? ROLE_LABEL[u.role];
 
 // Administración: pantalla propia, solo Dirección.
-function enterAdmin() {
-  if (!isDir() || !sectionOn("admin")) return enterHub();
+function enterAdmin(dept = "en") {
+  if (!isDir() || !sectionOn(dept === "es" ? "admin_es" : "admin")) return enterHub();
+  setDept(dept);
   show("admin");
   paintWho();
   S.tab = "admin";
@@ -559,10 +578,13 @@ function goSection(target) {
   const role = S.profile?.role;
   if (role === "familia") return;   // las familias solo usan su portal
   if (target === "super") return enterSuper();
-  if (["evaluaciones", "planificacion", "familias", "mensajes", "actos"].includes(target) && !sectionOn(target)) return enterHub();
+  if (["evaluaciones", "planificacion", "familias", "mensajes", "actos", "familias_es"].includes(target) && !sectionOn(target)) return enterHub();
+  setDept(target.endsWith("_es") ? "es" : "en");
   if (target === "evaluaciones" && !["impresion", "preceptoria"].includes(role)) enterEvaluaciones();
   else if (target === "planificacion" && role !== "preceptoria") enterPlan();
   else if (target === "familias" && role !== "impresion") enterFam("fam");
+  else if (target === "familias_es" && role !== "impresion") enterFam("fam", "es");
+  else if (target === "admin_es") enterAdmin("es");
   else if (target === "mensajes" && role !== "impresion") enterFam("msg");
   else if (target === "actos" && S.actAccess && role !== "impresion") window.ACTOS.enter();
   else if (target === "admin") enterAdmin();
