@@ -139,7 +139,9 @@ function canEdit(courseId = S.course) {
   return S.profile?.role === "docente" && S.access.some((a) => a.course_id === courseId && a.can_edit && (a.department ?? "en") === S.dept);
 }
 // Cursos del departamento actual (Dirección: todos). La base ya limita a los cursos asignados.
-const deptCourses = () => isDir() ? S.courses : S.courses.filter((c) => S.access.some((a) => a.course_id === c.id && (a.department ?? "en") === S.dept));
+// Un curso es del departamento si alguna materia del departamento corresponde a su nivel (Jardín: solo Castellano).
+const courseInDept = (c, d = S.dept) => (S.allSubjects ?? []).some((x) => (x.department ?? "en") === d && (!x.stages || x.stages.includes(c.stage ?? "primaria")));
+const deptCourses = () => S.courses.filter((c) => courseInDept(c) && (isDir() || S.access.some((a) => a.course_id === c.id && (a.department ?? "en") === S.dept)));
 // Materias del departamento y del nivel del curso actual (038).
 function applySubjects() {
   const stage = S.courses.find((c) => c.id === S.course)?.stage ?? "primaria";
@@ -1870,7 +1872,7 @@ function editUser(u, acc) {
   const cur = Object.fromEntries(acc.map((a) => [(a.department ?? "en") + ":" + a.course_id, a.can_edit ? "edit" : "read"]));
   const grid = (d) => `<h4 style="margin:.8rem 0 .2rem">${d === "es" ? "Departamento de Castellano" : "English Department"}</h4>
       <div class="toolbar" style="margin:.2rem 0"><button data-all="none" data-dept="${d}">Ninguno</button><button data-all="read" data-dept="${d}">Todos solo lectura</button><button data-all="edit" data-dept="${d}">Todos con edición</button></div>
-      <div class="grid-access">${S.courses.map((c) => { const v = cur[d + ":" + c.id]; return `<div>${esc(c.name)}
+      <div class="grid-access">${S.courses.filter((c) => courseInDept(c, d)).map((c) => { const v = cur[d + ":" + c.id]; return `<div>${esc(c.name)}
         <select data-course="${c.id}" data-dept="${d}" class="acc-sel acc-${v === "edit" ? "edit" : v === "read" ? "read" : "none"}"><option value="">Sin acceso</option><option value="read" ${v === "read" ? "selected" : ""}>Solo lectura</option><option value="edit" ${v === "edit" ? "selected" : ""}>Edición</option></select></div>`; }).join("")}</div>`;
   const self = u.id === S.user.id;
   const box = $("#user-editor");
