@@ -79,7 +79,7 @@ input.obs { width: 100%; min-width: 12rem; }
 .row > label { flex: 1; min-width: 160px; }
 .stats { display: flex; gap: 1.2rem; flex-wrap: wrap; margin-bottom: .8rem; color: var(--muted); font-size: .9rem; }
 .stats b { color: var(--text); }
-.toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--text); color: #fff; padding: .6rem 1rem; border-radius: 8px; z-index: 10; max-width: calc(100% - 32px); }
+.toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--text); color: #fff; padding: .6rem 1rem; border-radius: 8px; z-index: 100; max-width: calc(100% - 32px); }   /* por encima de las ventanas (z-index 50) */
 .toast.error { background: var(--accent); }
 .empty { padding: 2rem; text-align: center; color: var(--muted); }
 
@@ -897,3 +897,5 @@ button.chip.linkchip { border: 0; cursor: pointer; font-weight: 600; }
 .bo-table tr.bo-total td { border-top: 2px solid var(--line); }
 .cm-table select { min-width: 9rem; } .cm-table input { width: 100%; }
 @media print { .cm { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+
+.msg-modal-box input.bad, .msg-modal-box textarea.bad { border-color: var(--accent); box-shadow: 0 0 0 2px #fdecef; }
