@@ -409,7 +409,7 @@
       const img = (a.type ?? "").startsWith("image/");
       return `<button class="mv-att" data-file="${esc(a.path)}"><span class="ic ${img ? "img" : ""}">${img ? "IMG" : "PDF"}</span><span class="t"><b>${esc(a.name)}</b>${a.size ? `<small>${size(a.size)}</small>` : ""}</span></button>`;
     }
-    if (a.kind === "report") return `<button class="mv-att" data-report="${esc(a.student_id)}|${esc(a.month)}"><span class="ic rep">INF</span><span class="t"><b>Informe mensual · ${esc(monthName(a.month))}</b><small>${esc(a.student_name ?? "")}</small></span></button>`;
+    if (a.kind === "report") return `<button class="mv-att" data-report="${esc(a.student_id)}|${esc(a.month)}|${esc(a.department ?? "en")}"><span class="ic rep">INF</span><span class="t"><b>Informe mensual${a.department === "es" ? " de Castellano" : ""} · ${esc(monthName(a.month))}</b><small>${esc(a.student_name ?? "")}</small></span></button>`;
     if (a.kind === "attendance") return `<button class="mv-att" data-attendance="${esc(a.student_id)}|${esc(a.month)}"><span class="ic asis">AS</span><span class="t"><b>Asistencia · ${esc(monthName(a.month))}</b><small>${esc(a.student_name ?? "")}</small></span></button>`;
     return "";
   }
@@ -425,28 +425,30 @@
     $$("[data-attendance]", root).forEach((b) => (b.onclick = () => run(() => openAttendance(...b.dataset.attendance.split("|")))));
   }
   // Informe mensual: el aprobado (familia) o el del sistema (colegio), armado para leer en el teléfono.
-  async function openReport(student, month) {
+  async function openReport(student, month, dept = "en") {
     let d, rep;
     if (isFamily()) {
-      const r = (check(await fa().rpc("my_reports", { p_student: student })) ?? []).find((x) => x.month === month);
+      const r = (check(await fa().rpc("my_reports", { p_student: student })) ?? []).find((x) => x.month === month && (x.department ?? "en") === dept);
       if (!r) throw new Error("Ese informe todavía no está publicado.");
       d = r.snapshot; rep = { comment: r.comment, status: "Approved", reviewed_at: r.reviewed_at };
     } else {
-      rep = check(await fa().from("monthly_reports").select("*").eq("student_id", student).eq("month", month).maybeSingle());
-      d = rep?.status === "Approved" ? rep.snapshot : check(await fa().rpc("report_data", { p_student: student, p_month: month }));
+      rep = check(await fa().from("monthly_reports").select("*").eq("student_id", student).eq("month", month).eq("department", dept).maybeSingle());
+      d = rep?.status === "Approved" ? rep.snapshot : check(await fa().rpc("report_data", { p_student: student, p_month: month, p_dept: dept }));
     }
     if (!d) throw new Error("No hay datos para ese informe.");
     const num = (n) => (n == null || n === "" ? "–" : Number(n).toLocaleString("es-AR", { maximumFractionDigits: 2 }));
     const grade = (n) => `<span class="${n != null && Number(n) <= 6 ? "mv-low" : ""}">${num(n)}</span>`;
     const a = d.attendance ?? {}, ev = d.evaluations ?? [], tg = (d.term_grades ?? []).filter((t) => t.score != null);
     const sc = (e) => e.recovery_score != null ? `<s style="color:var(--muted);font-weight:400">${num(e.score)}</s> ${grade(e.recovery_score)}` : grade(e.score);
-    sheet("Informe mensual", `<div class="mv-report">
+    const es = d.department === "es", CM = { L: "Logrado", EP: "En proceso", NL: "No logrado" };
+    sheet(es ? "Informe mensual de Castellano" : "Informe mensual", `<div class="mv-report">
       <div class="mv-rep-head"><img src="img/escudo.png" alt=""><div><b>${esc(d.student?.full_name ?? "")}</b><small>${esc(d.student?.course ?? "")} · ${esc(monthName(d.month ?? month))}</small></div></div>
+      ${es && d.stage === "jardin" ? `<h4>Informe conceptual</h4><div class="mv-rows">${(d.concept ?? []).map((x) => `<div><span>${esc(x.subject)}${x.comment ? `<small>${esc(x.comment)}</small>` : ""}</span><b>${x.mark ? CM[x.mark] : "–"}</b></div>`).join("")}</div>` : ""}
       <h4>Evaluaciones del mes</h4>
       ${ev.length ? `<div class="mv-rows">${ev.map((e) => `<div><span>${esc(e.subject)}<small>${esc(e.name)}${e.date ? " · " + e.date.split("-").reverse().join("/") : ""}${e.recovery_score != null ? " · recuperatorio" : ""}</small></span><b>${sc(e)}</b></div>`).join("")}</div>` : `<p class="mv-hint">No hubo evaluaciones en el mes.</p>`}
       <h4>Promedio parcial del trimestre</h4>
       ${tg.length ? `<div class="mv-rows">${tg.map((t) => `<div><span>${esc(t.subject)}</span><b>${grade(t.score)}</b></div>`).join("")}
-        ${d.official_avg != null ? `<div class="off"><span><b style="font-size:.9rem">Nota oficial de Inglés</b><small>parcial</small></span><b>${grade(d.official_avg)}</b></div>` : ""}</div>` : `<p class="mv-hint">Todavía no hay notas del trimestre.</p>`}
+        ${d.official_avg != null ? `<div class="off"><span><b style="font-size:.9rem">${es ? "Promedio general" : "Nota oficial de Inglés"}</b><small>parcial</small></span><b>${grade(d.official_avg)}</b></div>` : ""}</div>` : `<p class="mv-hint">Todavía no hay notas del trimestre.</p>`}
       <h4>Asistencia</h4>
       <div class="mv-stats"><div><b>${a.absent ?? 0}</b>ausencias</div><div><b>${a.late ?? 0}</b>tardes</div><div><b>${a.early_leave ?? 0}</b>retiros</div></div>
       <p class="mv-hint" style="margin:0">${a.school_days ?? 0} días de clase · ${num(a.year_total)} de ${num(a.yearly_limit)} faltas en el año</p>

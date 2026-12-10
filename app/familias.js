@@ -103,7 +103,7 @@
   window.enterFam = async function enterFam(mode = "fam", dept = "en") {
     show("fam");
     paintWho();
-    F.mode = mode;
+    F.mode = mode; F.dept = dept;
     window.setDept?.(dept);
     $("#fam-brand").textContent = mode === "msg" ? "Mensajes" : dept === "es" ? "Familias y Asistencia" : "Families & Attendance";
     F.course ??= S.course && S.courses.some((c) => c.id === S.course) ? S.course : S.courses[0]?.id ?? null;
@@ -112,8 +112,6 @@
     F.repMonth ??= addMonths(todayIso(), -1);
     const tabs = mode === "msg" ? [["msg", "Mensajes"], ["cal", "Calendario"]] : [["asis", "Asistencia"], ["fam", isStaff() ? "Legajos" : "Contactos"], ["inf", "Informes mensuales"]];
     if (mode !== "msg" && isStaff()) tabs.push(["app", "App familias"], ["imp", "Importar Excel"], ["cfg", "Ajustes"]);
-    // Castellano: el informe mensual es del English Department (notas de Inglés); el de Castellano llega con Evaluación y Seguimiento.
-    if (dept === "es") { const k = tabs.findIndex(([t]) => t === "inf"); if (k >= 0) tabs.splice(k, 1); }
     for (let i = tabs.length - 1; i >= 0; i--) if (!sectionOn("fam_" + tabs[i][0])) tabs.splice(i, 1);   // 025
     if (!tabs.some(([k]) => k === F.tab)) F.tab = tabs[0]?.[0] ?? null;
     if (!F.tab) return (box().innerHTML = `<div class="empty">No hay secciones habilitadas acá.</div>`, $("#fam-tabs").innerHTML = "");
@@ -595,7 +593,7 @@
     const m = F.repMonth, dir = isDir(), teacher = canEdit(F.course) && !dir, staff = isStaff();
     const st = await students(F.course);
     const [reps, cfg, att] = await Promise.all([
-      st.length ? fetchAll(() => fa().from("monthly_reports").select("*").in("student_id", st.map((s) => s.id)).eq("month", m)) : [],
+      st.length ? fetchAll(() => fa().from("monthly_reports").select("*").in("student_id", st.map((s) => s.id)).eq("month", m).eq("department", F.dept ?? "en")) : [],
       settings(), yearAttendance(st.map((s) => s.id), m),
     ]);
     const R = Object.fromEntries(reps.map((r) => [r.student_id, r]));
@@ -622,7 +620,7 @@
         ${dir ? `<button class="primary" id="fr-approve" ${count("Under review") ? "" : "disabled"}>Aprobar todos los en revisión (${count("Under review")})</button>` : ""}
         ${count("Approved") ? `<button id="fr-print">Imprimir aprobados del curso</button>` : ""}
         ${staff && unsent.length ? `<button class="primary" id="fr-share">Enviar los aprobados a las familias (${unsent.length})</button>` : ""}</div>
-      <div class="stats"><span><b>${monthName(m)}</b> · ${esc(courseName(F.course))}</span>${Object.entries(REP).map(([k, l]) => `<span class="chip ${REP_CLS[k]}">${count(k)} ${l.toLowerCase()}</span>`).join("")}</div>
+      <div class="stats"><span><b>${monthName(m)}</b> · ${esc(courseName(F.course))} · ${F.dept === "es" ? "Departamento de Castellano" : "English Department"}</span>${Object.entries(REP).map(([k, l]) => `<span class="chip ${REP_CLS[k]}">${count(k)} ${l.toLowerCase()}</span>`).join("")}</div>
       <p class="hint">${dir ? "Revisá cada informe y aprobalo u observalo, igual que el Daily Plan. Al aprobar se guarda una foto de notas y asistencia."
         : teacher ? "Escribí el comentario de cada alumno (se guarda solo) y presentalo. Si cambiás un informe aprobado, vuelve a revisión."
         : staff ? "Preceptoría ve los informes aprobados para imprimirlos y marcarlos como entregados." : "Solo lectura."}</p>
@@ -647,7 +645,7 @@
     const save = async (sid, patch) => {
       const r = R[sid];
       return r ? check(await fa().from("monthly_reports").update(patch).eq("id", r.id).select().single())
-        : check(await fa().from("monthly_reports").insert({ student_id: sid, month: m, ...patch }).select().single());
+        : check(await fa().from("monthly_reports").insert({ student_id: sid, month: m, department: F.dept ?? "en", ...patch }).select().single());
     };
     $$("tr[data-sid]", box()).forEach((tr) => {
       const sid = tr.dataset.sid, r = R[sid];
@@ -703,10 +701,10 @@
   // Un informe: la foto aprobada o, mientras no está aprobado, la vista previa con los datos de hoy.
   async function renderReportView() {
     const sid = F.repOpen, m = F.repMonth;
-    const rep = check(await fa().from("monthly_reports").select("*").eq("student_id", sid).eq("month", m).maybeSingle());
+    const rep = check(await fa().from("monthly_reports").select("*").eq("student_id", sid).eq("month", m).eq("department", F.dept ?? "en").maybeSingle());
     let data = rep?.status === "Approved" ? rep.snapshot : null;
     if (!data && role() === "preceptoria") { F.repOpen = null; return renderInformes(); }
-    data ??= check(await fa().rpc("report_data", { p_student: sid, p_month: m }));
+    data ??= check(await fa().rpc("report_data", { p_student: sid, p_month: m, p_dept: F.dept ?? "en" }));
     const st = await students(F.course), pos = st.findIndex((s) => s.id === sid), prev = st[pos - 1], next = st[pos + 1];
     box().innerHTML = `<div class="toolbar no-print"><button id="rv-back">← Volver a la lista</button>
       <button id="rv-prev" ${prev ? "" : "disabled"}>‹ Anterior</button><button id="rv-next" ${next ? "" : "disabled"}>Siguiente ›</button>
@@ -722,7 +720,7 @@
       const fams = (await fetchAll(() => fa().from("family_students").select("*").eq("student_id", sid))).map((l) => l.family_id);
       if (!fams.length) return toast("Este alumno no tiene familia cargada: se imprime solo su informe.", true), printReports([{ data, rep }]);
       const kids = [...new Set((await fetchAll(() => fa().from("family_students").select("*").in("family_id", fams))).map((l) => l.student_id))];
-      const reps = await fetchAll(() => fa().from("monthly_reports").select("*").in("student_id", kids).eq("month", m));
+      const reps = await fetchAll(() => fa().from("monthly_reports").select("*").in("student_id", kids).eq("month", m).eq("department", F.dept ?? "en"));
       const ok = reps.filter((r) => r.status === "Approved");
       const missing = kids.length - ok.length;
       if (missing && !confirm(`${missing} de los ${kids.length} hermanos todavía no tienen el informe de ${monthName(m)} aprobado. ¿Imprimir los ${ok.length} aprobados?`)) return;
@@ -738,15 +736,20 @@
     const ev = d.evaluations ?? [];
     const tg = (d.term_grades ?? []).filter((t) => t.score != null);
     const sc = (e) => e.recovery_score != null ? `<s class="muted">${num(e.score)}</s> ${grade(e.recovery_score)} <span class="rec-tag">R</span>` : grade(e.score);
+    const es = d.department === "es", jardin = es && d.stage === "jardin";
+    const CM = { L: "Logrado", EP: "En proceso", NL: "No logrado" };
+    const concept = (d.concept ?? []);
     return `<article class="mreport">
-      <header class="mr-head"><div><img src="img/escudo.png" alt="" class="mr-crest"><div><h3>Monthly Report · ${esc(monthEn(d.month))}</h3><div>Farmingdale College · English Department</div></div></div>
+      <header class="mr-head"><div><img src="img/escudo.png" alt="" class="mr-crest"><div><h3>${es ? `Informe mensual · ${esc(monthName(d.month))}` : `Monthly Report · ${esc(monthEn(d.month))}`}</h3><div>Farmingdale College · ${es ? "Departamento de Castellano" : "English Department"}</div></div></div>
         <div class="mr-who"><b>${esc(d.student.full_name)}</b><br>${esc(d.student.course)}${fam ? `<br><small>Familia ${esc(fam)}</small>` : ""}${gs.length ? `<br><small>${esc(gs.map((g) => `${g.name} (${g.relation})`).join(" · "))}</small>` : ""}</div></header>
+      ${jardin ? `<h4>Informe conceptual · ${d.term}.º trimestre</h4>
+      ${concept.some((x) => x.mark) ? `<table><thead><tr><th>Área</th><th>Valoración</th><th>Observación</th></tr></thead><tbody>${concept.map((x) => `<tr><td>${esc(x.subject)}</td><td>${x.mark ? `<span class="cm cm-${x.mark}">${CM[x.mark]}</span>` : "—"}</td><td>${esc(x.comment ?? "")}</td></tr>`).join("")}</tbody></table>` : `<p class="muted">Todavía no hay valoraciones del trimestre.</p>`}` : `
       <h4>Evaluaciones del mes</h4>
       ${ev.length ? `<table><thead><tr><th>Materia</th><th>Evaluación</th><th>Fecha</th><th class="num">Nota</th></tr></thead>
         <tbody>${ev.map((e) => `<tr><td>${esc(e.subject)}</td><td>${esc(e.name)}</td><td>${fmtDate(e.date)}</td><td class="num">${sc(e)}</td></tr>`).join("")}</tbody></table>` : `<p class="muted">No hubo evaluaciones cargadas en el mes.</p>`}
-      <h4>Promedio parcial · ${["", "1st", "2nd", "3rd"][d.term] ?? ""} Term</h4>
+      <h4>${es ? `Promedio parcial · ${d.term}.º trimestre` : `Promedio parcial · ${["", "1st", "2nd", "3rd"][d.term] ?? ""} Term`}</h4>
       ${tg.length ? `<table><tbody>${tg.map((t) => `<tr><td>${esc(t.subject)}</td><td class="num">${grade(t.score)}</td></tr>`).join("")}
-        ${d.official_avg != null ? `<tr class="mr-official"><td><b>Nota oficial de Inglés</b> <small class="muted">(parcial)</small></td><td class="num"><b>${grade(d.official_avg)}</b></td></tr>` : ""}</tbody></table>` : `<p class="muted">Todavía no hay notas del trimestre.</p>`}
+        ${d.official_avg != null ? `<tr class="mr-official"><td><b>${es ? "Promedio general" : "Nota oficial de Inglés"}</b> <small class="muted">(parcial)</small></td><td class="num"><b>${grade(d.official_avg)}</b></td></tr>` : ""}</tbody></table>` : `<p class="muted">Todavía no hay notas del trimestre.</p>`}`}
       <h4>Asistencia</h4>
       <div class="mr-stats">
         <div><b>${a.school_days ?? 0}</b><span>días de clase</span></div>

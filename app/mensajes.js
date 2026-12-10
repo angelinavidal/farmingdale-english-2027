@@ -99,7 +99,7 @@
       const img = (a.type ?? "").startsWith("image/");
       return `<button class="msg-att" data-file="${esc(a.path)}"><span class="att-ico ${img ? "img" : "pdf"}">${img ? "IMG" : "PDF"}</span><span class="att-txt"><b>${esc(a.name)}</b>${a.size ? `<small>${size(a.size)}</small>` : ""}</span></button>`;
     }
-    if (a.kind === "report") return `<button class="msg-att" data-report="${esc(a.student_id)}|${esc(a.month)}"><span class="att-ico rep">INF</span><span class="att-txt"><b>Informe mensual · ${esc(monthName(a.month))}</b><small>${esc(a.student_name ?? "")}</small></span></button>`;
+    if (a.kind === "report") return `<button class="msg-att" data-report="${esc(a.student_id)}|${esc(a.month)}|${esc(a.department ?? "en")}"><span class="att-ico rep">INF</span><span class="att-txt"><b>Informe mensual${a.department === "es" ? " de Castellano" : ""} · ${esc(monthName(a.month))}</b><small>${esc(a.student_name ?? "")}</small></span></button>`;
     if (a.kind === "attendance") return `<button class="msg-att" data-attendance="${esc(a.student_id)}|${esc(a.month)}"><span class="att-ico asis">AS</span><span class="att-txt"><b>Asistencia · ${esc(monthName(a.month))}</b><small>${esc(a.student_name ?? "")}</small></span></button>`;
     return "";
   }
@@ -112,15 +112,15 @@
     $$("[data-report]", root).forEach((b) => (b.onclick = () => run(() => openReport(...b.dataset.report.split("|")))));
     $$("[data-attendance]", root).forEach((b) => (b.onclick = () => run(() => openAttendance(...b.dataset.attendance.split("|")))));
   }
-  async function openReport(student, month) {
+  async function openReport(student, month, dept = "en") {
     let data, rep;
     if (isFamily()) {
-      const r = (check(await fa().rpc("my_reports", { p_student: student })) ?? []).find((x) => x.month === month);
+      const r = (check(await fa().rpc("my_reports", { p_student: student })) ?? []).find((x) => x.month === month && (x.department ?? "en") === dept);
       if (!r) throw new Error("Ese informe todavía no está publicado.");
       data = r.snapshot; rep = { comment: r.comment, status: "Approved", reviewed_at: r.reviewed_at };
     } else {
-      rep = check(await fa().from("monthly_reports").select("*").eq("student_id", student).eq("month", month).maybeSingle());
-      data = rep?.status === "Approved" ? rep.snapshot : check(await fa().rpc("report_data", { p_student: student, p_month: month }));
+      rep = check(await fa().from("monthly_reports").select("*").eq("student_id", student).eq("month", month).eq("department", dept).maybeSingle());
+      data = rep?.status === "Approved" ? rep.snapshot : check(await fa().rpc("report_data", { p_student: student, p_month: month, p_dept: dept }));
     }
     const m = modal(`<div class="toolbar no-print"><span class="spacer"></span><button data-print>Imprimir</button><button data-close>Cerrar</button></div>${window.famReportHTML(data, rep)}`);
     $("[data-close]", m).onclick = () => m.remove();
