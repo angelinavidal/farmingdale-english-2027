@@ -67,7 +67,7 @@
         }
         const rep = it.kind === "report";
         return `<div class="att-chip"><span class="att-ico ${rep ? "rep" : "asis"}">${rep ? "INF" : "AS"}</span>
-          <span class="att-txt"><b>${rep ? "Informe mensual" : "Resumen de asistencia"} · ${esc(monthName(it.month))}</b><small>${esc(it.student_name ?? "")}${rep ? " · el informe aprobado se abre en la app" : " · faltas, llegadas tarde y retiros del mes"}</small></span>
+          <span class="att-txt"><b>${rep ? "Informe mensual" + (it.department === "es" ? " de Castellano" : "") : "Resumen de asistencia"} · ${esc(monthName(it.month))}</b><small>${esc(it.student_name ?? "")}${rep ? " · el informe aprobado se abre en la app" : " · faltas, llegadas tarde y retiros del mes"}</small></span>
           <button type="button" class="att-x" data-rm="${i}" title="Quitar">×</button></div>`;
       }).join("");
       el.hidden = !items.length;
@@ -90,7 +90,7 @@
       count: () => items.length,
       async upload() {
         const up = await uploadFiles(items.filter((x) => x.file).map((x) => x.file));
-        return [...items.filter((x) => !x.file).map(({ kind, student_id, student_name, month }) => ({ kind, student_id, student_name, month })), ...up];
+        return [...items.filter((x) => !x.file).map(({ kind, student_id, student_name, month, department }) => ({ kind, student_id, student_name, month, ...(kind === "report" ? { department: department ?? "en" } : {}) })), ...up];
       },
     };
   }
@@ -115,10 +115,16 @@
   async function openReport(student, month, dept = "en") {
     let data, rep;
     if (isFamily()) {
-      const r = (check(await fa().rpc("my_reports", { p_student: student })) ?? []).find((x) => x.month === month && (x.department ?? "en") === dept);
+      const all = check(await fa().rpc("my_reports", { p_student: student })) ?? [];
+      const r = all.find((x) => x.month === month && (x.department ?? "en") === dept) ?? all.find((x) => x.month === month);
       if (!r) throw new Error("Ese informe todavía no está publicado.");
       data = r.snapshot; rep = { comment: r.comment, status: "Approved", reviewed_at: r.reviewed_at };
     } else {
+      // Jardín es solo de Castellano: si piden el de Inglés de un alumno de Jardín, se abre el de Castellano.
+      if (dept !== "es") {
+        const sc = check(await sb.from("students").select("course_id").eq("id", student).maybeSingle());
+        if (S.courses?.find((c) => c.id === sc?.course_id)?.stage === "jardin") dept = "es";
+      }
       rep = check(await fa().from("monthly_reports").select("*").eq("student_id", student).eq("month", month).eq("department", dept).maybeSingle());
       data = rep?.status === "Approved" ? rep.snapshot : check(await fa().rpc("report_data", { p_student: student, p_month: month, p_dept: dept }));
     }
@@ -361,7 +367,7 @@
     $("#msg-private", el)?.addEventListener("click", () => composeFamily(root, { subject: "Re: " + th.subject, to: th.created_by }));
     if (!th.can_post) return;
     const tray = attachTray($("#msg-tray", el));
-    const ref = (kind) => tray.addRef({ kind, student_id: th.student_id, student_name: th.student_name, month: $("#msg-month", el).value + "-01" });
+    const ref = (kind) => tray.addRef({ kind, student_id: th.student_id, student_name: th.student_name, month: $("#msg-month", el).value + "-01", department: S.dept ?? "en" });
     $("#msg-addrep", el)?.addEventListener("click", () => ref("report"));
     $("#msg-addatt", el)?.addEventListener("click", () => ref("attendance"));
     $("#msg-files", el).onchange = (e) => { tray.addFiles([...e.target.files]); e.target.value = ""; };
@@ -389,7 +395,7 @@
     const famReaders = th.kind !== "announcement" && !th.internal ? (th.reads?.readers ?? []) : [];
     box.innerHTML = `<div class="msg-info-head"><b>Detalles</b><button class="msg-info-x" id="msg-info-x" title="Ocultar">×</button></div>
       ${th.student_id ? `<h3>Alumno</h3><div class="msg-stu"><b>${esc(th.student_name)}</b><small id="msg-stu-course">&nbsp;</small>
-        <div class="msg-stu-row"><button data-attendance="${esc(th.student_id)}|${lastMonth()}">Asistencia</button><button data-report="${esc(th.student_id)}|${lastMonth()}">Informe del mes</button></div></div>` : ""}
+        <div class="msg-stu-row"><button data-attendance="${esc(th.student_id)}|${lastMonth()}">Asistencia</button><button data-report="${esc(th.student_id)}|${lastMonth()}|${S.dept ?? "en"}">Informe del mes</button></div></div>` : ""}
       ${th.kind === "announcement" ? `<h3>Comunicado</h3><div class="msg-info-row"><div>${esc(th.audience_label)}<small>Leído por ${th.reads.read} de ${th.reads.total} cuentas de familias</small></div></div>` : ""}
       ${!th.internal && th.kind !== "announcement" ? `<h3>Familia ${esc(th.family_name ?? "")}</h3>
         ${famReaders.map((r) => row(r.name, "Familia", r.at)).join("")}
@@ -509,7 +515,7 @@
       if (kind === "ann") sel.fams.clear();
       paintChips(); paintFams();
     }));
-    const famRef = (k) => { const [, f] = [...sel.fams][0]; tray.addRef({ kind: k, student_id: f.student_id, student_name: f.student_name, month: $("#cm-month", m).value + "-01" }); };
+    const famRef = (k) => { const [, f] = [...sel.fams][0]; tray.addRef({ kind: k, student_id: f.student_id, student_name: f.student_name, month: $("#cm-month", m).value + "-01", department: S.dept ?? "en" }); };
     $("#cm-addrep", m).onclick = () => famRef("report");
     $("#cm-addatt", m).onclick = () => famRef("attendance");
     $("#cm-files", m).onchange = (e) => { tray.addFiles([...e.target.files]); e.target.value = ""; };
