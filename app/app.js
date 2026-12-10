@@ -333,10 +333,24 @@ function enterHub() {
   show("hub");
   paintWho();
   paintHubCards();
-  loadSections().then(() => { paintHubCards(); paintWho(); });   // por si cambiaron mientras la sesión estaba abierta
+  paintHubText();
+  loadSections().then(() => { paintHubCards(); paintWho(); paintHubText(); });   // por si cambiaron mientras la sesión estaba abierta
+}
+// Inicio en el idioma del perfil: en castellano si el rol solo tiene tarjetas de Castellano (y las comunes).
+const EN_CARDS = ["evaluaciones", "planificacion", "familias", "admin"];
+const hubDept = () => {
+  const secs = S.customRole?.sections ?? [];
+  return !S.isSuper && secs.some((k) => ES_SECTIONS.includes(k)) && !secs.some((k) => EN_CARDS.includes(k)) ? "es" : "en";
+};
+function paintHubText() {
+  const es = hubDept() === "es";
+  setDept(es ? "es" : "en");
+  $("#view-hub .home-eyebrow").textContent = `Farmingdale College · ${es ? "Departamento de Castellano" : "English Department"} · 2027`;
+  $("#view-hub .home-motto").textContent = es ? "Aprender a aprender" : "Seek to Achieve";
   $("#hub-greeting").textContent = `${greeting()}, ${firstName()}`;
-  const today = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-  $("#hub-date").textContent = `${today} · ${TERM_NAME[S.term] ?? TERM_NAME[1]}`;
+  const today = new Date().toLocaleDateString(es ? "es-AR" : "en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const term = es ? ["", "Primer trimestre", "Segundo trimestre", "Tercer trimestre"][S.term] ?? "Primer trimestre" : TERM_NAME[S.term] ?? TERM_NAME[1];
+  $("#hub-date").textContent = `${today.charAt(0).toUpperCase() + today.slice(1)} · ${term}`;
 }
 // ---------- Secciones habilitadas (025) ----------
 // El Super Administrador ve siempre todo; para el resto, lo que él dejó tildado.
@@ -368,6 +382,7 @@ function setDept(d) {
   S.dept = d;
   $$(".brand-sub").forEach((el) => (el.textContent = DEPT_SUB[d]));
   $("#view-admin .brand-name").textContent = d === "es" ? "Administración" : "Administrator";
+  $$(".logout").forEach((b) => (b.textContent = d === "es" ? "Salir" : "Exit"));
 }
 window.setDept = setDept;
 // Tarjetas del inicio a las que puede entrar cada rol (base) por sus permisos.
@@ -617,7 +632,7 @@ function goSection(target) {
   if (role === "familia") return;   // las familias solo usan su portal
   if (target === "super") return enterSuper();
   if (["evaluaciones", "planificacion", "familias", "mensajes", "actos", "familias_es", "eval_es", "plan_es"].includes(target) && !sectionOn(target)) return enterHub();
-  setDept(target.endsWith("_es") ? "es" : "en");
+  setDept(target.endsWith("_es") ? "es" : EN_CARDS.includes(target) ? "en" : hubDept());
   if (target === "evaluaciones" && !["impresion", "preceptoria"].includes(role)) enterEvaluaciones("en");
   else if (target === "eval_es" && !["impresion", "preceptoria"].includes(role)) enterEvaluaciones("es");
   else if (target === "planificacion" && role !== "preceptoria") enterPlan("en");
@@ -625,7 +640,7 @@ function goSection(target) {
   else if (target === "familias" && role !== "impresion") enterFam("fam");
   else if (target === "familias_es" && role !== "impresion") enterFam("fam", "es");
   else if (target === "admin_es") enterAdmin("es");
-  else if (target === "mensajes" && role !== "impresion") enterFam("msg");
+  else if (target === "mensajes" && role !== "impresion") enterFam("msg", hubDept());
   else if (target === "actos" && S.actAccess && role !== "impresion") window.ACTOS.enter();
   else if (target === "admin") enterAdmin();
   else if (target === "hub" && (role !== "impresion" || !sectionOn("planificacion"))) enterHub();
