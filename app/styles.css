@@ -885,3 +885,7 @@ button.chip.linkchip { border: 0; cursor: pointer; font-weight: 600; }
 .act-phone-from { font-size: .78rem; color: var(--muted); margin-bottom: .5rem; }
 .act-phone-body { white-space: pre-wrap; font-size: .9rem; }
 .act-alert ul { margin: .3rem 0 .3rem 1.1rem; padding: 0; }
+.act-sheet tr.off td { color: var(--muted); }
+.act-sheet tr.off input:disabled, .act-sheet tr.off select:disabled { opacity: .45; }
+.act-sheet td:first-child { width: 1.6rem; text-align: center; }
+.act-wrap td.nowrap { white-space: nowrap; }
