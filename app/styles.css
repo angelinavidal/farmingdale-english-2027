@@ -889,3 +889,11 @@ button.chip.linkchip { border: 0; cursor: pointer; font-weight: 600; }
 .act-sheet tr.off input:disabled, .act-sheet tr.off select:disabled { opacity: .45; }
 .act-sheet td:first-child { width: 1.6rem; text-align: center; }
 .act-wrap td.nowrap { white-space: nowrap; }
+
+/* ---------- Castellano: boletín e informe conceptual (038) ---------- */
+.cm { display: inline-block; font-size: .78rem; padding: .1rem .5rem; border-radius: 99px; white-space: nowrap; }
+.cm-L { background: #e5f3ea; color: var(--ok); } .cm-EP { background: #fff4dc; color: var(--warn); } .cm-NL { background: #fdecef; color: var(--accent); }
+.bo-obs { font-size: .8rem; color: var(--muted); margin-top: .15rem; }
+.bo-table tr.bo-total td { border-top: 2px solid var(--line); }
+.cm-table select { min-width: 9rem; } .cm-table input { width: 100%; }
+@media print { .cm { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }

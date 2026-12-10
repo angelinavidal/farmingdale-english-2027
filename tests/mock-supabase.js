@@ -10,7 +10,12 @@
   const subjects = [
     ["oral_work", "Oral Work", 1, true], ["use_of_english", "Use of English", 2, true], ["reading", "Reading", 3, true],
     ["literature", "Literature", 4, false], ["writing", "Writing", 5, true], ["working_habits", "Working Habits", 6, false],
-  ].map(([id, name, sort, in_official_avg]) => ({ id, name, sort, in_official_avg }));
+  ].map(([id, name, sort, in_official_avg]) => ({ id, name, sort, in_official_avg, department: "en", stages: null, grading: "numeric" }));
+  // 038: materias de Castellano (por nivel; Jardín conceptual)
+  [["es_k_lenguaje", "Lenguaje", "jardin"], ["es_k_matematica", "Matemática", "jardin"], ["es_k_ambiente", "Ambiente natural y social", "jardin"],
+   ["es_p_lenguaje", "Prácticas del Lenguaje", "primaria"], ["es_p_matematica", "Matemática", "primaria"], ["es_p_naturales", "Ciencias Naturales", "primaria"], ["es_p_sociales", "Ciencias Sociales", "primaria"],
+   ["es_s_lengua", "Lengua y Literatura", "secundaria"], ["es_s_matematica", "Matemática", "secundaria"], ["es_s_historia", "Historia", "secundaria"]]
+    .forEach(([id, name, st], i) => subjects.push({ id, name, sort: 100 + i, in_official_avg: st !== "jardin", department: "es", stages: [st], grading: st === "jardin" ? "conceptual" : "numeric" }));
   const courses = [];
   for (let l = 2; l <= 5; l++) for (const d of "AB") courses.push({ id: `K${l}${d}`, name: `Sala de ${l} ${d}`, level: l, division: d, stage: "jardin" });
   for (let l = 1; l <= 6; l++) for (const d of "AB") courses.push({ id: `J${l}${d}`, name: `Junior ${l}${d}`, level: l, division: d, stage: "primaria" });
@@ -26,7 +31,7 @@
       { id: "u-familia", email: "familia@farmingdale.test", full_name: "Familia Prueba", role: "familia", active: true },
     ],
     course_access: [{ user_id: "u-docente", course_id: "J1A", can_edit: true }, { user_id: "u-docente", course_id: "J1B", can_edit: true }, { user_id: "u-consulta", course_id: "J1A", can_edit: false }],
-    assessments: [], assessment_scores: [], term_grades: [], audit_log: [], alert_reviews: [], assessment_items: [], item_scores: [], report_marks: [], report_comments: [],
+    assessments: [], assessment_scores: [], term_grades: [], audit_log: [], alert_reviews: [], assessment_items: [], item_scores: [], report_marks: [], report_comments: [], concept_marks: [],
     "planificacion.units": [], "planificacion.week_plans": [], "planificacion.timetables": [], "planificacion.print_jobs": [],
     report_descriptors: [
       ["ow1","oral_work",1,"Speaks clearly and organizes ideas effectively, demonstrating communication skills that are **in accordance with grade-level expectations.**"],
@@ -47,12 +52,15 @@
       ["wh4","working_habits",4,"Shows respect towards adults, peers and school rules."],
     ].map(([id, subject_id, position, text]) => ({ id, subject_id, position, text, active: true })),
   };
+  // Algunos alumnos de Jardín y Secundaria para probar Castellano.
+  [["K3A", "Ríos", "Lola"], ["K3A", "Paz", "Benicio"], ["K3A", "Vera", "Alma"], ["S1A", "Godoy", "Tomás"], ["S1A", "Ponce", "Martina"], ["S1A", "Correa", "Lautaro"]]
+    .forEach(([c, ln, fn]) => T.students.push({ id: uuid(), course_id: c, last_name: ln, first_name: fn, full_name: `${ln}, ${fn}`, active: true }));
   window.MOCK_T = T;
   // 025: ?super=1 (con role=direccion) es el Super Administrador; ?off=familias,fam_msg arranca con secciones ocultas.
   const params = new URLSearchParams(location.search), off = (params.get("off") ?? "").split(",");
   const isSuper = params.get("super") === "1" && role === "direccion";
   T.custom_roles = [];   // 029
-  T.app_sections = ["evaluaciones", "planificacion", "familias", "mensajes", "admin", "fam_msg", "fam_cal", "fam_asis", "fam_fam", "fam_inf", "fam_app", "fam_imp", "fam_cfg", "actos", "familias_es", "admin_es"].map((key) => ({ key, enabled: !off.includes(key) }));
+  T.app_sections = ["evaluaciones", "planificacion", "familias", "mensajes", "admin", "fam_msg", "fam_cal", "fam_asis", "fam_fam", "fam_inf", "fam_app", "fam_imp", "fam_cfg", "actos", "familias_es", "admin_es", "eval_es"].map((key) => ({ key, enabled: !off.includes(key) }));
   // Notas de prueba (igual que supabase/demo/cargar_notas_demo.sql). Desactivar con ?demo=0
   if (new URLSearchParams(location.search).get("demo") !== "0") {
     const names = ["Prueba escrita", "Dictado", "Lección oral", "Trabajo de cierre de unidad"];
@@ -89,14 +97,14 @@
     for (const st of T.students) for (const d of T.report_descriptors) for (const term of [1, 2])
       T.report_marks.push({ student_id: st.id, descriptor_id: d.id, term, mark: pick(), ...meta });
   }
-  const PK = { assessment_scores: ["assessment_id", "student_id"], term_grades: ["student_id", "subject_id", "term"], course_access: ["user_id", "course_id"], alert_reviews: ["student_id", "subject_id", "term"], item_scores: ["item_id", "student_id"], report_marks: ["student_id", "descriptor_id", "term"], report_comments: ["student_id", "term"], "planificacion.units": ["id"], "planificacion.timetables": ["grade"] };
+  const PK = { assessment_scores: ["assessment_id", "student_id"], term_grades: ["student_id", "subject_id", "term"], course_access: ["user_id", "course_id", "department"], report_comments: ["student_id", "term", "department"], concept_marks: ["student_id", "subject_id", "term"], alert_reviews: ["student_id", "subject_id", "term"], item_scores: ["item_id", "student_id"], report_marks: ["student_id", "descriptor_id", "term"], report_comments: ["student_id", "term"], "planificacion.units": ["id"], "planificacion.timetables": ["grade"] };
   const me = () => T.profiles.find((p) => p.id === uid);
   const canView = (c) => me().role === "direccion" || T.course_access.some((a) => a.user_id === uid && a.course_id === c);
   const canEdit = (c) => me().role === "direccion" || (me().role === "docente" && T.course_access.some((a) => a.user_id === uid && a.course_id === c && a.can_edit));
   const courseOf = (table, r) => table === "courses" ? r.id : r.course_id ?? (table === "term_grades" ? T.students.find((s) => s.id === r.student_id)?.course_id
     : ["assessment_scores", "assessment_items"].includes(table) ? T.assessments.find((a) => a.id === r.assessment_id)?.course_id
     : table === "item_scores" ? itemCourse(r.item_id)
-    : ["report_marks", "report_comments"].includes(table) ? T.students.find((s) => s.id === r.student_id)?.course_id
+    : ["report_marks", "report_comments", "concept_marks"].includes(table) ? T.students.find((s) => s.id === r.student_id)?.course_id
       : r.week_id ? T.plan_weeks?.find((w) => w.id === r.week_id)?.course_id ?? null : null);
   // ítem → curso, con caché (evita recorrer todas las evaluaciones por cada puntaje).
   const itemCourseCache = new Map();
@@ -118,11 +126,13 @@
           reviewed_at: r?.updated_at ?? null, reviewed_by_email: r ? email(r.updated_by) : null, pending: !r || r.reviewed_score !== g.score, active: s.active };
       }).filter((a) => a.active);
     }
-    if (name === "official_grades") {
-      const out = [];
+    if (name === "official_grades" || name === "official_grades_es") {
+      const dep = name === "official_grades" ? "en" : "es", out = [];
       for (const s of T.students) for (const term of [1, 2, 3]) {
-        const g = T.term_grades.filter((x) => x.student_id === s.id && x.term === term && subjects.find((u) => u.id === x.subject_id).in_official_avg && x.score != null);
-        out.push({ student_id: s.id, course_id: s.course_id, term, notas_cargadas: g.length, official_avg: g.length === 4 ? Math.round(g.reduce((a, b) => a + b.score, 0) / 4 * 100) / 100 : null });
+        const stage = T.courses.find((c) => c.id === s.course_id)?.stage ?? "primaria";
+        const need = dep === "en" ? 4 : subjects.filter((u) => u.department === "es" && u.in_official_avg && u.stages?.includes(stage)).length;
+        const g = T.term_grades.filter((x) => { const u = subjects.find((v) => v.id === x.subject_id); return x.student_id === s.id && x.term === term && u.department === dep && u.in_official_avg && x.score != null; });
+        out.push({ student_id: s.id, course_id: s.course_id, term, notas_cargadas: g.length, official_avg: need && g.length === need ? Math.round(g.reduce((a, b) => a + b.score, 0) / need * 100) / 100 : null });
       }
       return out;
     }
@@ -293,7 +303,7 @@
     update(v) { this.op = "update"; this.v = structuredClone(v); return this; }
     delete() { this.op = "delete"; return this; }
     then(res, rej) { return Promise.resolve(this.exec()).then(res, rej); }
-    rows() { return ["official_grades", "assessment_averages", "low_grade_alerts"].includes(this.t) ? view(this.t) : T[this.t]; }
+    rows() { return ["official_grades", "official_grades_es", "assessment_averages", "low_grade_alerts"].includes(this.t) ? view(this.t) : T[this.t]; }
     exec() {
       if (this.t.startsWith("familias.") && window.MOCK_FAM) return window.MOCK_FAM.exec(this, CTX);
       if (/^act(s|_)/.test(this.t) && window.MOCK_ACTOS) return window.MOCK_ACTOS.exec(this, CTX);
