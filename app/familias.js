@@ -100,17 +100,20 @@
     loadFamilies: () => loadFamilies(), allStudents: () => allStudents(), renderFamilyDetail: (sid) => renderFamilyDetail(sid), renderFam: () => renderFam() };
 
   // mode "msg" = tarjeta Mensajes (Mensajes + Calendario); "fam" = Families & Attendance (lo demás).
-  window.enterFam = async function enterFam(mode = "fam") {
+  window.enterFam = async function enterFam(mode = "fam", dept = "en") {
     show("fam");
     paintWho();
     F.mode = mode;
-    $("#fam-brand").textContent = mode === "msg" ? "Mensajes" : "Families & Attendance";
+    window.setDept?.(dept);
+    $("#fam-brand").textContent = mode === "msg" ? "Mensajes" : dept === "es" ? "Familias y Asistencia" : "Families & Attendance";
     F.course ??= S.course && S.courses.some((c) => c.id === S.course) ? S.course : S.courses[0]?.id ?? null;
     F.date ??= todayIso();
     F.calMonth ??= monthStart(F.date);
     F.repMonth ??= addMonths(todayIso(), -1);
     const tabs = mode === "msg" ? [["msg", "Mensajes"], ["cal", "Calendario"]] : [["asis", "Asistencia"], ["fam", isStaff() ? "Legajos" : "Contactos"], ["inf", "Informes mensuales"]];
     if (mode !== "msg" && isStaff()) tabs.push(["app", "App familias"], ["imp", "Importar Excel"], ["cfg", "Ajustes"]);
+    // Castellano: el informe mensual es del English Department (notas de Inglés); el de Castellano llega con Evaluación y Seguimiento.
+    if (dept === "es") { const k = tabs.findIndex(([t]) => t === "inf"); if (k >= 0) tabs.splice(k, 1); }
     for (let i = tabs.length - 1; i >= 0; i--) if (!sectionOn("fam_" + tabs[i][0])) tabs.splice(i, 1);   // 025
     if (!tabs.some(([k]) => k === F.tab)) F.tab = tabs[0]?.[0] ?? null;
     if (!F.tab) return (box().innerHTML = `<div class="empty">No hay secciones habilitadas acá.</div>`, $("#fam-tabs").innerHTML = "");
