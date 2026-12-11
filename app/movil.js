@@ -22,6 +22,9 @@
     location.replace(location.pathname);
   }
   const fa = () => sb.schema("familias");
+  // Vista Castellano (rol con tarjetas de Castellano y sin las de Inglés): "Primaria / Secundaria" en vez de "Junior / Senior".
+  const deptNames = (t) => (S.es ? String(t ?? "").replace(/\bJunior (?=\d[AB])/g, "Primaria ").replace(/\bSenior (?=\d[AB])/g, "Secundaria ") : t);
+  const deptRows = (rows) => rows.map((c) => (c.kind === "announcement" ? { ...c, title: deptNames(c.title) } : c));
   const BUCKET = "familias-adjuntos";
   const USER_DOMAIN = "usuarios.farmingdale.invalid";
   const S = { secs: {}, isSuper: false, mustSetPassword: false, user: null, profile: null, access: [], courses: [], box: "inbox", q: "", onlyMine: false, conv: null, list: [], thread: null };
@@ -234,6 +237,8 @@
       // Rol personalizado (029): lo que el rol no incluye queda como oculto.
       if (!S.isSuper && S.profile.custom_role_id) {
         const { data: cr } = await sb.from("custom_roles").select("name, sections").eq("id", S.profile.custom_role_id).maybeSingle();
+        const has = (list) => (cr?.sections ?? []).some((k) => list.includes(k));
+        S.es = has(["familias_es", "admin_es", "eval_es", "plan_es"]) && !has(["evaluaciones", "planificacion", "familias", "admin"]);
         if (cr) { S.customRoleName = cr.name; for (const k of Object.keys(S.secs)) if (!(cr.sections ?? []).includes(k)) S.secs[k] = false; }
       }
       const others = otherSections().length ? " Podés entrar a tus otras secciones:" : "";
@@ -243,6 +248,7 @@
         S.access = check(await sb.from("course_access").select("course_id, can_edit").eq("user_id", S.user.id)) ?? [];
         S.courses = (check(await sb.from("courses").select("*").order("level").order("division")) ?? [])
           .sort((a, b) => ("KJS".indexOf(a.id[0]) - "KJS".indexOf(b.id[0])) || a.level - b.level || a.division.localeCompare(b.division));
+        S.courses.forEach((c) => (c.name = deptNames(c.name)));
       }
       $("#who").textContent = `${S.profile.full_name || S.profile.email.replace("@" + USER_DOMAIN, "")} · ${S.customRoleName ?? ROLE_ES[role()] ?? ""}`;
       $("#btn-new").hidden = !canWrite();
@@ -260,9 +266,9 @@
     : [["inbox", "Todos"], ["announcements", "Comunicados"], ["scheduled", "Programados"], ["drafts", "Borradores"]];
   async function fetchBox() {
     const mine = isDir() && S.onlyMine;
-    if (S.box !== "inbox") return check(await fa().rpc("inbox", { p_box: S.box, p_only_mine: mine })) ?? [];
+    if (S.box !== "inbox") return deptRows(check(await fa().rpc("inbox", { p_box: S.box, p_only_mine: mine })) ?? []);
     const [a, b] = await Promise.all([fa().rpc("inbox", { p_box: "inbox", p_only_mine: mine }), fa().rpc("inbox", { p_box: "announcements", p_only_mine: mine })]);
-    return [...(check(a) ?? []), ...(check(b) ?? [])].sort((x, y) => String(y.last_at ?? "").localeCompare(String(x.last_at ?? "")));
+    return deptRows([...(check(a) ?? []), ...(check(b) ?? [])]).sort((x, y) => String(y.last_at ?? "").localeCompare(String(x.last_at ?? "")));
   }
   async function loadInbox() {
     if (!S.list.length) { clearTimeout($("#list")._wait); $("#list").innerHTML = `<p class="mv-loading">Cargando…</p>`; $("#list")._html = null; }
@@ -483,6 +489,7 @@
       $("#th-body").innerHTML = `<p class="mv-loading">Cargando…</p>`; $("#th-foot").innerHTML = "";
     }
     const th = check(await fa().rpc("thread", { p_conv: id }));
+    th.audience_label = deptNames(th.audience_label);
     if (S.conv !== id) return;   // el usuario ya se fue de esta conversación
     await fa().rpc("mark_read", { p_conv: id });
     const c = S.list.find((x) => x.id === id); if (c) c.unread = 0;
