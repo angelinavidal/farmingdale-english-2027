@@ -38,6 +38,12 @@
   const isFamily = () => role() === "familia";
   const isDir = () => role() === "direccion";
   const isStaffRole = () => ["direccion", "preceptoria"].includes(role());
+  // Para un directivo de nivel (047), "todo" es su nivel: lo hace cumplir la base.
+  const allLabel = () => {
+    if (!S.dirScoped) return "Todo el colegio";
+    const names = [["jardin", "Jardín"], ["primaria", "Primaria"], ["secundaria", "Secundaria"]].filter(([k]) => (S.dirLevels ?? []).some((l) => l.startsWith(k))).map(([, n]) => n);
+    return names.length ? "Todo " + names.join(" y ") : "Todos tus cursos";
+  };
   const canWrite = () => ["direccion", "preceptoria", "docente", "familia"].includes(role());
   const ROLE_ES = { direccion: "Dirección", preceptoria: "Preceptoría", docente: "Docente", consulta: "Consulta", familia: "Familia" };
   const COLORS = ["#2f5d8a", "#1f7a4d", "#7a1f2b", "#9a7438", "#5b4a8a", "#2b6f8f"];
@@ -244,6 +250,10 @@
       const others = otherSections().length ? " Podés entrar a tus otras secciones:" : "";
       if (!["direccion", "preceptoria", "docente", "consulta", "familia"].includes(role())) return note("Tu usuario no usa Mensajes." + others);
       if (!S.isSuper && (S.secs[isFamily() ? "familias" : "mensajes"] === false || S.secs.fam_msg === false)) return note("Mensajes no está habilitado por el momento." + others);
+      if (role() === "direccion") {
+        const [sc, lv] = await Promise.all([sb.rpc("dir_scoped"), sb.rpc("act_my_levels")]);
+        S.dirScoped = sc.data === true; S.dirLevels = lv.data ?? [];
+      }
       if (!isFamily()) {
         S.access = check(await sb.from("course_access").select("course_id, can_edit").eq("user_id", S.user.id)) ?? [];
         S.courses = (check(await sb.from("courses").select("*").order("level").order("division")) ?? [])
@@ -655,7 +665,7 @@
       $$("[data-unfam]").forEach((b) => (b.onclick = () => { sel.fams.delete(b.dataset.unfam); paint(); }));
       $("#cm-aud").hidden = kind !== "ann"; $("#cm-add-fam").hidden = kind === "ann";
       $("#cm-tolabel").textContent = kind === "ann" ? "Copia al personal del colegio" : "Para";
-      $("#cm-aud-chips").innerHTML = isStaffRole() && sel.all ? `<span class="mv-chip">Todo el colegio</span>`
+      $("#cm-aud-chips").innerHTML = isStaffRole() && sel.all ? `<span class="mv-chip">${esc(allLabel())}</span>`
         : [...sel.courses].map((id) => `<span class="mv-chip fam">${esc(S.courses.find((c) => c.id === id)?.name ?? id)}</span>`).join("") || `<span class="ph">Elegí los cursos</span>`;
       const nf = sel.fams.size;
       $("#cm-note").textContent = kind === "ann" ? "Lo ven las familias de los cursos elegidos y el personal que copies. Las familias no responden en grupo."
@@ -720,7 +730,7 @@
 
     // Cursos del comunicado.
     $("#cm-aud-pick").onclick = () => {
-      const s = sheet("Familias de", `${isStaffRole() ? `<div class="mv-checks" style="margin-bottom:.7rem"><label class="mv-check"><input type="checkbox" id="ak-all" ${sel.all ? "checked" : ""}><span><b>Todo el colegio</b></span></label></div>` : ""}
+      const s = sheet("Familias de", `${isStaffRole() ? `<div class="mv-checks" style="margin-bottom:.7rem"><label class="mv-check"><input type="checkbox" id="ak-all" ${sel.all ? "checked" : ""}><span><b>${esc(allLabel())}</b></span></label></div>` : ""}
         <div class="mv-checks" id="ak-list">${annCourses.map((c) => `<label class="mv-check"><input type="checkbox" data-c="${c.id}" ${sel.courses.has(c.id) ? "checked" : ""}><span>${esc(c.name)}</span></label>`).join("")}</div>`, { done: "Listo" });
       const sync = () => { const all = $("#ak-all")?.checked; $$("[data-c]", s.el).forEach((x) => (x.disabled = !!all)); $("#ak-list").style.opacity = all ? .45 : 1; };
       $("#ak-all")?.addEventListener("change", sync); sync();
