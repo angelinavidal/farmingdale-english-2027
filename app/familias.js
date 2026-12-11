@@ -52,6 +52,7 @@
     const parts = [`${r.queued} invitaciones en la cola`];
     if (r.already_active) parts.push(`${r.already_active} ya tenían cuenta`);
     if (r.already_pending) parts.push(`${r.already_pending} ya estaban en la cola`);
+    if (r.restricted) parts.push(`${r.restricted} con restricción (no se invitan)`);
     if (r.no_email) parts.push(`${r.no_email} sin email`);
     toast(parts.join(" · "));
     if (r.queued) {

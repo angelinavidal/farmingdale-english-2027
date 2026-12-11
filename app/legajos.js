@@ -101,10 +101,79 @@
         + input("prev_grade", "Último grado cursado", r.prev_grade, { max: 40 }) + input("prev_address", "Dirección", r.prev_address) + input("prev_phone", "Teléfono", r.prev_phone, { max: 40 }));
   }
 
+  // ---------- restricciones de comunicación (045) ----------
+  const LEVELS = { normal: "Normal", separate: "Por separado", info_only: "Solo informativo", none: "Sin comunicación" };
+  const LEVEL_HINT = {
+    normal: "Recibe y escribe como siempre.",
+    separate: "Recibe todo en conversaciones aparte; no ve lo que contesta el otro.",
+    info_only: "Comunicados, informes y portal. Sin mensajes individuales ni escribir.",
+    none: "Nada de este alumno: mensajes (tampoco el historial), comunicados, informes, portal ni invitación.",
+  };
+  const todayAR = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Argentina/Buenos_Aires" });
+  const inForce = (r) => r.valid_from <= todayAR() && (!r.valid_to || r.valid_to >= todayAR());
+  const loadRestrictions = (sid) => fetchAll(() => fa().from("guardian_restrictions").select("*").eq("student_id", sid).is("ended_at", null));
+  const validity = (r) => `desde el ${fmtDate(r.valid_from)}${r.valid_to ? ` hasta el ${fmtDate(r.valid_to)}` : ""}`;
+
+  function restrictionsPanel(s, gs, rows, roleOf, shared) {
+    const dir = S.profile?.role === "direccion";
+    const el = $("#lg-restr");
+    if (!gs.length) return (el.innerHTML = "");
+    el.innerHTML = card("Comunicación con cada responsable", `
+      ${shared ? '<p class="banner">Hay responsables que comparten la misma cuenta: no se los puede separar y vale la restricción más estricta. Conviene que cada uno tenga su email.</p>' : ""}
+      ${gs.map((g) => { const r = rows.find((x) => x.guardian_id === g.id), level = r?.level ?? "normal";
+        const status = r ? `<span class="chip ${level === "separate" ? "info" : "alert"}">${LEVELS[level]}</span> <span class="hint">${validity(r)}${inForce(r) ? "" : " · no está vigente"}</span>` : '<span class="chip ok">Normal</span>';
+        return `<div class="restr" data-g="${g.id}"><div class="restr-head"><b>${esc(g.last_name)}, ${esc(g.first_name)}</b> <span class="hint">${esc(roleOf(g).relation)}</span><span class="spacer"></span>${status}${dir ? ' <button data-redit>Cambiar</button>' : ""}</div>
+          ${r ? `<p class="restr-why">${esc(r.reason)}${r.doc_path ? ` · <button class="link" data-rdoc="${r.id}">Ver respaldo</button>` : ""}</p>` : ""}
+          ${dir ? `<div class="restr-form" hidden><div class="leg-fields">
+              ${select("level", "Comunicación", Object.entries(LEVELS), level, { empty: false })}
+              ${input("from", "Desde", r?.valid_from ?? todayAR(), { type: "date" })}
+              ${input("to", "Hasta (vacío: sin fecha de fin)", r?.valid_to ?? "", { type: "date" })}
+              ${area("reason", "Motivo o resolución *", r?.reason ?? "")}
+              <label class="leg-wide">Respaldo (oficio o resolución; PDF, JPG o PNG, hasta 10 MB)<input type="file" data-rfile accept=".pdf,.jpg,.jpeg,.png"></label>
+            </div><p class="hint" data-rhint>${LEVEL_HINT[level]}</p><button class="primary" data-rsave>Guardar</button></div>` : ""}</div>`; }).join("")}
+      <p class="hint">${dir ? "Se aplica a este alumno, en Mensajes, informes y portal." : "Solo Dirección puede cambiarlas."}</p>`);
+    $$("[data-redit]", el).forEach((b) => (b.onclick = () => { const f = $(".restr-form", b.closest(".restr")); f.hidden = !f.hidden; }));
+    $$("[data-rdoc]", el).forEach((b) => (b.onclick = () => run(async () => {
+      const r = rows.find((x) => x.id === b.dataset.rdoc);
+      const { signedUrl } = check(await sb.storage.from("legajos").createSignedUrl(r.doc_path, 60));
+      Object.assign(document.createElement("a"), { href: signedUrl, target: "_blank", rel: "noopener" }).click();
+    })));
+    $$(".restr", el).forEach((box) => {
+      const f = $(".restr-form", box); if (!f) return;
+      const val = (k) => $(`[data-f="${k}"]`, f).value.trim();
+      $('[data-f="level"]', f).onchange = (e) => ($("[data-rhint]", f).textContent = LEVEL_HINT[e.target.value]);
+      $("[data-rsave]", f).onclick = () => run(async () => {
+        const g = gs.find((x) => x.id === box.dataset.g), prev = rows.find((x) => x.guardian_id === g.id);
+        const level = val("level"), file = $("[data-rfile]", f).files[0];
+        if (level !== "normal" && !val("reason")) return toast("Escribí el motivo.", true);
+        if (level !== "normal" && val("to") && val("to") < val("from")) return toast("La fecha 'hasta' es anterior a 'desde'.", true);
+        let path = prev?.doc_path ?? null, name = prev?.doc_name ?? null, uploaded = null;
+        if (file && level !== "normal") {
+          const ext = file.name.split(".").pop().toLowerCase();
+          if (!["pdf", "jpg", "jpeg", "png"].includes(ext)) return toast("Solo PDF, JPG o PNG.", true);
+          if (file.size > 10485760) return toast("El archivo supera los 10 MB.", true);
+          path = uploaded = `s/${s.id}/restr-${crypto.randomUUID()}.${ext}`; name = file.name.slice(-200);
+        }
+        if (!confirm(`${g.first_name} ${g.last_name}: ${LEVELS[level]}.\n${LEVEL_HINT[level]}\n¿Guardar?`)) return;
+        if (uploaded) check(await sb.storage.from("legajos").upload(uploaded, file));
+        const res = await fa().rpc("set_restriction", { p_student: s.id, p_guardian: g.id, p_level: level, p_reason: val("reason") || null,
+          p_from: val("from") || null, p_to: val("to") || null, p_doc_path: path, p_doc_name: name });
+        if (res.error && uploaded) await sb.storage.from("legajos").remove([uploaded]);
+        check(res);
+        const role = roleOf(g);
+        if (level === "none" && role.can_pick_up && confirm(`${g.first_name} todavía figura como "Puede retirar" a ${s.first_name ?? "este alumno"}. ¿Quitarle también ese permiso?`)) {
+          check(await fa().from("student_guardians").upsert({ student_id: s.id, guardian_id: g.id, relation: role.relation,
+            financial: role.financial, emergency: role.emergency, can_pick_up: false }, { onConflict: "student_id,guardian_id" }));
+        }
+        toast("Guardado"); X().renderFam();
+      });
+    });
+  }
+
   // Responsables: la ficha de familia de siempre + roles de cada alumno + personas autorizadas a retirar.
   async function responsables(s, el) {
     const { famData } = X();
-    el.innerHTML = `<div id="ff-detail"></div><div id="lg-roles"></div><div id="lg-pick"></div>`;
+    el.innerHTML = `<div id="lg-restr"></div><div id="ff-detail"></div><div id="lg-roles"></div><div id="lg-pick"></div>`;
     await X().renderFamilyDetail(s.id);
     const fams = famData.links.filter((l) => l.student_id === s.id).map((l) => l.family_id);
     const gs = famData.guardians.filter((g) => fams.includes(g.family_id));
@@ -123,6 +192,9 @@
         financial: val("financial").checked, emergency: val("emergency").checked, can_pick_up: val("can_pick_up").checked }, { onConflict: "student_id,guardian_id" }));
       toast("Guardado"); X().renderFam();
     }))));
+    const [restr, access] = await Promise.all([loadRestrictions(s.id), gs.length ? fa().rpc("guardian_access", { p_guardian_ids: gs.map((g) => g.id) }).then(check) : []]);
+    const users = (access ?? []).map((a) => a.user_id).filter(Boolean);
+    restrictionsPanel(s, gs, restr, roleOf, new Set(users).size < users.length);
     const today = new Date().toLocaleDateString("sv-SE");
     $("#lg-pick").innerHTML = card("Autorizados a retirar", `<div class="table-wrap"><table><tbody>
       ${gs.filter((g) => roleOf(g).can_pick_up).map((g) => `<tr><td>${esc(g.last_name)}, ${esc(g.first_name)}</td><td>${esc(roleOf(g).relation)}</td><td>${esc(g.dni ?? "")}</td><td>${esc(g.phone ?? "")}</td><td><span class="chip">Responsable</span></td><td></td></tr>`).join("")}
@@ -186,7 +258,7 @@
     })));
   }
 
-  const TABLE = { student_records: "Datos del legajo", student_health: "Salud", student_documents: "Documentos", authorized_pickups: "Autorizados a retirar", student_guardians: "Roles de responsables", family_students: "Grupo familiar", guardians: "Responsables" };
+  const TABLE = { student_records: "Datos del legajo", student_health: "Salud", student_documents: "Documentos", authorized_pickups: "Autorizados a retirar", student_guardians: "Roles de responsables", family_students: "Grupo familiar", guardians: "Responsables", guardian_restrictions: "Restricciones de comunicación" };
   const ACTION = { INSERT: "Creado", UPDATE: "Modificado", DELETE: "Borrado" };
   async function historial(s, el) {
     const rows = check(await fa().rpc("legajo_history", { p_student: s.id })) ?? [];
@@ -199,11 +271,13 @@
     const { famData, box, F } = X();
     const fams = famData.links.filter((l) => l.student_id === s.id).map((l) => famData.families.find((f) => f.id === l.family_id)).filter(Boolean);
     const gs = famData.guardians.filter((g) => fams.some((f) => f.id === g.family_id));
-    const [sum, rec, health, acc, links] = await Promise.all([
+    const [sum, rec, health, acc, links, restr] = await Promise.all([
       summaries([s.id]), one("student_records", s.id), one("student_health", s.id),
       gs.length ? fa().rpc("guardian_access", { p_guardian_ids: gs.map((g) => g.id) }).then(check) : [],
       fetchAll(() => fa().from("student_guardians").select("*").eq("student_id", s.id)),
+      loadRestrictions(s.id),
     ]);
+    const limits = restr.filter(inForce).map((r) => { const g = gs.find((x) => x.id === r.guardian_id); return g ? `${esc(g.first_name)} ${esc(g.last_name)}: <b>${LEVELS[r.level]}</b>` : ""; }).filter(Boolean);
     const m = sum[s.id], st = m.file_status, dir = S.profile?.role === "direccion";
     const withUser = new Set((acc ?? []).filter((a) => a.user_id).map((a) => a.guardian_id));
     const role = (g, k) => (links.find((l) => l.guardian_id === g.id) ?? g)[k];
@@ -216,6 +290,7 @@
           <div><h2>${esc(s.full_name)}</h2><span class="hint">DNI ${esc(rec.dni ?? "sin cargar")} · ${esc(X().courseName(s.course_id))}${fams.length ? " · " + fams.map(code).join(" / ") : ""}</span></div>
           <span class="spacer"></span>${chip(st)} <span class="chip">${ACAD[rec.academic_status ?? "active"]}</span></div>
         ${st === "observed" ? `<p class="banner">Observación de Dirección: ${esc(rec.review_note)}</p>` : ""}
+        ${limits.length ? `<p class="banner restr-banner">🔒 Comunicación con restricciones · ${limits.join(" · ")} <button class="link" data-sec="1">Ver</button></p>` : ""}
         <div class="leg-head" style="margin-top:.8rem">${bar(m.pct)}<span class="spacer"></span><button data-att ${sectionOn("fam_asis") ? "" : "hidden"}>Ver asistencia</button> ${actions}</div></div>
       <div class="leg-secs">${SECS.map((n, i) => `<button data-sec="${i}" class="${i === L.sec ? "on" : ""}">${n}${i < 5 ? (m.pending.some((p) => p.s === i) ? ' <i class="leg-dot">●</i>' : ' <i class="leg-ok">✓</i>') : ""}</button>`).join("")}</div>
       <div class="leg-layout"><div id="lg-body"></div><aside>

@@ -2,13 +2,13 @@
 // copia en JavaScript las reglas de la base (permisos, flujo de informes, importación). ?role=preceptoria
 (function () {
   const T = window.MOCK_DB;
-  const TABLES = ["settings", "days_off", "attendance", "attendance_days", "families", "guardians", "family_students", "monthly_reports", "email_queue", "invites", "conversations", "conv_staff", "messages", "conv_reads", "events", "student_guardians", "student_records", "student_health", "authorized_pickups", "document_types", "student_documents"];
+  const TABLES = ["settings", "days_off", "attendance", "attendance_days", "families", "guardians", "family_students", "monthly_reports", "email_queue", "invites", "conversations", "conv_staff", "messages", "conv_reads", "events", "student_guardians", "student_records", "student_health", "authorized_pickups", "document_types", "student_documents", "guardian_restrictions"];
   for (const t of TABLES) T["familias." + t] ??= [];
   const F = (t) => T["familias." + t];
   F("settings").push({ id: 1, late_weight: 0.5, early_weight: 0.5, yearly_limit: 20, warn_pct: 80, mail_from_name: "Farmingdale College", mail_reply_to: null, auto_send: false, auto_send_day: 5, daily_limit: 280, invite_hourly_limit: 25, mail_enabled: new URLSearchParams(location.search).get("mail") !== "0" });
   const KEY = { settings: ["id"], days_off: ["date"], attendance: ["student_id", "date"], attendance_days: ["course_id", "date"],
     families: ["id"], guardians: ["id"], family_students: ["family_id", "student_id"], monthly_reports: ["id"], email_queue: ["id"], invites: ["id"], conversations: ["id"], messages: ["id"], events: ["id"], conv_staff: ["conversation_id", "user_id"], conv_reads: ["conversation_id", "user_id"],
-    student_guardians: ["student_id", "guardian_id"], student_records: ["student_id"], student_health: ["student_id"], authorized_pickups: ["id"], document_types: ["key"], student_documents: ["id"] };
+    guardian_restrictions: ["id"], student_guardians: ["student_id", "guardian_id"], student_records: ["student_id"], student_health: ["student_id"], authorized_pickups: ["id"], document_types: ["key"], student_documents: ["id"] };
   const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const weekend = (s) => { const [y, m, d] = s.split("-").map(Number); return [0, 6].includes(new Date(y, m - 1, d).getDay()); };
   const norm = (t) => String(t ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
@@ -102,6 +102,7 @@
   const name = (uid) => { const p = T.profiles.find((x) => x.id === uid); if (p) return p.full_name || p.email; const g = F("guardians").find((x) => x.user_id === uid); return g ? g.first_name + " " + g.last_name : "—"; };
   const isFamUser = (uid) => uid === "u-familia" || F("guardians").some((g) => g.user_id === uid && !T.profiles.some((p) => p.id === uid && p.role !== "familia"));
   const teach = (ctx, edit) => T.course_access.filter((a) => a.user_id === ctx.uid && (a.can_edit || !edit)).map((a) => a.course_id);
+  const levelOf = (g, s) => F("guardian_restrictions").find((r) => r.guardian_id === g && r.student_id === s && !r.ended_at)?.level ?? "normal";
   function canSee(ctx, c) {
     const role = ctx.me().role;
     if (role === "direccion") return true;
@@ -246,6 +247,13 @@
       }
       return { data: out, error: null };
     }
+    if (f === "set_restriction") {
+      if (role !== "direccion") return fail("Solo Dirección carga o levanta restricciones.");
+      for (const r of F("guardian_restrictions")) if (r.student_id === args.p_student && r.guardian_id === args.p_guardian && !r.ended_at) r.ended_at = new Date().toISOString();
+      if (args.p_level !== "normal") F("guardian_restrictions").push({ id: crypto.randomUUID(), student_id: args.p_student, guardian_id: args.p_guardian, level: args.p_level, reason: args.p_reason,
+        valid_from: args.p_from, valid_to: args.p_to, doc_path: args.p_doc_path, doc_name: args.p_doc_name, ended_at: null });
+      return { data: null, error: null };
+    }
     if (f === "families_of_course") {
       if (!["direccion", "preceptoria"].includes(role) && !teach(ctx, false).includes(args.p_course)) return { data: [], error: null };
       const out = [];
@@ -253,7 +261,9 @@
         for (const l of F("family_students").filter((x) => x.student_id === s.id)) {
           const gs = F("guardians").filter((g) => g.family_id === l.family_id);
           out.push({ student_id: s.id, student_name: s.full_name, family_id: l.family_id, family_name: F("families").find((x) => x.id === l.family_id)?.name, guardians: gs.map((g) => `${g.first_name} ${g.last_name} (${g.relation})`).join(", "), with_app: gs.filter((g) => g.user_id).length,
-            guardian_list: gs.map((g) => ({ id: g.id, name: `${g.first_name} ${g.last_name}`, relation: g.relation, with_app: !!g.user_id })) });
+            guardian_list: gs.map((g) => ({ id: g.id, name: `${g.first_name} ${g.last_name}`, relation: g.relation, with_app: !!g.user_id,
+              blocked: ["none", "info_only"].includes(levelOf(g.id, s.id)), separate: gs.some((x) => levelOf(x.id, s.id) === "separate"),
+              level: ["direccion", "preceptoria"].includes(role) ? levelOf(g.id, s.id) : null })) });
         }
       return { data: out, error: null };
     }

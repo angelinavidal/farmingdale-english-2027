@@ -563,7 +563,7 @@
     } else if (isFamily() && th.kind === "announcement") {
       foot.innerHTML = `<div class="mv-reply"><div class="mv-reply-note"><span>Los comunicados no se responden en grupo.</span><button id="r-private">Responder en privado</button></div></div>`;
       $("#r-private").onclick = () => run(() => composeFamily({ subject: "Re: " + th.subject, to: th.created_by }));
-    } else foot.innerHTML = `<div class="mv-reply"><div class="mv-reply-note"><span>Solo lectura.</span></div></div>`;
+    } else { const fam = isFamily(); foot.innerHTML = `<div class="mv-reply"><div class="mv-reply-note"><span>${th.block === "nobody" ? "Hay una restricción en el legajo: esta conversación ya no le llega a ningún responsable." : th.block === "shared" ? "Los padres se comunican por separado: esta conversación compartida quedó solo de lectura. Escribí un mensaje nuevo y se crea uno para cada uno." : fam ? "Esta conversación es solo de lectura. Si necesitás, escribí un mensaje nuevo." : "Solo lectura."}</span></div></div>`; }
   }
 
   // ============================================================
@@ -683,14 +683,17 @@
       let fams = [];
       const label = (f) => `${f.family_name} (${f.student_name})`;
       // Al elegir una familia le llega a todos sus tutores; se puede dejar solo al padre o a la madre.
-      const pick = (f) => sel.fams.set(f.family_id, { student_id: f.student_id, label: label(f), all: f.guardian_list ?? [], guard: new Set((f.guardian_list ?? []).map((g) => g.id)) });
+      // Los bloqueados por una restricción del legajo no se pueden tildar (el motivo solo lo ven Dirección y Preceptoría).
+      const locked = (f) => !!f.guardian_list?.length && f.guardian_list.every((g) => g.blocked);
+      const lock = (g) => `🔒 ${{ none: "sin comunicación", info_only: "solo informativo" }[g.level] ?? "no disponible"}`;
+      const pick = (f) => sel.fams.set(f.family_id, { student_id: f.student_id, label: label(f), all: f.guardian_list ?? [], guard: new Set((f.guardian_list ?? []).filter((g) => !g.blocked).map((g) => g.id)) });
       const draw = () => {
         const q = norm($("#fk-q").value.trim());
         const hits = fams.filter((f) => !q || norm(`${f.student_name} ${f.family_name}`).includes(q));
         $("#fk-list").innerHTML = fams.length ? `${!q ? `<button class="mv-add" id="fk-all" style="margin:0 0 .5rem">Elegir todas las familias del curso (${fams.length})</button>` : ""}
           <div class="mv-checks">${hits.map((f) => { const sf = sel.fams.get(f.family_id);
-            return `<label class="mv-check"><input type="checkbox" data-f="${f.family_id}" ${sf ? "checked" : ""}><span>${esc(f.student_name)}<small>Familia ${esc(f.family_name)}${f.with_app ? "" : " · todavía sin la app"}</small></span></label>`
-              + (sf && sf.all.length > 1 ? `<div class="mv-guard"><small>Le llega a:</small>${sf.all.map((g) => `<label class="mv-check"><input type="checkbox" data-g="${f.family_id}|${g.id}" ${sf.guard.has(g.id) ? "checked" : ""}><span>${esc(g.relation)}<small>${esc(g.name)}${g.with_app ? "" : " · todavía sin la app"}</small></span></label>`).join("")}</div>` : ""); }).join("") || `<p class="mv-empty">Sin resultados.</p>`}</div>`
+            return `<label class="mv-check"><input type="checkbox" data-f="${f.family_id}" ${sf ? "checked" : ""} ${locked(f) ? "disabled" : ""}><span>${esc(f.student_name)}<small>Familia ${esc(f.family_name)}${locked(f) ? " · 🔒 no disponible" : f.with_app ? "" : " · todavía sin la app"}</small></span></label>`
+              + (sf && (sf.all.length > 1 || sf.all.some((g) => g.blocked)) ? `<div class="mv-guard"><small>Le llega a:</small>${sf.all.map((g) => `<label class="mv-check"><input type="checkbox" data-g="${f.family_id}|${g.id}" ${sf.guard.has(g.id) ? "checked" : ""} ${g.blocked ? "disabled" : ""}><span>${esc(g.relation)}<small>${esc(g.name)}${g.blocked ? " · " + lock(g) : g.with_app ? "" : " · todavía sin la app"}</small></span></label>`).join("")}${sf.all[0]?.separate ? "<small>Van por separado: un mensaje para cada uno.</small>" : ""}</div>` : ""); }).join("") || `<p class="mv-empty">Sin resultados.</p>`}</div>`
           : `<p class="mv-empty">No hay familias cargadas en este curso.</p>`;
         $$("[data-f]", s.el).forEach((c) => (c.onchange = () => {
           const f = fams.find((x) => x.family_id === c.dataset.f);
@@ -701,7 +704,7 @@
           const [famId, gId] = c.dataset.g.split("|"), sf = sel.fams.get(famId);
           if (c.checked) sf.guard.add(gId); else if (sf.guard.size > 1) sf.guard.delete(gId); else { c.checked = true; toast("Tiene que llegarle al menos a un tutor.", true); }
         }));
-        $("#fk-all")?.addEventListener("click", () => { fams.forEach(pick); draw(); });
+        $("#fk-all")?.addEventListener("click", () => { fams.filter((f) => !locked(f)).forEach(pick); draw(); });
       };
       const load = () => run(async () => { $("#fk-list").innerHTML = `<p class="mv-loading">Cargando…</p>`; fams = check(await fa().rpc("families_of_course", { p_course: $("#fk-course").value })) ?? []; draw(); });
       $("#fk-course").onchange = load; $("#fk-q").oninput = draw; load();

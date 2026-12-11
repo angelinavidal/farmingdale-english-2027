@@ -290,6 +290,7 @@
     select() { if (this.op === "select") this.op = "select"; this.ret = true; return this; }
     eq(c, v) { this.f.push((r) => r[c] == v); return this; }
     in(c, v) { this.f.push((r) => v.includes(r[c])); return this; }
+    is(c, v) { this.f.push((r) => (r[c] ?? null) === v); return this; }
     lte(c, v) { this.f.push((r) => r[c] != null && (typeof v === "string" ? String(r[c]) <= v : Number(r[c]) <= v)); return this; }
     lt(c, v) { this.f.push((r) => r[c] != null && (typeof v === "string" ? String(r[c]) < v : Number(r[c]) < v)); return this; }
     gte(c, v) { this.f.push((r) => r[c] != null && (typeof v === "string" ? String(r[c]) >= v : Number(r[c]) >= v)); return this; }
