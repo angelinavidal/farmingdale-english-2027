@@ -7,6 +7,9 @@
 (function () {
   const M = { box: "inbox", unreadOnly: false, conv: null, q: "", onlyMine: false, calMonth: null, calCourse: "" };
   const fa = () => sb.schema("familias");
+  // La base arma los textos de los comunicados con "Junior / Senior": en la vista Castellano son "Primaria / Secundaria".
+  const deptNames = (t) => (S.dept === "es" ? String(t ?? "").replace(/\bJunior (?=\d[AB])/g, "Primaria ").replace(/\bSenior (?=\d[AB])/g, "Secundaria ") : t);
+  const deptRows = (rows) => rows.map((c) => (c.kind === "announcement" ? { ...c, title: deptNames(c.title) } : c));
   const BUCKET = "familias-adjuntos";
   const role = () => S.profile?.role;
   const isFamily = () => role() === "familia";
@@ -151,7 +154,7 @@
     const rows = check(await fa().rpc("export_messages", { p_conv: conv ?? null })) ?? [];
     if (!rows.length) return toast("No hay mensajes para exportar.", true);
     const head = ["Tipo", "Asunto", "Familia", "Alumno", "Destinatarios", "Fecha", "Autor", "Mensaje", "Adjuntos", "Estado"];
-    const line = (r) => [r.tipo, r.asunto, r.familia, r.alumno, r.destinatarios, full(r.fecha), r.autor, r.mensaje, r.adjuntos, r.estado]
+    const line = (r) => [r.tipo, r.asunto, r.familia, r.alumno, r.tipo === "Comunicado" ? deptNames(r.destinatarios) : r.destinatarios, full(r.fecha), r.autor, r.mensaje, r.adjuntos, r.estado]
       .map((c) => `"${String(c ?? "").replace(/"/g, '""')}"`).join(";");
     const csv = "﻿" + [head.join(";"), ...rows.map(line)].join("\r\n");
     const a = document.createElement("a");
@@ -181,9 +184,9 @@
     : [["inbox", "Bandeja de entrada"], ["announcements", "Comunicados"], ["scheduled", "Programados"], ["drafts", "Borradores"]];
   const loadBox = async () => {
     const mine = isDirRole() && M.onlyMine;
-    if (M.box !== "inbox") return check(await fa().rpc("inbox", { p_box: M.box, p_only_mine: mine })) ?? [];
+    if (M.box !== "inbox") return deptRows(check(await fa().rpc("inbox", { p_box: M.box, p_only_mine: mine })) ?? []);
     const [msgs, anns] = await Promise.all([fa().rpc("inbox", { p_box: "inbox", p_only_mine: mine }), fa().rpc("inbox", { p_box: "announcements", p_only_mine: mine })]);
-    return [...(check(msgs) ?? []), ...(check(anns) ?? [])].sort((a, b) => String(b.last_at ?? "").localeCompare(String(a.last_at ?? "")));
+    return deptRows([...(check(msgs) ?? []), ...(check(anns) ?? [])]).sort((a, b) => String(b.last_at ?? "").localeCompare(String(a.last_at ?? "")));
   };
 
   // Grupos de la bandeja por fecha del último mensaje.
@@ -288,6 +291,7 @@
 
   async function renderThread(root, el, conv) {
     const th = check(await fa().rpc("thread", { p_conv: M.conv }));
+    th.audience_label = deptNames(th.audience_label);
     await fa().rpc("mark_read", { p_conv: M.conv });
     const fam = isFamily(), narrow = !!root.querySelector(".msg-wrap.narrow");
     const staffNames = th.staff.join(", ");
