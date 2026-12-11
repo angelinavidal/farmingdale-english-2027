@@ -1815,7 +1815,7 @@ async function renderAdmin() {
         <td>${esc(u.full_name || "—")}<br><span class="hint">${isNoMail(u.email) ? "usuario: " + esc(shownUser(u.email)) + " · sin email" : esc(u.email)}</span></td>
         <td>${u.role ? esc(roleLabelOf(u)) + (u.custom_role_id ? `<br><span class="hint">base: ${ROLE_LABEL[u.role]}</span>` : "") : '<span class="hint">sin rol</span>'}${u.active ? "" : " · inactivo"}</td>
         <td>${u.role === "direccion" ? '<span class="chip edit">Todos (edición)</span>' : u.role === "preceptoria" ? '<span class="chip">Todos (asistencia y familias)</span>' :
-          (accBy[u.id] ?? []).sort((a, b) => (a.department ?? "en").localeCompare(b.department ?? "en") || a.course_id.localeCompare(b.course_id)).map((a) => `<span class="chip ${a.can_edit ? "edit" : ""}" title="${a.department === "es" ? "Castellano" : "Inglés"}">${a.department === "es" ? "Cast. " : ""}${esc(a.course_id)}${a.can_edit ? " ✎" : ""}</span>`).join("") || '<span class="hint">ninguno</span>'}</td>
+          (accBy[u.id] ?? []).sort((a, b) => (a.department ?? "en").localeCompare(b.department ?? "en") || a.course_id.localeCompare(b.course_id)).map((a) => `<span class="chip ${a.can_edit ? "edit" : ""}" title="${a.department === "es" ? "Castellano" : "Inglés"}">${a.department === "es" ? "Cast. " + esc(courseLabel(S.courses.find((c) => c.id === a.course_id), "es") || a.course_id) : esc(a.course_id)}${a.can_edit ? " ✎" : ""}</span>`).join("") || '<span class="hint">ninguno</span>'}</td>
         <td class="num"><div class="row-actions">${u.active && u.role && u.id !== S.user.id && (u.role !== "direccion" || S.isSuper)
           ? `<button data-view-as="${u.id}" title="Abre en una pestaña nueva la sesión de este usuario">Ver como</button>`
           : `<button class="slot" tabindex="-1" aria-hidden="true">Ver como</button>`}<button data-edit="${u.id}">Editar</button></div></td></tr>`).join("")}</tbody>
@@ -1890,7 +1890,7 @@ function editUser(u, acc) {
   const gridCourses = (d) => S.courses.filter((c) => courseInDept(c, d) && (!S.dirScoped || (S.dirLevels ?? []).includes(c.stage === "jardin" ? "jardin" : c.stage + "_" + d)));
   const grid = (d) => !gridCourses(d).length ? "" : `<h4 style="margin:.8rem 0 .2rem">${d === "es" ? "Departamento de Castellano" : "English Department"}</h4>
       <div class="toolbar" style="margin:.2rem 0"><button data-all="none" data-dept="${d}">Ninguno</button><button data-all="read" data-dept="${d}">Todos solo lectura</button><button data-all="edit" data-dept="${d}">Todos con edición</button></div>
-      <div class="grid-access">${gridCourses(d).map((c) => { const v = cur[d + ":" + c.id]; return `<div>${esc(c.name)}
+      <div class="grid-access">${gridCourses(d).map((c) => { const v = cur[d + ":" + c.id]; return `<div>${esc(courseLabel(c, d))}
         <select data-course="${c.id}" data-dept="${d}" class="acc-sel acc-${v === "edit" ? "edit" : v === "read" ? "read" : "none"}"><option value="">Sin acceso</option><option value="read" ${v === "read" ? "selected" : ""}>Solo lectura</option><option value="edit" ${v === "edit" ? "selected" : ""}>Edición</option></select></div>`; }).join("")}</div>`;
   const self = u.id === S.user.id;
   const box = $("#user-editor");
