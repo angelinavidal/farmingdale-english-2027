@@ -1172,3 +1172,37 @@ body.side-mini .sn-find { justify-content: center; }
 .nx-find-it small { margin-left: auto; color: var(--muted); font-size: 12px; }
 .nx-find-it.on, .nx-find-it:hover { background: #F1F1EE; }
 .nx-find-tip { padding: .5rem 1.05rem; border-top: 1px solid var(--line); font-size: 12px; color: #9A9A93; }
+
+/* ============================================================
+   Contactos (docentes y Consulta), Diseño A: tarjeta por alumno
+   ============================================================ */
+.ct-wrap { font-family: Inter, -apple-system, "Segoe UI", Arial, sans-serif; color: #1C1C1A; }
+.ct-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.ct-bar select, .ct-bar label { margin: 0; }
+.ct-search { flex: 1; min-width: 220px; max-width: 380px; }
+.ct-search input { width: 100%; margin: 0; border: 1px solid #EAEAE7; border-radius: 9px; padding: .5rem .75rem; background: #fff; }
+.ct-search input:focus { outline: none; border-color: #0F766E; box-shadow: 0 0 0 3px rgba(15,118,110,.12); }
+.ct-count { margin-left: auto; font-size: .82rem; color: #6E6E68; }
+.ct-note { margin: .6rem 0 1rem; font-size: .82rem; color: #6E6E68; }
+.ct-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: .8rem; }
+.ct-card { background: #fff; border: 1px solid #EAEAE7; border-radius: 12px; padding: .8rem .9rem .3rem; }
+.ct-card[hidden] { display: none; }
+.ct-card header { display: flex; align-items: center; gap: .6rem; padding-bottom: .55rem; border-bottom: 1px solid #F0F0EC; }
+.ct-card h3 { margin: 0; font-size: .95rem; font-weight: 600; }
+.ct-av { width: 30px; height: 30px; border-radius: 50%; background: #E9F4F2; color: #0F766E; display: grid; place-items: center; font-size: .7rem; font-weight: 600; flex: none; }
+.ct-person { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: .8rem; padding: .55rem 0; }
+.ct-tags { display: flex; flex-wrap: wrap; gap: .25rem; margin-top: .2rem; }
+.ct-tags:empty { display: none; }
+.ct-person + .ct-person { border-top: 1px dashed #EAEAE7; }
+.ct-pname { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .45rem; min-width: 0; }
+.ct-pname b { font-weight: 500; font-size: .9rem; }
+.ct-pname span { font-size: .78rem; color: #6E6E68; }
+.ct-tag { font-style: normal; font-size: .68rem; font-weight: 500; border-radius: 99px; padding: .05rem .45rem; }
+.ct-tag.em { background: #FEF2F2; color: #B42318; }
+.ct-tag.pk { background: #EFF4FF; color: #2557D6; }
+.ct-phones { display: flex; flex-direction: column; align-items: flex-end; gap: .1rem; }
+.ct-tel { font-variant-numeric: tabular-nums; font-size: .88rem; color: #0F766E; text-decoration: none; white-space: nowrap; }
+.ct-tel:hover { text-decoration: underline; }
+.ct-tel + .ct-tel { color: #6E6E68; font-size: .8rem; }
+.ct-none { color: #9A9A93; font-size: .82rem; margin: .5rem 0; }
+@media (max-width: 640px) { .ct-count { margin-left: 0; } }
