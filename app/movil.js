@@ -125,13 +125,13 @@
   // Otras secciones de la app completa a las que tiene acceso (misma regla que el inicio de la app completa).
   // Se abren en la app completa, que en el celular muestra un botón para volver a Mensajes.
   const SECTIONS = [["super", "Super Administrador"], ["evaluaciones", "Student Assessment & Progress"], ["planificacion", "Curriculum & Planning"],
-    ["familias", "Families & Attendance"], ["admin", "Administrator"]];
+    ["familias", "Families & Attendance"], ["admisiones", "Admisiones"], ["admin", "Administrator"]];
   function otherSections() {
     const r = role();
     if (!r || r === "familia") return [];
     const on = (k) => S.isSuper || S.secs?.[k] !== false;
     const ok = { super: S.isSuper, evaluaciones: !["impresion", "preceptoria"].includes(r) && on("evaluaciones"), planificacion: r !== "preceptoria" && on("planificacion"),
-      familias: r !== "impresion" && on("familias"), admin: r === "direccion" && on("admin") };
+      familias: r !== "impresion" && on("familias"), admisiones: ["direccion", "preceptoria"].includes(r) && on("admisiones"), admin: r === "direccion" && on("admin") };
     return SECTIONS.filter(([k]) => ok[k]);
   }
 

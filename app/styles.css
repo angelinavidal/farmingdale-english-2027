@@ -931,3 +931,26 @@ button.chip.linkchip { border: 0; cursor: pointer; font-weight: 600; }
 @media (max-width: 1440px) { .topbar:has(.sel) .nexo-brand span, .topbar:has(.sel) .brand-sub { display: none; } }
 @media (max-width: 560px) { .nexo-brand span { display: none; } .brand-sep { display: none; } }
 @media print { .nexo-brand, .brand-sep { display: none; } }
+
+/* Admisiones (046) */
+#adm-main { max-width: 1400px; margin: 0 auto; padding: 1rem; }
+.adm-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .7rem; margin-bottom: .9rem; }
+.adm-kpi { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: .7rem .9rem; font-size: .86rem; }
+.adm-kpi b { display: block; font-size: 1.6rem; color: var(--navy); }
+.adm-kpi b.bad { color: #8c2f2f; }
+.adm-board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(185px, 1fr); gap: .6rem; overflow-x: auto; padding-bottom: .5rem; margin-bottom: .9rem; }
+.adm-col { background: var(--off); border-radius: 12px; padding: .5rem; min-height: 120px; }
+.adm-col h3 { display: flex; justify-content: space-between; font-size: .86rem; margin: 0 0 .5rem; }
+.adm-lead { display: flex; flex-direction: column; align-items: flex-start; gap: .15rem; width: 100%; text-align: left; margin-bottom: .45rem; padding: .5rem .6rem; border-radius: 10px; white-space: normal; }
+.adm-lead.late { border-left: 4px solid #c0392b; }
+.adm-gone { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: .5rem; margin-top: .6rem; }
+.adm-steps { display: flex; flex-wrap: wrap; gap: .3rem; margin: .7rem 0; }
+.adm-steps span { padding: .2rem .6rem; border-radius: 99px; background: var(--off); font-size: .8rem; }
+.adm-steps span.done { background: #e5f3ea; color: var(--ok); }
+.adm-steps span.now { background: var(--navy); color: #fff; }
+.adm-res { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .8rem; padding-top: .8rem; border-top: 1px solid var(--line); }
+.adm-two { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: .9rem; align-items: start; }
+@media (max-width: 800px) { .adm-two { grid-template-columns: 1fr; } }
+#adm-main textarea { width: 100%; }
+.adm-log { padding-left: 1rem; margin: 0; font-size: .86rem; }
+.adm-num { width: 5.2rem; text-align: right; }

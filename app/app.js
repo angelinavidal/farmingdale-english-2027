@@ -156,7 +156,7 @@ const subjectName = (id) => (S.allSubjects ?? S.subjects).find((s) => s.id === i
 const avgSubjects = () => S.subjects.filter((s) => s.in_official_avg);
 
 function show(view) {
-  for (const v of ["login", "password", "pending", "hub", "super", "plan", "admin", "app", "fam", "portal", "actos"]) $("#view-" + v).hidden = v !== view;
+  for (const v of ["login", "password", "pending", "hub", "super", "plan", "admin", "app", "fam", "portal", "actos", "adm"]) $("#view-" + v).hidden = v !== view;
 }
 
 // ---------- usuarios sin email ----------
@@ -326,7 +326,7 @@ function showViewAsBar() {
 function paintWho() {
   const name = S.profile?.full_name || S.profile?.email || "";
   const role = S.isSuper ? "Super Administrador" : S.customRole?.name ?? ROLE_LABEL[S.profile?.role] ?? "";
-  for (const p of ["", "super-", "hub-", "plan-", "admin-", "fam-", "actos-"]) {
+  for (const p of ["", "super-", "hub-", "plan-", "admin-", "fam-", "actos-", "adm-"]) {
     $("#" + p + "who-name").textContent = name;
     $("#" + p + "who-role").textContent = role;
   }
@@ -402,6 +402,7 @@ const roleSections = (role) => ({
   familias: role !== "impresion", mensajes: role !== "impresion", admin: role === "direccion",
   familias_es: role !== "impresion", admin_es: role === "direccion", eval_es: !["impresion", "preceptoria"].includes(role), plan_es: !["impresion", "preceptoria"].includes(role),
   actos: !!S.actAccess && !["impresion", "familia"].includes(role),
+  admisiones: ["direccion", "preceptoria"].includes(role),
 });
 function paintHubCards() {
   const allowed = roleSections(S.profile?.role);
@@ -421,6 +422,7 @@ const SECTION_LIST = [
     ["fam_asis", "Asistencia"], ["fam_fam", "Legajos / Contactos"],
     ["fam_inf", "Informes mensuales"], ["fam_app", "App familias"], ["fam_imp", "Importar Excel"], ["fam_cfg", "Ajustes"]]],
   ["actos", "Eventos Escolares", "Directivos y responsables de cada evento"],
+  ["admisiones", "Admisiones", "Postulantes, vacantes y matriculación (Dirección y Preceptoría)"],
   ["admin", "Administrator", "Usuarios, roles y registro de cambios (Dirección)"],
   ["eval_es", "Evaluación y Seguimiento (Castellano)", "Materias, notas, informe conceptual de Jardín y boletín del Departamento de Castellano. Solo la ven los roles que la incluyen"],
   ["plan_es", "Planificación (Castellano)", "Unidades y planificación semanal del Departamento de Castellano (Primaria y Secundaria). Solo la ven los roles que la incluyen"],
@@ -644,7 +646,7 @@ function goSection(target) {
   const role = S.profile?.role;
   if (role === "familia") return;   // las familias solo usan su portal
   if (target === "super") return enterSuper();
-  if (["evaluaciones", "planificacion", "familias", "mensajes", "actos", "familias_es", "eval_es", "plan_es"].includes(target) && !sectionOn(target)) return enterHub();
+  if (["evaluaciones", "planificacion", "familias", "mensajes", "actos", "admisiones", "familias_es", "eval_es", "plan_es"].includes(target) && !sectionOn(target)) return enterHub();
   setDept(target.endsWith("_es") ? "es" : EN_CARDS.includes(target) ? "en" : hubDept());
   if (target === "evaluaciones" && !["impresion", "preceptoria"].includes(role)) enterEvaluaciones("en");
   else if (target === "eval_es" && !["impresion", "preceptoria"].includes(role)) enterEvaluaciones("es");
@@ -655,6 +657,7 @@ function goSection(target) {
   else if (target === "admin_es") enterAdmin("es");
   else if (target === "mensajes" && role !== "impresion") enterFam("msg", hubDept());
   else if (target === "actos" && S.actAccess && role !== "impresion") window.ACTOS.enter();
+  else if (target === "admisiones" && ["direccion", "preceptoria"].includes(role)) window.ADM.enter();
   else if (target === "admin") enterAdmin();
   else if (target === "hub" && (role !== "impresion" || !sectionOn("planificacion"))) enterHub();
   else if (target !== "hub") enterHub();   // sección desconocida o sin permiso: al inicio

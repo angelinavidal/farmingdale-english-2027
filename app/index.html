@@ -119,6 +119,13 @@
           <span class="hub-tags"><span>Eventos</span><span>Mantenimiento</span><span>Familias</span></span>
           <span class="hub-card-go">Entrar <span class="hub-arrow">→</span></span>
         </button>
+        <button class="hub-card" data-enter="admisiones" hidden style="--c:#6d4aa8;--c-soft:#f0ebf8">
+          <span class="hub-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5" /><path d="M19 7v6M16 10h6" /></svg></span>
+          <span class="hub-card-title">Admisiones</span>
+          <span class="hub-card-text">Consultas, entrevistas, vacantes y matriculación de nuevos alumnos.</span>
+          <span class="hub-tags"><span>Postulantes</span><span>Vacantes</span><span>Entrevistas</span></span>
+          <span class="hub-card-go">Entrar <span class="hub-arrow">→</span></span>
+        </button>
         <button class="hub-card" data-enter="eval_es" hidden style="--c:#1f7a4d;--c-soft:#e6f3ec">
           <span class="hub-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg></span>
           <span class="hub-card-title">Evaluación y Seguimiento</span>
@@ -221,6 +228,19 @@
     <main id="actos-main"></main>
   </div>
 
+  <!-- Admisiones (046) -->
+  <div id="view-adm" hidden>
+    <header class="topbar">
+      <button class="ghost" data-go="hub">← Inicio</button>
+      <div class="brand-sm"><span class="crest-badge"><img src="img/escudo.png" alt=""></span><span class="brand-sep" aria-hidden="true"></span><span class="nexo-brand"><img src="img/nexo-isotipo-blanco.svg" alt=""><span>nexo</span></span><span class="brand-name">Admisiones</span></div>
+      <div class="spacer"></div>
+      <div class="who"><span id="adm-who-name"></span> <span id="adm-who-role" class="pill"></span></div>
+      <button class="logout ghost">Exit</button>
+    </header>
+    <nav class="tabs" id="adm-tabs"></nav>
+    <main id="adm-main"></main>
+  </div>
+
   <!-- Portal de familias (017): lo ven los padres y tutores (rol Familia) -->
   <div id="view-portal" hidden>
     <header class="topbar pt-top">
@@ -276,6 +296,7 @@
   <script src="portal.js"></script>
   <script src="mensajes.js"></script>
   <script src="actos.js"></script>
+  <script src="admisiones.js"></script>
   <script src="castellano.js"></script>
   <script src="planificacion_es.js"></script>
   <script src="app.js"></script>

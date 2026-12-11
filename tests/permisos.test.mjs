@@ -19,7 +19,7 @@ create table storage.objects (id uuid primary key default gen_random_uuid(), buc
 alter table storage.objects enable row level security;
 grant usage on schema storage to authenticated, anon; grant select, insert, update, delete on storage.objects to authenticated, anon;
 `);
-for (const f of ["supabase/migrations/001_esquema.sql", "supabase/migrations/002_permisos.sql", "supabase/migrations/003_alertas.sql", "supabase/migrations/004_nota_trimestral_automatica.sql", "supabase/migrations/005_practicas_por_items.sql", "supabase/migrations/006_endurecer_permisos.sql", "supabase/migrations/007_search_path.sql", "supabase/migrations/008_report_cards.sql", "supabase/migrations/009_report_comments.sql", "supabase/migrations/010_reading_descriptor.sql", "supabase/migrations/011_planificacion.sql", "supabase/migrations/012_recuperatorio.sql", "supabase/migrations/013_practicas_dos_temas.sql", "supabase/migrations/014_familias.sql", "supabase/migrations/015_envio_informes.sql", "supabase/migrations/017_portal_familias.sql", "supabase/migrations/019_mensajes.sql", "supabase/migrations/021_comunicados_generales.sql", "supabase/migrations/022_modificaciones_dic.sql", "supabase/migrations/023_registro_detallado.sql", "supabase/migrations/024_registro_sin_link.sql", "supabase/migrations/025_super_admin.sql", "supabase/migrations/026_legajos.sql", "supabase/migrations/027_mensajes_tutores.sql", "supabase/migrations/028_seccion_mensajes.sql", "supabase/migrations/029_roles_personalizados.sql", "supabase/migrations/030_super_oculto.sql", "supabase/migrations/031_actos.sql", "supabase/migrations/032_actos_quien_reservo.sql", "supabase/migrations/033_eventos_escolares.sql", "supabase/migrations/034_planilla_elementos.sql", "supabase/migrations/035_niveles_cursos.sql", "supabase/migrations/036_tarjetas_castellano.sql", "supabase/migrations/037_indices_historial.sql", "supabase/migrations/038_castellano_evaluacion.sql", "supabase/migrations/039_planificacion_castellano.sql", "supabase/migrations/040_informe_mensual_castellano.sql", "supabase/migrations/041_jardin_solo_castellano.sql", "supabase/migrations/042_cursos_castellano.sql", "supabase/migrations/043_alcance_directivos.sql", "supabase/migrations/044_admin_por_nivel.sql", "supabase/migrations/045_restricciones_comunicacion.sql", "supabase/migrations/047_alcance_comunicados.sql", "datos/carga_alumnos_2027.sql"])
+for (const f of ["supabase/migrations/001_esquema.sql", "supabase/migrations/002_permisos.sql", "supabase/migrations/003_alertas.sql", "supabase/migrations/004_nota_trimestral_automatica.sql", "supabase/migrations/005_practicas_por_items.sql", "supabase/migrations/006_endurecer_permisos.sql", "supabase/migrations/007_search_path.sql", "supabase/migrations/008_report_cards.sql", "supabase/migrations/009_report_comments.sql", "supabase/migrations/010_reading_descriptor.sql", "supabase/migrations/011_planificacion.sql", "supabase/migrations/012_recuperatorio.sql", "supabase/migrations/013_practicas_dos_temas.sql", "supabase/migrations/014_familias.sql", "supabase/migrations/015_envio_informes.sql", "supabase/migrations/017_portal_familias.sql", "supabase/migrations/019_mensajes.sql", "supabase/migrations/021_comunicados_generales.sql", "supabase/migrations/022_modificaciones_dic.sql", "supabase/migrations/023_registro_detallado.sql", "supabase/migrations/024_registro_sin_link.sql", "supabase/migrations/025_super_admin.sql", "supabase/migrations/026_legajos.sql", "supabase/migrations/027_mensajes_tutores.sql", "supabase/migrations/028_seccion_mensajes.sql", "supabase/migrations/029_roles_personalizados.sql", "supabase/migrations/030_super_oculto.sql", "supabase/migrations/031_actos.sql", "supabase/migrations/032_actos_quien_reservo.sql", "supabase/migrations/033_eventos_escolares.sql", "supabase/migrations/034_planilla_elementos.sql", "supabase/migrations/035_niveles_cursos.sql", "supabase/migrations/036_tarjetas_castellano.sql", "supabase/migrations/037_indices_historial.sql", "supabase/migrations/038_castellano_evaluacion.sql", "supabase/migrations/039_planificacion_castellano.sql", "supabase/migrations/040_informe_mensual_castellano.sql", "supabase/migrations/041_jardin_solo_castellano.sql", "supabase/migrations/042_cursos_castellano.sql", "supabase/migrations/043_alcance_directivos.sql", "supabase/migrations/044_admin_por_nivel.sql", "supabase/migrations/045_restricciones_comunicacion.sql", "supabase/migrations/046_admisiones.sql", "supabase/migrations/047_alcance_comunicados.sql", "datos/carga_alumnos_2027.sql"])
   await db.exec(readFileSync(`${P}/${f}`, "utf8"));
 
 const U = { dir: "00000000-0000-0000-0000-000000000001", doc: "00000000-0000-0000-0000-000000000002",
@@ -1054,6 +1054,70 @@ ok((await vis(D5)).includes(U.dir), "y ve a todos los usuarios");
   ok(!(await mine(U.fam)).includes(k1.id), "si comparten cuenta, vale la restricción");
   await sys(`update familias.guardians set user_id=$1 where id=$2`, [L, luisId]);
   await set(U.dir, k1.id, luisId, "normal");
+}
+
+// 046: Admisiones
+{
+  const q = (u, sql, p = []) => as(u, sql, p);
+  const ins = async (u, extra = {}) => {
+    const r = { cycle: 2028, stage: "primaria", level: 3, last_name: "Nuevo", first_name: "Alumno", ...extra }, k = Object.keys(r);
+    return q(u, `insert into familias.admission_applicants (${k}) values (${k.map((_, i) => "$" + (i + 1))}) returning id`, k.map((x) => r[x]));
+  };
+  const upd = (u, id, set, p = []) => q(u, `update familias.admission_applicants set ${set} where id=$1 returning id`, [id, ...p]);
+  const sum = async (u, st, lv) => (await q(u, `select * from familias.admission_summary(2028) where stage=$1 and level=$2`, [st, lv])).rows?.[0];
+
+  ok((await q(U.doc, `select * from familias.admission_applicants`)).rows?.length === 0 && (await ins(U.doc)).error, "admisiones: una docente no ve ni carga");
+  ok((await q(U.fam, `select * from familias.admission_applicants`)).rows?.length === 0 && (await ins(U.fam)).error, "una familia tampoco");
+  const a = (await ins(U.pre, { dni: "59000111" })).rows?.[0]?.id;
+  ok(!!a, "Preceptoría carga una consulta");
+  ok((await ins(U.pre, { step: "reserved" })).error, "no se carga directo como reservado");
+  ok((await upd(U.pre, a, `resolution='admitted'`)).error, "Preceptoría NO resuelve");
+  ok((await upd(U.pre, a, `step='reserved'`)).error, "no se reserva sin admisión");
+  ok((await upd(U.dir, a, `resolution='rejected'`)).error, "no admitir exige motivo");
+  ok((await upd(U.dir, a, `step='withdrawn'`)).error, "desistir exige motivo");
+  ok((await q(U.pre, `select * from familias.admission_private`)).rows?.length === 0 && (await q(U.pre, `insert into familias.admission_private (applicant_id, support_needs) values ($1,'x')`, [a])).error, "las notas confidenciales son solo de Dirección");
+  ok(!(await q(U.dir, `insert into familias.admission_private (applicant_id, support_needs) values ($1,'Apoyo en lectura')`, [a])).error, "Dirección las carga");
+  ok(!(await q(U.pre, `insert into familias.admission_guardians (applicant_id, last_name, first_name, relation, dni, email) values ($1,'Nuevo','Marta','Madre','39000111','marta@x.com')`, [a])).error, "carga responsables");
+  ok((await q(U.pre, `update familias.admission_vacancies set capacity=1`)).rows !== undefined && (await q(U.pre, `insert into familias.admission_vacancies (cycle, stage, level, capacity) values (2028,'primaria',3,50)`)).error, "Preceptoría NO carga cupos");
+  ok(!(await q(U.dir, `insert into familias.admission_vacancies (cycle, stage, level, capacity, leaving) values (2028,'primaria',3,60,2)`)).error, "Dirección carga el cupo");
+  const j2 = (await sys(`select count(*)::int n from students s join courses c on c.id=s.course_id where s.active and c.stage='primaria' and c.level=2`))[0].n;
+  let v = await sum(U.dir, "primaria", 3);
+  ok(v.capacity === 60 && v.continuing === Math.max(j2 - 2, 0) && v.free === 60 - v.continuing, "vacantes: siguen los de 2° de hoy menos los que se van");
+  await upd(U.dir, a, `step='resolution', resolution='admitted'`);
+  ok((await sum(U.dir, "primaria", 3)).admitted === 1, "el admitido sin reservar ocupa vacante");
+  ok((await q(U.pre, `select familias.admission_enroll($1,'A')`, [a])).error, "no se matricula sin reserva");
+  ok(!(await upd(U.pre, a, `step='reserved'`)).error, "Preceptoría registra la reserva");
+  v = await sum(U.dir, "primaria", 3);
+  ok(v.reserved === 1 && v.admitted === 0, "pasa a reservada");
+  ok((await upd(U.pre, a, `step='enrolled'`)).error, "no se marca matriculado a mano");
+  const st = (await q(U.pre, `select familias.admission_enroll($1,'A') r`, [a])).rows?.[0]?.r;
+  ok(!!st, "matricula");
+  const s = (await sys(`select * from students where id=$1`, [st]))[0];
+  ok(s.course_id === "J3A" && s.active === false, "ciclo futuro: queda en J3A como ingresante inactivo");
+  const rec = (await sys(`select dni from familias.student_records where student_id=$1`, [st]))[0];
+  const gs = await sys(`select g.first_name from familias.guardians g join familias.family_students f on f.family_id=g.family_id where f.student_id=$1`, [st]);
+  const hl = (await sys(`select special_needs from familias.student_health where student_id=$1`, [st]))[0];
+  ok(rec.dni === "59000111" && gs.length === 1 && gs[0].first_name === "Marta" && hl?.special_needs === "Apoyo en lectura", "crea legajo, familia, responsable y apoyos");
+  ok((await sum(U.dir, "primaria", 3)).reserved === 1, "el ingresante inactivo sigue contando");
+  ok((await upd(U.dir, a, `step='withdrawn', reason='x'`)).error, "matriculado no vuelve atrás");
+  const hist = (await q(U.pre, `select text from familias.admission_log where applicant_id=$1 order by id`, [a])).rows.map((r) => r.text);
+  ok(hist[0] === "Consulta cargada" && hist.includes("Pasó a Matriculado"), "queda el historial");
+  ok((await q(U.pre, `select familias.admission_activate($1)`, [a])).error && !(await q(U.dir, `select familias.admission_activate($1)`, [a])).error, "solo Dirección activa al ingresante");
+  v = await sum(U.dir, "primaria", 3);
+  ok((await sys(`select active from students where id=$1`, [st]))[0].active && v.reserved === 0, "activado deja de contar como reserva");
+  // Hermano: mismo email de un responsable ya cargado → misma familia.
+  const b = (await ins(U.pre, { first_name: "Hermano", level: 1 })).rows[0].id;
+  await q(U.pre, `insert into familias.admission_guardians (applicant_id, last_name, first_name, relation, email) values ($1,'Nuevo','Marta','Madre','MARTA@x.com')`, [b]);
+  await upd(U.dir, b, `step='resolution', resolution='admitted'`); await upd(U.pre, b, `step='reserved'`);
+  const st2 = (await q(U.pre, `select familias.admission_enroll($1,'B') r`, [b])).rows?.[0]?.r;
+  const same = await sys(`select count(distinct family_id)::int f, count(*)::int n from familias.family_students where student_id in ($1,$2)`, [st, st2]);
+  ok(same[0].f === 1 && same[0].n === 2, "un hermano entra en la misma familia");
+  // Directivo de nivel (D2 = Primaria Castellano): solo su nivel.
+  const jd = (await ins(U.dir, { stage: "secundaria", level: 1, first_name: "Sec" })).rows[0].id;
+  const seen = (await q(D2, `select stage from familias.admission_applicants`)).rows;
+  ok(seen.length > 0 && seen.every((r) => r.stage === "primaria") && (await ins(D2, { stage: "jardin", level: 3 })).error, "el directivo de nivel ve y carga solo su nivel");
+  ok((await q(D2, `select * from familias.admission_summary(2028)`)).rows.every((r) => r.stage === "primaria"), "y en vacantes también");
+  ok(!(await q(U.dir, `delete from familias.admission_applicants where id=$1 returning id`, [jd])).error, "Dirección borra una consulta");
 }
 
 // 047: alcance de comunicados y eventos de un directivo de nivel (D2 = Primaria Castellano)
