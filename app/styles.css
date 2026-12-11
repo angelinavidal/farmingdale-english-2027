@@ -1137,3 +1137,38 @@ body.has-side :is(#view-fam, #view-actos, #view-adm, #view-super) .brand-sub { d
   .cm-a .cm-seg { display: flex; } .cm-a .cm-seg button { flex: 1; padding: .35rem .4rem; font-size: .8rem; }
   .cm-a .cm-kbd { display: none; }
 }
+/* Diseño A, etapa 2: buscar, favoritos, avisos y Crear */
+.sn-find { display: flex; align-items: center; gap: .5rem; width: calc(100% - .3rem); margin: 0 .15rem .5rem; border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: .38rem .55rem; color: var(--muted); font-size: 13px; text-align: left; }
+.sn-find kbd { margin-left: auto; font: inherit; font-size: 11px; border: 1px solid #DCDCD7; border-radius: 4px; padding: 0 .3rem; color: #9A9A93; }
+body.side-mini .sn-find { justify-content: center; }
+@media (max-width: 900px) { body.has-side .sn-find { justify-content: center; } }
+.nx-actions { display: flex; align-items: center; gap: .45rem; }
+.nx-actions svg, .nx-pop svg, .nx-find svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.nx-ico { position: relative; display: inline-grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 1px solid var(--line); background: #fff; border-radius: 8px; color: var(--text); }
+.nx-star.on svg { fill: #F59E0B; stroke: #F59E0B; }
+.nx-bell-n { position: absolute; top: -6px; right: -6px; font-style: normal; background: #B42318; color: #fff; border-radius: 99px; font-size: 10.5px; font-weight: 600; padding: 0 .32rem; line-height: 1.5; }
+.nx-create { display: inline-flex; align-items: center; gap: .35rem; background: var(--text); color: #fff; border: 1px solid var(--text); border-radius: 8px; padding: .4rem .75rem; font-weight: 500; }
+.nx-create:hover { background: #333; border-color: #333; }
+.nx-pop-wrap { position: relative; }
+.nx-pop { position: absolute; top: calc(100% + 6px); right: 0; z-index: 60; min-width: 270px; background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 14px 34px rgba(28,28,26,.13); padding: .3rem; display: none; color: var(--text); }
+.nx-pop.on { display: block; }
+.nx-pop-h { font-size: 12px; color: #9A9A93; font-weight: 500; padding: .45rem .6rem .3rem; }
+.nx-pop-it { display: flex; align-items: center; gap: .6rem; width: 100%; border: 0; background: none; text-align: left; padding: .5rem .6rem; border-radius: 7px; }
+.nx-pop-it:hover { background: #F1F1EE; }
+.nx-pop-it b { display: block; font-weight: 500; font-size: 13.5px; }
+.nx-pop-it small { color: var(--muted); font-size: 12px; }
+.nx-pop-it em { margin-left: auto; font-style: normal; background: var(--navy); color: #fff; border-radius: 99px; font-size: 11px; font-weight: 600; padding: 0 .42rem; }
+.nx-pop-empty { color: #9A9A93; font-size: 13px; padding: .6rem; margin: 0; }
+#nx-home .nx-hello { display: flex; align-items: flex-start; gap: 1rem; }
+#nx-home .nx-hello > div:first-child { flex: 1; }
+.nx-hint { color: var(--muted); font-size: 13px; margin: 0 0 1.5rem; }
+.nx-find-bg { position: fixed; inset: 0; z-index: 90; background: rgba(28,28,26,.28); display: flex; align-items: flex-start; justify-content: center; padding-top: 12vh; }
+.nx-find { width: min(580px, 92vw); background: #fff; border-radius: 12px; box-shadow: 0 24px 70px rgba(0,0,0,.22); overflow: hidden; }
+.nx-find input { width: 100%; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: .95rem 1.05rem; font-size: 15.5px; outline: none; }
+#nx-find-list { max-height: 60vh; overflow: auto; padding: .2rem 0; }
+.nx-find-g { padding: .5rem 1.05rem .2rem; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: #9A9A93; }
+.nx-find-it { display: flex; align-items: center; gap: .65rem; width: 100%; border: 0; border-radius: 0; background: none; padding: .5rem 1.05rem; text-align: left; }
+.nx-find-it b { font-weight: 500; }
+.nx-find-it small { margin-left: auto; color: var(--muted); font-size: 12px; }
+.nx-find-it.on, .nx-find-it:hover { background: #F1F1EE; }
+.nx-find-tip { padding: .5rem 1.05rem; border-top: 1px solid var(--line); font-size: 12px; color: #9A9A93; }

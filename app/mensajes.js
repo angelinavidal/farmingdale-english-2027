@@ -236,6 +236,8 @@
   });
 
   window.MSG = {
+    // Para abrir una conversación desde afuera (campana de avisos, búsqueda): la muestra la próxima vez que se dibuje la bandeja.
+    focus(id) { M.box = "inbox"; M.unreadOnly = false; M.conv = id ?? null; },
     async inbox(el) {
       const list = await loadBox();
       const q = norm(M.q.trim());
