@@ -15,6 +15,12 @@
   const isFamily = () => role() === "familia";
   const isDirRole = () => role() === "direccion";
   const isStaffRole = () => ["direccion", "preceptoria"].includes(role());
+  // Para un directivo de nivel (047), "todo" es su nivel: lo hace cumplir la base.
+  const allLabel = () => {
+    if (!S.dirScoped) return "Todo el colegio";
+    const names = [["jardin", "Jardín"], ["primaria", "Primaria"], ["secundaria", "Secundaria"]].filter(([k]) => (S.dirLevels ?? []).some((l) => l.startsWith(k))).map(([, n]) => n);
+    return names.length ? "Todo " + names.join(" y ") : "Todos tus cursos";
+  };
   const canWrite = () => ["direccion", "preceptoria", "docente", "familia"].includes(role());
   const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const parse = (s) => { const [y, m, d] = s.slice(0, 10).split("-").map(Number); return new Date(y, m - 1, d); };
@@ -420,7 +426,7 @@
   // ============================================================
   function courseChecks(id) {
     const mine = role() === "docente" ? S.courses.filter((c) => S.access.some((a) => a.course_id === c.id && a.can_edit)) : S.courses;
-    return `<div id="${id}">${isStaffRole() ? `<div class="msg-aud-mode"><label class="check"><input type="radio" name="${id}-all" value="all" checked> Todo el colegio</label>
+    return `<div id="${id}">${isStaffRole() ? `<div class="msg-aud-mode"><label class="check"><input type="radio" name="${id}-all" value="all" checked> ${esc(allLabel())}</label>
       <label class="check"><input type="radio" name="${id}-all" value="some"> Algunos cursos:</label></div>` : `<p class="hint">Tus cursos:</p>`}
       <div class="msg-courses">${mine.map((c) => `<label class="check"><input type="checkbox" value="${c.id}" ${isStaffRole() ? "disabled" : ""}> ${esc(c.name)}</label>`).join("")}</div></div>`;
   }
@@ -646,7 +652,8 @@
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([body], { type: "text/calendar" })); a.download = "evento.ics"; a.click();
   }
   function eventDetail(root, e) {
-    const mineCanEdit = ["direccion", "preceptoria"].includes(role()) || (role() === "docente" && e.created_by === S.user.id);
+    const inScope = !S.dirScoped || (!!e.audience && e.audience.every((id) => S.courses.some((c) => c.id === id)));
+    const mineCanEdit = inScope && (["direccion", "preceptoria"].includes(role()) || (role() === "docente" && e.created_by === S.user.id));
     const m = modal(`<h3>${esc(e.title)}</h3>
       <p><b>${evDate(e).toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long" })}</b> · ${evTime(e)}${e.location ? " · " + esc(e.location) : ""}</p>
       ${isFamily() ? "" : `<p class="hint">Para: ${esc(audLabel(e.audience))}</p>`}
