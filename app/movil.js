@@ -22,6 +22,11 @@
     location.replace(location.pathname);
   }
   const fa = () => sb.schema("familias");
+  // Envíos con límite de tiempo: si la conexión o la sesión quedan colgadas, la pantalla no se queda tildada.
+  // Al vencer se cancela el pedido, para que no salga más tarde por su cuenta.
+  const inTime = (ms, work, cancel) => { let t; return Promise.race([work, new Promise((_, no) => (t = setTimeout(() => { cancel?.();
+    no(new Error("No se pudo confirmar el envío. Fijate en la bandeja si salió; si no está, recargá la página y probá de nuevo.")); }, ms)))]).finally(() => clearTimeout(t)); };
+  const sendRpc = (fn, args) => { const c = new AbortController(), q = fa().rpc(fn, args); q.abortSignal?.(c.signal); return inTime(20000, q, () => c.abort()); };
   // Vista Castellano (rol con tarjetas de Castellano y sin las de Inglés): "Primaria / Secundaria" en vez de "Junior / Senior".
   const deptNames = (t) => (S.es ? String(t ?? "").replace(/\bJunior (?=\d[AB])/g, "Primaria ").replace(/\bSenior (?=\d[AB])/g, "Secundaria ") : t);
   const deptRows = (rows) => rows.map((c) => (c.kind === "announcement" ? { ...c, title: deptNames(c.title) } : c));
@@ -571,8 +576,8 @@
         if (!text && !t.count()) return txt.focus();
         const b = $("#r-send"); b.disabled = true;
         try {
-          const atts = await t.upload();
-          check(await fa().rpc("post_message", { p_conv: th.id, p_body: text, p_attachments: atts }));
+          const atts = await inTime(120000, t.upload());
+          check(await sendRpc("post_message", { p_conv: th.id, p_body: text, p_attachments: atts }));
           S.list = [];
           await openThread();
         } finally { if ($("#r-send")) $("#r-send").disabled = false; }
@@ -626,12 +631,12 @@
       if (!to.length) return toast("Elegí a quién le escribís.", true);
       if (!subject) return toast("Escribí el asunto.", true);
       if (!body && !t.count()) return toast("Escribí el mensaje.", true);
-      const b = $("#cm-send"); b.disabled = true;
+      const b = $("#cm-send"); b.disabled = true; b.textContent = "Enviando…";
       try {
-        const atts = await t.upload();
-        const id = check(await fa().rpc("start_conversation", { p_subject: subject, p_body: body, p_family: $("#cf-fam")?.value ?? null, p_staff: to, p_attachments: atts }));
+        const atts = await inTime(120000, t.upload());
+        const id = check(await sendRpc("start_conversation", { p_subject: subject, p_body: body, p_family: $("#cf-fam")?.value ?? null, p_staff: to, p_attachments: atts }));
         await sent(id, "Mensaje enviado");
-      } finally { b.disabled = false; }
+      } finally { b.disabled = false; b.textContent = "Enviar"; }
     });
   }
 
@@ -750,16 +755,16 @@
       if (!body && !t.count()) return toast("Escribí el mensaje.", true);
       if (kind === "msg" && sel.fams.size > 1 && !confirm(`Se envía a ${sel.fams.size} familias (una conversación por familia). ¿Seguir?`)) return;
       if (kind === "ann" && !confirm("¿Enviar el comunicado?")) return;
-      const b = $("#cm-send"); b.disabled = true;
+      const b = $("#cm-send"); b.disabled = true; b.textContent = "Enviando…";
       try {
-        const atts = await t.upload();
+        const atts = await inTime(120000, t.upload());
         let id;
-        if (kind === "ann") id = check(await fa().rpc("send_announcement", { p_subject: subject, p_body: body, p_courses: isStaffRole() && sel.all ? null : [...sel.courses], p_attachments: atts, p_send_at: null, p_draft: false, p_staff: staffIds }));
-        else if (!sel.fams.size) id = check(await fa().rpc("start_conversation", { p_subject: subject, p_body: body, p_staff: staffIds, p_attachments: atts, p_send_at: null, p_draft: false }));
+        if (kind === "ann") id = check(await sendRpc("send_announcement", { p_subject: subject, p_body: body, p_courses: isStaffRole() && sel.all ? null : [...sel.courses], p_attachments: atts, p_send_at: null, p_draft: false, p_staff: staffIds }));
+        else if (!sel.fams.size) id = check(await sendRpc("start_conversation", { p_subject: subject, p_body: body, p_staff: staffIds, p_attachments: atts, p_send_at: null, p_draft: false }));
         else for (const [famId, f] of sel.fams)
-          id = check(await fa().rpc("start_conversation", { p_subject: subject, p_body: body, p_family: famId, p_student: f.student_id, p_staff: staffIds, p_attachments: atts, p_send_at: null, p_draft: false, p_guardians: guardIds(f) }));
+          id = check(await sendRpc("start_conversation", { p_subject: subject, p_body: body, p_family: famId, p_student: f.student_id, p_staff: staffIds, p_attachments: atts, p_send_at: null, p_draft: false, p_guardians: guardIds(f) }));
         await sent(sel.fams.size > 1 ? null : id, kind === "ann" ? "Comunicado enviado" : sel.fams.size > 1 ? `Enviado a ${sel.fams.size} familias` : "Enviado");
-      } finally { b.disabled = false; }
+      } finally { b.disabled = false; b.textContent = "Enviar"; }
     });
   }
 
