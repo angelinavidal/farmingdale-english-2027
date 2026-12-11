@@ -19,7 +19,7 @@ create table storage.objects (id uuid primary key default gen_random_uuid(), buc
 alter table storage.objects enable row level security;
 grant usage on schema storage to authenticated, anon; grant select, insert, update, delete on storage.objects to authenticated, anon;
 `);
-for (const f of ["supabase/migrations/001_esquema.sql", "supabase/migrations/002_permisos.sql", "supabase/migrations/003_alertas.sql", "supabase/migrations/004_nota_trimestral_automatica.sql", "supabase/migrations/005_practicas_por_items.sql", "supabase/migrations/006_endurecer_permisos.sql", "supabase/migrations/007_search_path.sql", "supabase/migrations/008_report_cards.sql", "supabase/migrations/009_report_comments.sql", "supabase/migrations/010_reading_descriptor.sql", "supabase/migrations/011_planificacion.sql", "supabase/migrations/012_recuperatorio.sql", "supabase/migrations/013_practicas_dos_temas.sql", "supabase/migrations/014_familias.sql", "supabase/migrations/015_envio_informes.sql", "supabase/migrations/017_portal_familias.sql", "supabase/migrations/019_mensajes.sql", "supabase/migrations/021_comunicados_generales.sql", "supabase/migrations/022_modificaciones_dic.sql", "supabase/migrations/023_registro_detallado.sql", "supabase/migrations/024_registro_sin_link.sql", "supabase/migrations/025_super_admin.sql", "supabase/migrations/026_legajos.sql", "supabase/migrations/027_mensajes_tutores.sql", "supabase/migrations/028_seccion_mensajes.sql", "supabase/migrations/029_roles_personalizados.sql", "supabase/migrations/030_super_oculto.sql", "supabase/migrations/031_actos.sql", "supabase/migrations/032_actos_quien_reservo.sql", "supabase/migrations/033_eventos_escolares.sql", "supabase/migrations/034_planilla_elementos.sql", "supabase/migrations/035_niveles_cursos.sql", "supabase/migrations/036_tarjetas_castellano.sql", "supabase/migrations/037_indices_historial.sql", "supabase/migrations/038_castellano_evaluacion.sql", "supabase/migrations/039_planificacion_castellano.sql", "supabase/migrations/040_informe_mensual_castellano.sql", "supabase/migrations/041_jardin_solo_castellano.sql", "supabase/migrations/042_cursos_castellano.sql", "supabase/migrations/043_alcance_directivos.sql", "supabase/migrations/044_admin_por_nivel.sql", "supabase/migrations/045_restricciones_comunicacion.sql", "supabase/migrations/046_admisiones.sql", "datos/carga_alumnos_2027.sql"])
+for (const f of ["supabase/migrations/001_esquema.sql", "supabase/migrations/002_permisos.sql", "supabase/migrations/003_alertas.sql", "supabase/migrations/004_nota_trimestral_automatica.sql", "supabase/migrations/005_practicas_por_items.sql", "supabase/migrations/006_endurecer_permisos.sql", "supabase/migrations/007_search_path.sql", "supabase/migrations/008_report_cards.sql", "supabase/migrations/009_report_comments.sql", "supabase/migrations/010_reading_descriptor.sql", "supabase/migrations/011_planificacion.sql", "supabase/migrations/012_recuperatorio.sql", "supabase/migrations/013_practicas_dos_temas.sql", "supabase/migrations/014_familias.sql", "supabase/migrations/015_envio_informes.sql", "supabase/migrations/017_portal_familias.sql", "supabase/migrations/019_mensajes.sql", "supabase/migrations/021_comunicados_generales.sql", "supabase/migrations/022_modificaciones_dic.sql", "supabase/migrations/023_registro_detallado.sql", "supabase/migrations/024_registro_sin_link.sql", "supabase/migrations/025_super_admin.sql", "supabase/migrations/026_legajos.sql", "supabase/migrations/027_mensajes_tutores.sql", "supabase/migrations/028_seccion_mensajes.sql", "supabase/migrations/029_roles_personalizados.sql", "supabase/migrations/030_super_oculto.sql", "supabase/migrations/031_actos.sql", "supabase/migrations/032_actos_quien_reservo.sql", "supabase/migrations/033_eventos_escolares.sql", "supabase/migrations/034_planilla_elementos.sql", "supabase/migrations/035_niveles_cursos.sql", "supabase/migrations/036_tarjetas_castellano.sql", "supabase/migrations/037_indices_historial.sql", "supabase/migrations/038_castellano_evaluacion.sql", "supabase/migrations/039_planificacion_castellano.sql", "supabase/migrations/040_informe_mensual_castellano.sql", "supabase/migrations/041_jardin_solo_castellano.sql", "supabase/migrations/042_cursos_castellano.sql", "supabase/migrations/043_alcance_directivos.sql", "supabase/migrations/044_admin_por_nivel.sql", "supabase/migrations/045_restricciones_comunicacion.sql", "supabase/migrations/046_admisiones.sql", "supabase/migrations/047_alcance_comunicados.sql", "datos/carga_alumnos_2027.sql"])
   await db.exec(readFileSync(`${P}/${f}`, "utf8"));
 
 const U = { dir: "00000000-0000-0000-0000-000000000001", doc: "00000000-0000-0000-0000-000000000002",
@@ -1118,6 +1118,32 @@ ok((await vis(D5)).includes(U.dir), "y ve a todos los usuarios");
   ok(seen.length > 0 && seen.every((r) => r.stage === "primaria") && (await ins(D2, { stage: "jardin", level: 3 })).error, "el directivo de nivel ve y carga solo su nivel");
   ok((await q(D2, `select * from familias.admission_summary(2028)`)).rows.every((r) => r.stage === "primaria"), "y en vacantes también");
   ok(!(await q(U.dir, `delete from familias.admission_applicants where id=$1 returning id`, [jd])).error, "Dirección borra una consulta");
+}
+
+// 047: alcance de comunicados y eventos de un directivo de nivel (D2 = Primaria Castellano)
+{
+  const send = (u, courses) => as(u, `select familias.send_announcement('Alcance', 'x', $1::text[]) r`, [courses]);
+  const aud = async (id) => (await sys(`select audience from familias.conversations where id=$1`, [id]))[0].audience;
+  const label = async (a) => (await sys(`select familias._audience_label($1::text[]) l`, [a]))[0].l;
+  ok((await as(D2, `select dir_scoped() s`)).rows[0].s === true, "alcance: es directivo de nivel");
+  const all = await send(D2, null);
+  const a1 = await aud(all.rows?.[0]?.r);
+  ok(a1?.length === 12 && a1.every((c) => c.startsWith("J")), "'todo' de un directivo de Primaria = solo Primaria");
+  ok(await label(a1) === "Todo Primaria", "se lee 'Todo Primaria'");
+  ok((await send(D2, ["J1A", "S1A"])).error && (await send(D2, ["K3A"])).error, "no manda a Secundaria ni a Jardín");
+  ok(!(await send(D2, ["J1A"])).error, "a un curso de su nivel sí");
+  const gen = await send(U.dir, null);
+  ok((await aud(gen.rows?.[0]?.r)) === null && await label(null) === "Todo el colegio", "la dirección general sigue mandando a todo el colegio");
+  ok((await as(D2, `select familias.can_post($1) r`, [gen.rows[0].r])).rows[0].r === false, "no agrega mensajes a un comunicado de todo el colegio");
+  const ev = (u, a) => as(u, `insert into familias.events (title, starts_at, audience) values ('E', now() + interval '3 days', $1::text[]) returning id, audience`, [a]);
+  const e1 = await ev(D2, null);
+  ok(e1.rows?.[0]?.audience?.length === 12, "su evento para 'todo' queda en Primaria");
+  ok((await ev(D2, ["S1A"])).error, "no crea eventos de Secundaria");
+  const eg = (await ev(U.dir, null)).rows[0].id;
+  ok((await as(D2, `update familias.events set title='X' where id=$1 returning id`, [eg])).rows?.length === 0
+    && (await as(D2, `delete from familias.events where id=$1 returning id`, [eg])).rows?.length === 0, "no edita ni borra eventos de todo el colegio");
+  const famSec = (await sys(`insert into familias.families (name) values ('Solo secundaria') returning id`))[0].id;
+  ok((await as(D2, `select familias.start_conversation('X', 'Y', $1) r`, [famSec])).error, "no escribe a una familia sin hijos en su nivel");
 }
 
 console.log(fails ? `\n${fails} FALLAS` : "\nTodo OK");

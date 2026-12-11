@@ -7,11 +7,20 @@
 (function () {
   const M = { box: "inbox", unreadOnly: false, conv: null, q: "", onlyMine: false, calMonth: null, calCourse: "" };
   const fa = () => sb.schema("familias");
+  // La base arma los textos de los comunicados con "Junior / Senior": en la vista Castellano son "Primaria / Secundaria".
+  const deptNames = (t) => (S.dept === "es" ? String(t ?? "").replace(/\bJunior (?=\d[AB])/g, "Primaria ").replace(/\bSenior (?=\d[AB])/g, "Secundaria ") : t);
+  const deptRows = (rows) => rows.map((c) => (c.kind === "announcement" ? { ...c, title: deptNames(c.title) } : c));
   const BUCKET = "familias-adjuntos";
   const role = () => S.profile?.role;
   const isFamily = () => role() === "familia";
   const isDirRole = () => role() === "direccion";
   const isStaffRole = () => ["direccion", "preceptoria"].includes(role());
+  // Para un directivo de nivel (047), "todo" es su nivel: lo hace cumplir la base.
+  const allLabel = () => {
+    if (!S.dirScoped) return "Todo el colegio";
+    const names = [["jardin", "Jardín"], ["primaria", "Primaria"], ["secundaria", "Secundaria"]].filter(([k]) => (S.dirLevels ?? []).some((l) => l.startsWith(k))).map(([, n]) => n);
+    return names.length ? "Todo " + names.join(" y ") : "Todos tus cursos";
+  };
   const canWrite = () => ["direccion", "preceptoria", "docente", "familia"].includes(role());
   const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const parse = (s) => { const [y, m, d] = s.slice(0, 10).split("-").map(Number); return new Date(y, m - 1, d); };
@@ -151,7 +160,7 @@
     const rows = check(await fa().rpc("export_messages", { p_conv: conv ?? null })) ?? [];
     if (!rows.length) return toast("No hay mensajes para exportar.", true);
     const head = ["Tipo", "Asunto", "Familia", "Alumno", "Destinatarios", "Fecha", "Autor", "Mensaje", "Adjuntos", "Estado"];
-    const line = (r) => [r.tipo, r.asunto, r.familia, r.alumno, r.destinatarios, full(r.fecha), r.autor, r.mensaje, r.adjuntos, r.estado]
+    const line = (r) => [r.tipo, r.asunto, r.familia, r.alumno, r.tipo === "Comunicado" ? deptNames(r.destinatarios) : r.destinatarios, full(r.fecha), r.autor, r.mensaje, r.adjuntos, r.estado]
       .map((c) => `"${String(c ?? "").replace(/"/g, '""')}"`).join(";");
     const csv = "﻿" + [head.join(";"), ...rows.map(line)].join("\r\n");
     const a = document.createElement("a");
@@ -181,9 +190,9 @@
     : [["inbox", "Bandeja de entrada"], ["announcements", "Comunicados"], ["scheduled", "Programados"], ["drafts", "Borradores"]];
   const loadBox = async () => {
     const mine = isDirRole() && M.onlyMine;
-    if (M.box !== "inbox") return check(await fa().rpc("inbox", { p_box: M.box, p_only_mine: mine })) ?? [];
+    if (M.box !== "inbox") return deptRows(check(await fa().rpc("inbox", { p_box: M.box, p_only_mine: mine })) ?? []);
     const [msgs, anns] = await Promise.all([fa().rpc("inbox", { p_box: "inbox", p_only_mine: mine }), fa().rpc("inbox", { p_box: "announcements", p_only_mine: mine })]);
-    return [...(check(msgs) ?? []), ...(check(anns) ?? [])].sort((a, b) => String(b.last_at ?? "").localeCompare(String(a.last_at ?? "")));
+    return deptRows([...(check(msgs) ?? []), ...(check(anns) ?? [])]).sort((a, b) => String(b.last_at ?? "").localeCompare(String(a.last_at ?? "")));
   };
 
   // Grupos de la bandeja por fecha del último mensaje.
@@ -288,6 +297,7 @@
 
   async function renderThread(root, el, conv) {
     const th = check(await fa().rpc("thread", { p_conv: M.conv }));
+    th.audience_label = deptNames(th.audience_label);
     await fa().rpc("mark_read", { p_conv: M.conv });
     const fam = isFamily(), narrow = !!root.querySelector(".msg-wrap.narrow");
     const staffNames = th.staff.join(", ");
@@ -416,7 +426,7 @@
   // ============================================================
   function courseChecks(id) {
     const mine = role() === "docente" ? S.courses.filter((c) => S.access.some((a) => a.course_id === c.id && a.can_edit)) : S.courses;
-    return `<div id="${id}">${isStaffRole() ? `<div class="msg-aud-mode"><label class="check"><input type="radio" name="${id}-all" value="all" checked> Todo el colegio</label>
+    return `<div id="${id}">${isStaffRole() ? `<div class="msg-aud-mode"><label class="check"><input type="radio" name="${id}-all" value="all" checked> ${esc(allLabel())}</label>
       <label class="check"><input type="radio" name="${id}-all" value="some"> Algunos cursos:</label></div>` : `<p class="hint">Tus cursos:</p>`}
       <div class="msg-courses">${mine.map((c) => `<label class="check"><input type="checkbox" value="${c.id}" ${isStaffRole() ? "disabled" : ""}> ${esc(c.name)}</label>`).join("")}</div></div>`;
   }
@@ -642,7 +652,8 @@
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([body], { type: "text/calendar" })); a.download = "evento.ics"; a.click();
   }
   function eventDetail(root, e) {
-    const mineCanEdit = ["direccion", "preceptoria"].includes(role()) || (role() === "docente" && e.created_by === S.user.id);
+    const inScope = !S.dirScoped || (!!e.audience && e.audience.every((id) => S.courses.some((c) => c.id === id)));
+    const mineCanEdit = inScope && (["direccion", "preceptoria"].includes(role()) || (role() === "docente" && e.created_by === S.user.id));
     const m = modal(`<h3>${esc(e.title)}</h3>
       <p><b>${evDate(e).toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long" })}</b> · ${evTime(e)}${e.location ? " · " + esc(e.location) : ""}</p>
       ${isFamily() ? "" : `<p class="hint">Para: ${esc(audLabel(e.audience))}</p>`}
