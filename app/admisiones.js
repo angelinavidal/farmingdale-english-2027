@@ -17,6 +17,9 @@
   const grade = (stage, level) => stage === "jardin" ? `Sala de ${level}` : stage === "primaria" ? `Primaria ${level}` : `Secundaria ${level}`;
   const GRADES = [...[2, 3, 4, 5].map((l) => ["jardin", l]), ...[1, 2, 3, 4, 5, 6].map((l) => ["primaria", l]), ...[1, 2, 3, 4, 5, 6].map((l) => ["secundaria", l])];
   const isDir = () => S.profile?.role === "direccion";
+  // Un directivo de nivel ve solo su nivel (la base ya lo limita; acá también se ocultan las opciones de los demás).
+  const stageOk = (s) => !S.dirScoped || (S.dirLevels ?? []).some((l) => l === s || l.startsWith(s + "_"));
+  const myStages = () => Object.entries(STAGE).filter(([s]) => stageOk(s));
   const fullDir = () => isDir() && !S.dirScoped;
   const day = () => new Date().toLocaleDateString("sv-SE");
   const days = (d) => Math.max(0, Math.round((new Date(day()) - new Date(d)) / 86400000));
@@ -96,8 +99,8 @@
         ${kpi("Para atender", live.filter(late).length, true)}</div>
       <div class="panel toolbar">
         <label>Ciclo <select id="ad-cycle">${opts(cycles().map((y) => [y, y]), A.cycle)}</select></label>
-        <label>Nivel <select id="ad-stage">${opts([["", "Todos"], ...Object.entries(STAGE)], A.stage)}</select></label>
-        <label>Sala / grado <select id="ad-level">${opts([["", "Todos"], ...GRADES.filter(([s]) => !A.stage || s === A.stage).map(([s, l]) => [`${s}-${l}`, grade(s, l)])], A.level)}</select></label>
+        ${myStages().length > 1 ? `<label>Nivel <select id="ad-stage">${opts([["", "Todos"], ...myStages()], A.stage)}</select></label>` : ""}
+        <label>Sala / grado <select id="ad-level">${opts([["", "Todos"], ...GRADES.filter(([s]) => stageOk(s) && (!A.stage || s === A.stage)).map(([s, l]) => [`${s}-${l}`, grade(s, l)])], A.level)}</select></label>
         <label>Buscar <input id="ad-q" type="search" placeholder="Alumno, familia o DNI" value="${esc(A.q)}"></label>
         <span class="spacer"></span><button class="primary" id="ad-new">+ Nueva consulta</button></div>
       <div id="ad-cols"></div>`;
@@ -109,14 +112,14 @@
       $$("[data-app]").forEach((b) => (b.onclick = () => { A.open = b.dataset.app; run(render); window.scrollTo(0, 0); }));
     };
     $("#ad-cycle").onchange = (e) => { A.cycle = Number(e.target.value); run(reload); };
-    $("#ad-stage").onchange = (e) => { A.stage = e.target.value; A.level = ""; board(); };
+    $("#ad-stage")?.addEventListener("change", (e) => { A.stage = e.target.value; A.level = ""; board(); });
     $("#ad-level").onchange = (e) => { A.level = e.target.value; paint(); };
     $("#ad-q").oninput = (e) => { A.q = e.target.value; paint(); };
     $("#ad-new").onclick = newInquiry;
     paint();
   }
 
-  const gradeOptions = () => GRADES.filter(([s]) => !S.dirScoped || (S.dirLevels ?? []).some((l) => l === s || l.startsWith(s + "_"))).map(([s, l]) => [`${s}-${l}`, grade(s, l)]);
+  const gradeOptions = () => GRADES.filter(([s]) => stageOk(s)).map(([s, l]) => [`${s}-${l}`, grade(s, l)]);
   function newInquiry() {
     const m = modal(`<h3>Nueva consulta · ciclo ${A.cycle}</h3><div class="leg-fields">
       ${input("first_name", "Nombre del niño o niña *", "", { max: 80 })}${input("last_name", "Apellido *", "", { max: 80 })}
