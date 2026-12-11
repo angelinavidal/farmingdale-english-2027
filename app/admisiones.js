@@ -1,9 +1,9 @@
-/* Farmingdale – Admisiones (migración 046). Tarjeta propia del inicio.
- * Tablero por etapas, ficha del postulante, vacantes y paso a legajo. Carga manual.
+/* Farmingdale – Admisiones (migración 046) y Vacantes (048). Dos tarjetas del inicio, en castellano.
+ * Admisiones: tablero por etapas, ficha del postulante y paso a legajo. Vacantes: cupos y lista de espera. Carga manual.
  * Los permisos reales los aplica la base; acá solo se ocultan controles. */
 "use strict";
 (function () {
-  const A = { tab: "board", cycle: null, cfg: null, apps: [], guards: [], open: null, stage: "", level: "", q: "" };
+  const A = { mode: "adm", tab: "board", cycle: null, cfg: null, apps: [], guards: [], open: null, stage: "", level: "", q: "" };
   const fa = () => sb.schema("familias");
   const box = () => $("#adm-main");
   const STEPS = [["inquiry", "Consulta"], ["visit", "Visita"], ["application", "Solicitud"], ["evaluation", "Evaluación"], ["resolution", "Resolución"], ["reserved", "Reserva"], ["enrolled", "Matriculado"]];
@@ -14,7 +14,7 @@
   const SOURCES = ["Recomendación", "Redes sociales", "Búsqueda web", "Vive cerca", "Visitó el colegio", "Otro"];
   const EV = { planned: ["Agendado", "warn"], done: ["Realizado", "ok"], missed: ["No asistió", "alert"] };
   const STAGE = { jardin: "Jardín", primaria: "Primaria", secundaria: "Secundaria" };
-  const grade = (stage, level) => stage === "jardin" ? `Sala de ${level}` : stage === "primaria" ? `Junior ${level}` : `Senior ${level}`;
+  const grade = (stage, level) => stage === "jardin" ? `Sala de ${level}` : stage === "primaria" ? `Primaria ${level}` : `Secundaria ${level}`;
   const GRADES = [...[2, 3, 4, 5].map((l) => ["jardin", l]), ...[1, 2, 3, 4, 5, 6].map((l) => ["primaria", l]), ...[1, 2, 3, 4, 5, 6].map((l) => ["secundaria", l])];
   const isDir = () => S.profile?.role === "direccion";
   const fullDir = () => isDir() && !S.dirScoped;
@@ -48,16 +48,19 @@
   const guardsOf = (id) => A.guards.filter((g) => g.applicant_id === id);
 
   window.ADM = {
-    async enter() {
-      show("adm"); paintWho(); A.open = null;
+    // mode "adm" = tarjeta Admisiones; "vac" = tarjeta Vacantes.
+    async enter(mode = "adm") {
+      show("adm"); paintWho(); A.open = null; A.mode = mode;
+      A.tab = mode === "vac" ? "vac" : "board";
+      $("#adm-brand").textContent = mode === "vac" ? "Vacantes" : "Admisiones";
       await run(async () => { await load(); await render(); });
     },
   };
   const reload = async () => { await load(); await render(); };
 
   function tabs() {
-    const t = [["board", "Tablero"], ["vac", "Vacantes"]];
-    if (fullDir()) t.push(["cfg", "Ajustes"]);
+    const t = A.mode === "vac" ? [["vac", "Vacantes"]] : [["board", "Tablero"]];
+    if (A.mode !== "vac" && fullDir()) t.push(["cfg", "Ajustes"]);
     $("#adm-tabs").innerHTML = t.map(([k, l]) => `<button data-dtab="${k}" class="${A.tab === k && !A.open ? "active" : ""}">${l}</button>`).join("");
     $$("[data-dtab]").forEach((b) => (b.onclick = () => { A.tab = b.dataset.dtab; A.open = null; run(reload); }));
   }
@@ -161,7 +164,7 @@
     const guards = guardsOf(a.id), at = STEPS.findIndex(([k]) => k === a.step);
     const showRes = isDir() && ["evaluation", "resolution"].includes(a.step);
     box().innerHTML = `
-      <p><button id="ad-back">← Tablero</button></p>
+      <p><button id="ad-back">← ${A.mode === "vac" ? "Vacantes" : "Tablero"}</button></p>
       <div class="panel"><div class="leg-head"><div><h2>${esc(name(a))}</h2><span class="hint">${grade(a.stage, a.level)} · ciclo ${a.cycle} · consulta del ${fmtDate(a.created_at.slice(0, 10))}${a.source ? " · " + esc(a.source) : ""}</span></div>
           <span class="spacer"></span>${a.priority !== "none" ? `<span class="chip info">${PRI[a.priority]}</span>` : ""} ${a.resolution ? `<span class="chip ${RES[a.resolution][1]}">${RES[a.resolution][0]}</span>` : ""} ${a.consent ? "" : '<span class="chip warn">Falta consentimiento</span>'}</div>
         <div class="adm-steps">${a.step === "withdrawn" ? '<span class="now">Desistió</span>' : STEPS.map(([k, l], i) => `<span class="${i < at ? "done" : i === at ? "now" : ""}">${l}</span>`).join("")}</div>
@@ -279,7 +282,7 @@
     await run(async () => {
       const courses = (check(await sb.from("courses").select("id, name, stage, level, division")) ?? []).filter((c) => c.stage === a.stage && c.level === a.level);
       const m = modal(`<h3>Matricular a ${esc(name(a))}</h3><p>Se crean el alumno, la familia, los responsables y el legajo con lo ya cargado.</p>
-        <label>Curso <select id="ad-div">${opts(courses.sort((x, y) => x.division.localeCompare(y.division)).map((c) => [c.division, c.name]), "A")}</select></label>
+        <label>Curso <select id="ad-div">${opts(courses.sort((x, y) => x.division.localeCompare(y.division)).map((c) => [c.division, courseLabel(c, "es")]), "A")}</select></label>
         <div class="toolbar"><span class="spacer"></span><button data-close>Cancelar</button><button class="primary" id="ad-ok">Matricular</button></div>`);
       $("#ad-ok", m).onclick = () => run(async () => {
         check(await fa().rpc("admission_enroll", { p_id: a.id, p_division: $("#ad-div", m).value }));
@@ -302,7 +305,7 @@
           <td class="num">${r.capacity ? `<span class="chip ${r.free > 0 ? "ok" : r.free === 0 ? "warn" : "alert"}">${r.free}</span>` : '<span class="hint">sin cupo</span>'}</td><td class="num">${r.waitlist}</td></tr>`).join("")}</tbody></table></div>
         <p class="hint">"Alumnos que siguen": los de hoy que ese año pasarían a esa sala o grado, menos los que avisaron que no siguen.${isDir() ? " El cupo y los que no siguen se guardan al cambiar." : ""}</p></div>
       <div class="panel"><h2>Lista de espera</h2><div class="table-wrap"><table><thead><tr><th>Sala / grado</th><th>Aspirante</th><th>Prioridad</th><th>Consulta</th></tr></thead><tbody>
-        ${waiting.map((a) => `<tr><td>${grade(a.stage, a.level)}</td><td><button class="link" data-app="${a.id}">${esc(name(a))}</button></td><td>${PRI[a.priority]}</td><td>${fmtDate(a.created_at.slice(0, 10))}</td></tr>`).join("") || '<tr><td colspan="4" class="muted">Nadie en lista de espera.</td></tr>'}</tbody></table></div></div>`;
+        ${waiting.map((a) => `<tr><td>${grade(a.stage, a.level)}</td><td>${sectionOn("admisiones") ? `<button class="link" data-app="${a.id}">${esc(name(a))}</button>` : esc(name(a))}</td><td>${PRI[a.priority]}</td><td>${fmtDate(a.created_at.slice(0, 10))}</td></tr>`).join("") || '<tr><td colspan="4" class="muted">Nadie en lista de espera.</td></tr>'}</tbody></table></div></div>`;
     $("#ad-cycle").onchange = (e) => { A.cycle = Number(e.target.value); run(reload); };
     $$("[data-app]").forEach((b) => (b.onclick = () => { A.open = b.dataset.app; run(render); }));
     $$(".adm-num").forEach((i) => (i.onchange = () => run(async () => {
