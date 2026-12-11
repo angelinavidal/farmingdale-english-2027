@@ -468,17 +468,37 @@
   }
 
   // Docentes y Consulta: contactos de sus cursos (nombre, vínculo y teléfono).
+  // Diseño A: una tarjeta por alumno con sus responsables; el teléfono se toca para llamar.
   async function renderContactos() {
     if (!F.course) return (box().innerHTML = `<div class="empty">No tenés cursos asignados.</div>`);
     const [st, cc] = await Promise.all([students(F.course), fa().rpc("course_contacts", { p_course: F.course }).then(check)]);
     const by = {}; (cc ?? []).forEach((c) => (by[c.student_id] ??= []).push(c));
-    box().innerHTML = `<div class="toolbar">${courseSelect("fc-course", F.course)}<div class="spacer"></div><span class="hint">Para urgencias. El resto de los datos de las familias los tiene Preceptoría.</span></div>
-      <div class="table-wrap"><table><thead><tr><th>Alumno</th><th>Tutor</th><th>Vínculo</th><th>Teléfono</th><th>Otro teléfono</th><th></th></tr></thead>
-      <tbody>${st.map((s) => { const g = by[s.id] ?? []; return g.length ? g.map((c, i) => `<tr>${i ? "<td></td>" : `<td class="name" rowspan="1">${esc(s.full_name)}</td>`}
-        <td>${esc(c.full_name)}</td><td>${esc(c.relation)}</td><td>${esc(c.phone)}</td><td>${esc(c.phone2)}</td>
-        <td>${c.emergency ? '<span class="chip alert">Emergencia</span>' : ""}${c.can_pick_up ? '<span class="chip info">Puede retirar</span>' : ""}</td></tr>`).join("")
-        : `<tr><td class="name">${esc(s.full_name)}</td><td colspan="5" class="muted">Sin datos cargados</td></tr>`; }).join("")}</tbody></table></div>`;
+    // Primero quien es contacto de emergencia.
+    Object.values(by).forEach((g) => g.sort((x, y) => (y.emergency ? 1 : 0) - (x.emergency ? 1 : 0)));
+    const fold = (t) => String(t ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+    const ini = (n) => String(n ?? "").replace(",", "").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+    const tel = (p) => p ? `<a class="ct-tel" href="tel:${esc(String(p).replace(/[^\d+]/g, ""))}" title="Llamar al ${esc(p)}">${esc(p)}</a>` : "";
+    const person = (c) => `<div class="ct-person">
+        <div><div class="ct-pname"><b>${esc(c.full_name)}</b><span>${esc(c.relation ?? "")}</span></div>
+          <div class="ct-tags">${c.emergency ? '<em class="ct-tag em">Emergencia</em>' : ""}${c.can_pick_up ? '<em class="ct-tag pk">Puede retirar</em>' : ""}</div></div>
+        <div class="ct-phones">${tel(c.phone) || '<span class="ct-none">Sin teléfono</span>'}${c.phone2 ? tel(c.phone2) : ""}</div></div>`;
+    const card = (s) => { const g = by[s.id] ?? [];
+      return `<article class="ct-card" data-q="${esc(fold(s.full_name + " " + g.map((c) => c.full_name).join(" ")))}">
+        <header><span class="ct-av">${esc(ini(s.full_name))}</span><h3>${esc(s.full_name)}</h3></header>
+        ${g.length ? g.map(person).join("") : '<p class="ct-none">Sin datos cargados</p>'}</article>`; };
+    const missing = st.filter((s) => !(by[s.id] ?? []).length).length;
+    box().innerHTML = `<div class="ct-wrap"><div class="ct-bar">${courseSelect("fc-course", F.course)}
+        <label class="ct-search"><input id="fc-q" placeholder="Buscar alumno o responsable" autocomplete="off"></label>
+        <span class="ct-count">${st.length} alumnos${missing ? ` · ${missing} sin datos` : ""}</span></div>
+      <p class="ct-note">Para urgencias: tocá un teléfono para llamar. El resto de los datos de las familias los tiene Preceptoría.</p>
+      <div class="ct-grid">${st.map(card).join("") || '<div class="empty">No hay alumnos en este curso.</div>'}</div>
+      <p class="empty ct-nohit" hidden>Nadie coincide con la búsqueda.</p></div>`;
     $("#fc-course").onchange = (e) => { F.course = e.target.value; renderFam(); };
+    $("#fc-q").oninput = (e) => {
+      const q = fold(e.target.value).split(/[^a-z0-9ñ]+/).filter(Boolean); let n = 0;
+      $$(".ct-card").forEach((c) => { const ok = q.every((w) => c.dataset.q.includes(w)); c.hidden = !ok; n += ok; });
+      $(".ct-nohit").hidden = !!n;
+    };
   }
 
   // ============================================================
