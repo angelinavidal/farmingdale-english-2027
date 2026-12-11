@@ -24,6 +24,7 @@
     cfg: '<circle cx="12" cy="12" r="3"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/>',
     super: '<path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-4.5"/>',
     search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
+    star: '<path d="M12 4l2.4 4.9 5.4.8-3.9 3.8.9 5.4L12 16.4 7.2 18.9l.9-5.4L4.2 9.7l5.4-.8z"/>', bell: '<path d="M6 16V11a6 6 0 0112 0v5l2 2H4z"/><path d="M10 20a2 2 0 004 0"/>', plus: '<path d="M12 5v14M5 12h14"/>',
     left: '<path d="M15 6l-6 6 6 6"/>', right: '<path d="M9 6l6 6-6 6"/>', out: '<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>',
   };
   const ic = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${P[k] ?? P.hub}</svg>`;
@@ -78,19 +79,21 @@
   document.body.prepend(side);
   const mini = () => localStorage.getItem("nx-mini") === "1";
   function paintSide() {
-    const groups = NAV.map(([g, items]) => {
-      const its = items.filter(([k]) => target(k));
+    const favs = favorites().filter((k) => target(k));
+    const item = (k, l) => { const lb = label(k, l);
+      return `<button class="sn-item ${active === k ? "on" : ""}" data-nav="${k}" title="${esc(lb)}">${ic(k.startsWith("f:") ? k.slice(2) : k)}<span class="sn-t">${esc(lb)}</span>${k === "mensajes" ? '<em class="sn-count" data-unread hidden></em>' : ""}</button>`; };
+    const favHtml = favs.length ? `<div class="sn-group">Favoritos</div>${favs.map((k) => item(k, labelOf(k))).join("")}` : "";
+    const groups = favHtml + NAV.map(([g, items]) => {
+      const its = items.filter(([k]) => target(k) && !favs.includes(k));
       if (!its.length) return "";
-      return `${g ? `<div class="sn-group">${g}</div>` : ""}${its.map(([k, l]) => {
-        const lb = label(k, l);
-        return `<button class="sn-item ${active === k ? "on" : ""}" data-nav="${k}" title="${esc(lb)}">${ic(k.startsWith("f:") ? k.slice(2) : k)}<span class="sn-t">${esc(lb)}</span>${k === "mensajes" ? '<em class="sn-count" id="sn-unread" hidden></em>' : ""}</button>`;
-      }).join("")}`;
+      return `${g ? `<div class="sn-group">${g}</div>` : ""}${its.map(([k, l]) => item(k, l)).join("")}`;
     }).join("");
     const name = S.profile?.full_name || S.profile?.email || "";
     const roleTxt = S.isSuper ? "Super administrador" : S.customRole?.name ?? ROLE_LABEL[role()] ?? "";
     const ini = name.split(/[\s@.]+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
     side.innerHTML = `
       <button class="sn-school" data-nav="hub" title="Inicio"><img src="img/escudo.png" alt=""><span class="sn-t"><b>Farmingdale College</b><small>Ciclo 2027</small></span></button>
+      <button class="sn-find" id="sn-find" title="Buscar (Ctrl K)">${ic("search")}<span class="sn-t">Buscar</span><kbd class="sn-t">Ctrl K</kbd></button>
       <nav class="sn-list">${groups}</nav>
       <div class="sn-foot">
         <div class="sn-me" title="${esc(name)}"><span class="sn-av">${esc(ini)}</span><span class="sn-t"><b>${esc(name)}</b><small>${esc(roleTxt)}</small></span></div>
@@ -100,20 +103,127 @@
       </div>`;
     $$("[data-nav]", side).forEach((b) => (b.onclick = () => navigate(b.dataset.nav)));
     $("#sn-logout", side).onclick = () => $(".logout")?.click();
+    $("#sn-find", side).onclick = openFind;
     $("#sn-mini", side).onclick = () => { localStorage.setItem("nx-mini", mini() ? "0" : "1"); document.body.classList.toggle("side-mini", mini()); paintSide(); };
     paintUnread();
   }
-  async function paintUnread() {
-    const el = $("#sn-unread", side);
-    if (!el || !window.MSG?.unread) return;
-    try { const n = await window.MSG.unread(); el.textContent = n; el.hidden = !n; } catch { /* sin conexión */ }
+  function paintUnread() {
+    alerts().then((a) => {
+      $$("[data-unread]").forEach((el) => { el.textContent = a.unread; el.hidden = !a.unread; });
+      $$(".nx-bell-n").forEach((b) => { b.textContent = a.total; b.hidden = !a.total; });
+    });
   }
-  async function navigate(key) {
+  async function navigate(key, opts = {}) {
     const t = target(key); if (!t) return;
     await flushPlan();
-    if (t.famTab && window.FAMX) { window.FAMX.F.tab = t.famTab; window.FAMX.F.famStudent = null; window.FAMX.F.repOpen = null; }
+    if (t.famTab && window.FAMX) { const F = window.FAMX.F; F.tab = t.famTab; F.famStudent = opts.student ?? null; F.repOpen = null; if (opts.query != null) F.famQuery = opts.query; }
+    if (opts.conv !== undefined) window.MSG?.focus(opts.conv);
     remember(key);
     goSection(t.go);
+    if (opts.then) whenReady(opts.then.ready, opts.then.run);
+  }
+  // Espera (hasta 4 s) a que aparezca algo en pantalla y después hace la acción (p. ej., abrir "Nuevo mensaje").
+  function whenReady(ready, run, tries = 40) {
+    let el; try { el = ready(); } catch { el = null; }
+    if (el) return run(el);
+    if (tries > 0) setTimeout(() => whenReady(ready, run, tries - 1), 100);
+  }
+  const clickSel = (sel) => ({ ready: () => $(sel), run: (el) => el.click() });
+
+  // ---------- favoritos (por usuario, en este navegador) ----------
+  const favKey = () => "nx-fav-" + (S.user?.id ?? "");
+  function favorites() { try { return JSON.parse(localStorage.getItem(favKey()) || "[]"); } catch { return []; } }
+  function toggleFav(key) {
+    const f = favorites(), on = f.includes(key);
+    try { localStorage.setItem(favKey(), JSON.stringify(on ? f.filter((x) => x !== key) : [...f, key])); } catch { /* sin almacenamiento */ }
+    toast(on ? "Quitado de favoritos" : "Agregado a favoritos");
+    paintSide(); paintActions(currentView());
+  }
+  function labelOf(k) { for (const [, its] of NAV) for (const [kk, l] of its) if (kk === k) return label(kk, l); return k; }
+  const currentView = () => NAV_VIEWS.find((v) => $("#view-" + v) && !$("#view-" + v).hidden);
+
+  // ---------- avisos: mensajes sin leer y consultas de admisión atrasadas ----------
+  let alertCache = null, alertAt = 0;
+  async function alerts(force) {
+    if (!force && alertCache && Date.now() - alertAt < 60000) return alertCache;
+    const out = { unread: 0, convs: [], late: 0, total: 0 };
+    try {
+      if (target("mensajes")) {
+        const fa = sb.schema("familias");
+        const [a, b] = await Promise.all([fa.rpc("inbox", { p_box: "inbox" }), fa.rpc("inbox", { p_box: "announcements" })]);
+        const rows = [...(a.data ?? []), ...(b.data ?? [])].filter((c) => c.unread).sort((x, y) => String(y.last_at ?? "").localeCompare(String(x.last_at ?? "")));
+        out.unread = rows.reduce((n, c) => n + c.unread, 0); out.convs = rows.slice(0, 6);
+      }
+      if (target("admisiones")) {
+        const lim = new Date(Date.now() - 7 * 86400000).toLocaleDateString("sv-SE");
+        const r = await sb.schema("familias").from("admission_applicants").select("id", { count: "exact", head: true }).eq("step", "inquiry").lt("step_since", lim);
+        out.late = r.count ?? 0;
+      }
+    } catch { /* sin conexión: se muestra lo que haya */ }
+    out.total = out.unread + out.late;
+    alertCache = out; alertAt = Date.now();
+    return out;
+  }
+  const ago = (t) => { if (!t) return ""; const m = Math.round((Date.now() - new Date(t)) / 60000);
+    return m < 60 ? `hace ${Math.max(m, 1)} min` : m < 1440 ? `hace ${Math.round(m / 60)} h` : new Date(t).toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit" }); };
+
+  // ---------- Crear ----------
+  function createItems() {
+    const out = [];
+    const write = ["direccion", "preceptoria", "docente"].includes(role());
+    if (target("mensajes") && write) {
+      out.push(["mensajes", "Mensaje", "A una familia o al personal", () => navigate("mensajes", { then: clickSel("#msg-new") })]);
+      out.push(["mensajes", "Comunicado", "A uno o más cursos", () => navigate("mensajes", { then: { ready: () => $("#msg-new"), run: (b) => { b.click(); whenReady(() => $('#cm-kind [data-k="ann"]'), (x) => x.click()); } } })]);
+    }
+    if (target("f:asis")) out.push(["asis", "Asistencia de hoy", "Tomar la lista del curso", () => navigate("f:asis")]);
+    if (target("eval") && ["direccion", "docente"].includes(role())) out.push(["eval", "Evaluación", "Cargar notas de una evaluación", () => navigate("eval", { then: { ready: () => [...$$("#view-app button")].find((b) => /Cargar evaluación/.test(b.textContent) && b.offsetParent), run: (b) => b.click() } })]);
+    if (target("admisiones")) out.push(["admisiones", "Consulta de admisión", "Nueva familia interesada", () => navigate("admisiones", { then: clickSel("#ad-new") })]);
+    if (target("actos")) out.push(["actos", "Evento escolar", "Acto, reunión o salida", () => navigate("actos", { then: clickSel("#ac-new") })]);
+    return out;
+  }
+
+  // ---------- barra de acciones: favorito, avisos y Crear ----------
+  function actionsHtml(key) {
+    const fav = key && key !== "hub" && favorites().includes(key);
+    const items = createItems();
+    return `${key && key !== "hub" ? `<button class="nx-ico nx-star ${fav ? "on" : ""}" data-fav="${key}" title="${fav ? "Quitar de favoritos" : "Agregar a favoritos"}">${ic("star")}</button>` : ""}
+      <span class="nx-pop-wrap"><button class="nx-ico" data-pop="bell" title="Avisos">${ic("bell")}<i class="nx-bell-n" hidden></i></button><div class="nx-pop" data-popbox="bell"><div class="nx-pop-h">Avisos</div><div class="nx-bell-list"><p class="nx-pop-empty">Cargando…</p></div></div></span>
+      ${items.length ? `<span class="nx-pop-wrap"><button class="nx-create" data-pop="new">${ic("plus")}Crear</button><div class="nx-pop" data-popbox="new">${items.map(([k, l, d], i) => `<button class="nx-pop-it" data-create="${i}">${ic(k)}<span><b>${esc(l)}</b><small>${esc(d)}</small></span></button>`).join("")}</div></span>` : ""}`;
+  }
+  function bindActions(box) {
+    $$("[data-fav]", box).forEach((b) => (b.onclick = () => toggleFav(b.dataset.fav)));
+    const items = createItems();
+    $$("[data-create]", box).forEach((b) => (b.onclick = () => { closePops(); items[+b.dataset.create][3](); }));
+    $$("[data-pop]", box).forEach((b) => (b.onclick = (e) => {
+      e.stopPropagation();
+      const pop = b.parentElement.querySelector(".nx-pop"), open = !pop.classList.contains("on");
+      closePops(); pop.classList.toggle("on", open);
+      if (open && b.dataset.pop === "bell") paintBell(pop);
+    }));
+    paintUnread();
+  }
+  async function paintBell(pop) {
+    const a = await alerts(true), list = $(".nx-bell-list", pop);
+    const rows = [
+      ...a.convs.map((c) => `<button class="nx-pop-it" data-bconv="${c.id}">${ic("mensajes")}<span><b>${esc(c.title)}</b><small>${esc(c.subject)} · ${ago(c.last_at)}</small></span><em>${c.unread}</em></button>`),
+      ...(a.late ? [`<button class="nx-pop-it" data-badm>${ic("admisiones")}<span><b>Consultas de admisión sin responder</b><small>Hace más de 7 días en Consulta</small></span><em>${a.late}</em></button>`] : []),
+    ];
+    list.innerHTML = rows.join("") || '<p class="nx-pop-empty">No tenés avisos nuevos.</p>';
+    $$("[data-bconv]", list).forEach((b) => (b.onclick = () => { closePops(); navigate("mensajes", { conv: b.dataset.bconv }); }));
+    $("[data-badm]", list)?.addEventListener("click", () => { closePops(); navigate("admisiones"); });
+    paintUnread();
+  }
+  const closePops = () => $$(".nx-pop.on").forEach((p) => p.classList.remove("on"));
+  document.addEventListener("click", (e) => { if (!e.target.closest(".nx-pop")) closePops(); });
+  function paintActions(view) {
+    $$(".topbar .nx-actions").forEach((x) => x.remove());
+    if (!view || view === "hub") return;
+    const bar = $(`#view-${view} .topbar`); if (!bar) return;
+    const box = document.createElement("div");
+    box.className = "nx-actions";
+    box.innerHTML = actionsHtml(active);
+    bar.appendChild(box);
+    bindActions(box);
   }
 
   // ---------- Inglés / Castellano en la barra de la sección ----------
@@ -155,7 +265,7 @@
     active = activeFromView(view);
     paintSide();
     // enterFam y otras pantallas terminan de armarse después de show(): se repasa al terminar.
-    setTimeout(() => { active = activeFromView(view); $$("[data-nav]", side).forEach((b) => b.classList.toggle("on", b.dataset.nav === active)); paintDept(view); famHeader(view); }, 0);
+    setTimeout(() => { active = activeFromView(view); $$("[data-nav]", side).forEach((b) => b.classList.toggle("on", b.dataset.nav === active)); paintDept(view); famHeader(view); paintActions(view); }, 0);
   };
   // En Familias (no en Mensajes) las pestañas ya están en el menú: se ocultan y el título es la sección.
   function famHeader(view) {
@@ -172,7 +282,7 @@
     const b = e.target.closest("[data-fam-tab]"); if (!b || side.hidden) return;
     active = "f:" + b.dataset.famTab; remember(active);
     $$("[data-nav]", side).forEach((x) => x.classList.toggle("on", x.dataset.nav === active));
-    setTimeout(() => famHeader("fam"), 0);
+    setTimeout(() => { famHeader("fam"); paintActions("fam"); }, 0);
   });
 
   // ---------- Inicio nuevo ----------
@@ -184,8 +294,7 @@
     const box = $("#view-hub .hub-main"); if (!box || side.hidden) return;
     let home = $("#nx-home", box);
     if (!home) { home = document.createElement("div"); home.id = "nx-home"; box.prepend(home); }
-    const labelOf = (k) => { for (const [, its] of NAV) for (const [kk, l] of its) if (kk === k) return label(kk, l); return k; };
-    const rec = recent().filter((k) => target(k));
+    const rec = recent().filter((k) => target(k) && !favorites().includes(k));
     const areas = NAV.slice(1).map(([g, items]) => {
       const its = items.filter(([k]) => target(k));
       return its.length ? `<div class="nx-area"><h3>${g}</h3>${its.map(([k, l]) => `<button data-nav="${k}"><span class="nx-tile ${TILE[g]}">${ic(k.startsWith("f:") ? k.slice(2) : k)}</span><span><b>${esc(label(k, l))}</b><small>${SUBS[k] ?? ""}</small></span></button>`).join("")}</div>` : "";
@@ -195,13 +304,16 @@
     const first = (S.profile?.full_name || "").split(" ")[0];
     const day = now.toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long" });
     const term = ["", "Primer trimestre", "Segundo trimestre", "Tercer trimestre"][S.term] ?? "";
+    const favs = favorites().filter((k) => target(k));
     home.innerHTML = `
-      <div class="nx-hello"><h1>${hi}${first ? ", " + esc(first) : ""}</h1><p>${esc(day[0].toUpperCase() + day.slice(1))}${term ? " · " + term : ""}</p></div>
+      <div class="nx-hello"><div><h1>${hi}${first ? ", " + esc(first) : ""}</h1><p>${esc(day[0].toUpperCase() + day.slice(1))}${term ? " · " + term : ""}</p></div><div class="nx-actions">${actionsHtml("hub")}</div></div>
+      <div class="nx-sect">Favoritos</div>${favs.length ? `<div class="nx-recent">${favs.map((k) => `<button data-nav="${k}">${ic(k.startsWith("f:") ? k.slice(2) : k)}<b>${esc(labelOf(k))}</b><svg viewBox="0 0 24 24" aria-hidden="true">${P.right}</svg></button>`).join("")}</div>` : '<p class="nx-hint">Tocá la ☆ al lado del título de cualquier sección para tenerla acá y arriba del menú.</p>'}
       ${rec.length ? `<div class="nx-sect">Seguir donde estabas</div><div class="nx-recent">${rec.map((k) => `<button data-nav="${k}">${ic(k.startsWith("f:") ? k.slice(2) : k)}<b>${esc(labelOf(k))}</b><svg viewBox="0 0 24 24" aria-hidden="true">${P.right}</svg></button>`).join("")}</div>` : ""}
       ${target("mensajes") ? `<div class="nx-sect">Para atender</div><div class="nx-todo"><button data-nav="mensajes"><span class="nx-tile t2">${ic("mensajes")}</span><span><b>Mensajes sin leer</b><small>Familias y personal del colegio</small></span><em id="nx-unread">…</em></button></div>` : ""}
       <div class="nx-sect">Todas tus secciones</div><div class="nx-areas">${areas}</div>`;
     $$("[data-nav]", home).forEach((b) => (b.onclick = () => navigate(b.dataset.nav)));
-    if (target("mensajes") && window.MSG?.unread) window.MSG.unread().then((n) => { const el = $("#nx-unread"); if (el) el.textContent = n; }).catch(() => {});
+    bindActions($(".nx-actions", home));
+    alerts().then((a) => { const el = $("#nx-unread"); if (el) el.textContent = a.unread; });
   }
   const baseHub = window.enterHub;
   window.enterHub = function () {
@@ -209,6 +321,68 @@
     paintHome();
     setTimeout(paintHome, 400);   // enterHub vuelve a cargar las secciones: se repinta con lo que tenga habilitado
   };
+
+  // ---------- búsqueda (Ctrl K) ----------
+  const findBox = document.createElement("div");
+  findBox.className = "nx-find-bg"; findBox.hidden = true;
+  findBox.innerHTML = `<div class="nx-find" role="dialog" aria-label="Buscar"><input id="nx-find-q" placeholder="Buscar alumno, familia, sección o acción…" autocomplete="off"><div id="nx-find-list"></div>
+    <div class="nx-find-tip">↑ ↓ para moverte · Enter para abrir · Esc para cerrar</div></div>`;
+  document.body.appendChild(findBox);
+  let pool = null, hits = [], sel = 0;
+  // Sin tildes ni signos: "berasategui sim" encuentra "Berasategui, Simón".
+  const norm = (t) => String(t ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9ñ]+/g, " ").trim();
+  async function loadPool() {
+    const out = [];
+    try {
+      const st = await fetchAll(() => sb.from("students").select("id, full_name, course_id").eq("active", true).order("full_name"));
+      const cn = (id) => S.courses?.find((c) => c.id === id)?.name ?? id;
+      for (const s of st) out.push(["Alumnos", "fam", s.full_name, cn(s.course_id), () => openStudent(s)]);
+      if (staff() && target("f:fam")) {
+        const fams = await fetchAll(() => sb.schema("familias").from("families").select("id, name").order("name"));
+        for (const f of fams) out.push(["Familias", "admin", "Familia " + f.name, "Legajos", () => navigate("f:fam", { query: f.name })]);
+      }
+    } catch { /* sin permiso o sin conexión: solo secciones y acciones */ }
+    return out;
+  }
+  function openStudent(s) {
+    if (staff() && target("f:fam")) return navigate("f:fam", { student: s.id });
+    if (target("eval")) return navigate("eval", { then: { ready: () => !$("#view-app").hidden && S.students?.length && S.courses?.some((c) => c.id === s.course_id), run: () => openFicha(s.id, s.course_id, "general") } });
+    if (target("f:fam")) return navigate("f:fam", { query: s.full_name });
+  }
+  function staticItems() {
+    const secs = NAV.flatMap(([g, its]) => its.filter(([k]) => target(k) && k !== "hub").map(([k, l]) => ["Secciones", k.startsWith("f:") ? k.slice(2) : k, label(k, l), g, () => navigate(k)]));
+    const acts = createItems().map(([k, l, d, fn]) => ["Acciones", "plus", "Nuevo: " + l, d, fn]);
+    return [...secs, ...acts];
+  }
+  function drawFind() {
+    const q = norm($("#nx-find-q").value.trim());
+    const all = [...staticItems(), ...(pool ?? [])];
+    const words = q.split(" ").filter(Boolean);
+    hits = (q ? all.filter(([, , l, d]) => { const t = norm(l + " " + d); return words.every((w) => t.includes(w)); }) : staticItems()).slice(0, 12);
+    sel = Math.min(sel, Math.max(hits.length - 1, 0));
+    let last = "";
+    $("#nx-find-list").innerHTML = hits.map(([g, k, l, d], i) => `${g !== last ? `<div class="nx-find-g">${last = g}</div>` : ""}<button class="nx-find-it ${i === sel ? "on" : ""}" data-hit="${i}">${ic(k)}<b>${esc(l)}</b><small>${esc(d)}</small></button>`).join("")
+      || `<p class="nx-pop-empty">${pool ? "Sin resultados." : "Buscando…"}</p>`;
+    $$("[data-hit]", findBox).forEach((b) => (b.onclick = () => pick(+b.dataset.hit)));
+  }
+  function pick(i) { const h = hits[i]; if (!h) return; closeFind(); h[4](); }
+  async function openFind() {
+    if (side.hidden) return;
+    findBox.hidden = false; sel = 0; $("#nx-find-q").value = ""; drawFind(); $("#nx-find-q").focus();
+    if (!pool) { pool = await loadPool(); if (!findBox.hidden) drawFind(); }
+  }
+  function closeFind() { findBox.hidden = true; }
+  $("#nx-find-q").addEventListener("input", () => { sel = 0; drawFind(); });
+  $("#nx-find-q").addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown") { sel = Math.min(sel + 1, hits.length - 1); drawFind(); e.preventDefault(); }
+    if (e.key === "ArrowUp") { sel = Math.max(sel - 1, 0); drawFind(); e.preventDefault(); }
+    if (e.key === "Enter") { e.preventDefault(); pick(sel); }
+  });
+  findBox.addEventListener("click", (e) => { if (e.target === findBox) closeFind(); });
+  document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && !side.hidden) { e.preventDefault(); openFind(); }
+    if (e.key === "Escape" && !findBox.hidden) closeFind();
+  });
 
   // Si la app ya mostró una pantalla antes de que cargara este archivo, se aplica el menú ahora.
   (function catchUp(tries) {
