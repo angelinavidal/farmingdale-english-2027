@@ -60,7 +60,7 @@
   const params = new URLSearchParams(location.search), off = (params.get("off") ?? "").split(",");
   const isSuper = params.get("super") === "1" && role === "direccion";
   T.custom_roles = [];   // 029
-  T.app_sections = ["evaluaciones", "planificacion", "familias", "mensajes", "admin", "fam_msg", "fam_cal", "fam_asis", "fam_fam", "fam_inf", "fam_app", "fam_imp", "fam_cfg", "actos", "familias_es", "admin_es", "eval_es"].map((key) => ({ key, enabled: !off.includes(key) }));
+  T.app_sections = ["evaluaciones", "planificacion", "familias", "mensajes", "admin", "fam_msg", "fam_cal", "fam_asis", "fam_fam", "fam_inf", "fam_app", "fam_imp", "fam_cfg", "actos", "admisiones", "familias_es", "admin_es", "eval_es"].map((key) => ({ key, enabled: !off.includes(key) }));
   // Notas de prueba (igual que supabase/demo/cargar_notas_demo.sql). Desactivar con ?demo=0
   if (new URLSearchParams(location.search).get("demo") !== "0") {
     const names = ["Prueba escrita", "Dictado", "Lección oral", "Trabajo de cierre de unidad"];

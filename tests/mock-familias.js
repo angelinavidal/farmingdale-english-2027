@@ -2,17 +2,25 @@
 // copia en JavaScript las reglas de la base (permisos, flujo de informes, importación). ?role=preceptoria
 (function () {
   const T = window.MOCK_DB;
-  const TABLES = ["settings", "days_off", "attendance", "attendance_days", "families", "guardians", "family_students", "monthly_reports", "email_queue", "invites", "conversations", "conv_staff", "messages", "conv_reads", "events", "student_guardians", "student_records", "student_health", "authorized_pickups", "document_types", "student_documents", "guardian_restrictions"];
+  const TABLES = ["settings", "days_off", "attendance", "attendance_days", "families", "guardians", "family_students", "monthly_reports", "email_queue", "invites", "conversations", "conv_staff", "messages", "conv_reads", "events", "student_guardians", "student_records", "student_health", "authorized_pickups", "document_types", "student_documents", "guardian_restrictions", "admission_settings", "admission_vacancies", "admission_applicants", "admission_guardians", "admission_evaluations", "admission_private", "admission_log"];
   for (const t of TABLES) T["familias." + t] ??= [];
   const F = (t) => T["familias." + t];
   F("settings").push({ id: 1, late_weight: 0.5, early_weight: 0.5, yearly_limit: 20, warn_pct: 80, mail_from_name: "Farmingdale College", mail_reply_to: null, auto_send: false, auto_send_day: 5, daily_limit: 280, invite_hourly_limit: 25, mail_enabled: new URLSearchParams(location.search).get("mail") !== "0" });
   const KEY = { settings: ["id"], days_off: ["date"], attendance: ["student_id", "date"], attendance_days: ["course_id", "date"],
     families: ["id"], guardians: ["id"], family_students: ["family_id", "student_id"], monthly_reports: ["id"], email_queue: ["id"], invites: ["id"], conversations: ["id"], messages: ["id"], events: ["id"], conv_staff: ["conversation_id", "user_id"], conv_reads: ["conversation_id", "user_id"],
-    guardian_restrictions: ["id"], student_guardians: ["student_id", "guardian_id"], student_records: ["student_id"], student_health: ["student_id"], authorized_pickups: ["id"], document_types: ["key"], student_documents: ["id"] };
+    guardian_restrictions: ["id"], admission_settings: ["id"], admission_vacancies: ["cycle", "stage", "level"], admission_applicants: ["id"], admission_guardians: ["id"], admission_evaluations: ["id"], admission_private: ["applicant_id"], admission_log: ["id"], student_guardians: ["student_id", "guardian_id"], student_records: ["student_id"], student_health: ["student_id"], authorized_pickups: ["id"], document_types: ["key"], student_documents: ["id"] };
   const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const weekend = (s) => { const [y, m, d] = s.split("-").map(Number); return [0, 6].includes(new Date(y, m - 1, d).getDay()); };
   const norm = (t) => String(t ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
   const err = (message) => ({ data: null, error: { message } });
+
+  // Admisiones (046): ajustes y algunos postulantes de ejemplo.
+  F("admission_settings").push({ id: 1, cycle: 2028, reserve_days: 7, documents: ["DNI del alumno", "Partida de nacimiento", "Último boletín"], evaluations: ["Entrevista con la familia", "Diagnóstico de inglés"] });
+  [["Paz", "Mora", "jardin", 3, "inquiry"], ["Díaz", "Olivia", "jardin", 4, "visit"], ["Gómez", "Valentina", "primaria", 3, "evaluation"]].forEach(([last_name, first_name, stage, level, step], i) => {
+    const id = "adm-" + i;
+    F("admission_applicants").push({ id, cycle: 2028, stage, level, last_name, first_name, step, step_since: "2026-12-01", priority: i === 2 ? "sibling" : "none", documents: [], consent: true, resolution: null, created_at: "2026-11-12T12:00:00Z" });
+    F("admission_guardians").push({ id: "admg-" + i, applicant_id: id, last_name, first_name: "Laura", relation: "Madre", email: "laura@ejemplo.com", phone: "11 5555-0000" });
+  });
 
   // ---------- datos de ejemplo (desactivar con ?demo=0) ----------
   if (new URLSearchParams(location.search).get("demo") !== "0") {
@@ -247,6 +255,27 @@
       }
       return { data: out, error: null };
     }
+    if (f === "admission_summary") {
+      const grid = [...[2, 3, 4, 5].map((l) => ["jardin", l]), ...[1, 2, 3, 4, 5, 6].map((l) => ["primaria", l]), ...[1, 2, 3, 4, 5, 6].map((l) => ["secundaria", l])];
+      const ord = (s, l) => l + (s === "jardin" ? 0 : s === "primaria" ? 5 : 11);
+      const live = F("admission_applicants").filter((a) => a.cycle === args.p_cycle && a.step !== "withdrawn");
+      return { data: grid.map(([stage, level]) => {
+        const v = F("admission_vacancies").find((x) => x.cycle === args.p_cycle && x.stage === stage && x.level === level) ?? { capacity: 0, leaving: 0 };
+        const target = ord(stage, level) - (args.p_cycle - 2027);
+        const cur = T.students.filter((s) => { const c = T.courses.find((x) => x.id === s.course_id); return s.active && c && ord(c.stage ?? "primaria", c.level) === target; }).length;
+        const mine = live.filter((a) => a.stage === stage && a.level === level), continuing = Math.max(cur - v.leaving, 0);
+        const reserved = mine.filter((a) => a.step === "reserved").length, admitted = mine.filter((a) => a.resolution === "admitted" && !["reserved", "enrolled"].includes(a.step)).length;
+        return { stage, level, capacity: v.capacity, leaving: v.leaving, continuing, reserved, admitted, free: v.capacity - continuing - reserved - admitted, waitlist: mine.filter((a) => a.resolution === "waitlist").length };
+      }), error: null };
+    }
+    if (f === "admission_enroll") {
+      const a = F("admission_applicants").find((x) => x.id === args.p_id);
+      const id = crypto.randomUUID();
+      T.students.push({ id, course_id: (T.courses.find((c) => (c.stage ?? "primaria") === a.stage && c.level === a.level && c.division === args.p_division) ?? {}).id, last_name: a.last_name, first_name: a.first_name, full_name: `${a.last_name}, ${a.first_name}`, active: false });
+      a.step = "enrolled"; a.student_id = id;
+      return { data: id, error: null };
+    }
+    if (f === "admission_activate") { const a = F("admission_applicants").find((x) => x.id === args.p_id); T.students.find((s) => s.id === a.student_id).active = true; return { data: null, error: null }; }
     if (f === "set_restriction") {
       if (role !== "direccion") return fail("Solo Dirección carga o levanta restricciones.");
       for (const r of F("guardian_restrictions")) if (r.student_id === args.p_student && r.guardian_id === args.p_guardian && !r.ended_at) r.ended_at = new Date().toISOString();
