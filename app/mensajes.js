@@ -7,6 +7,11 @@
 (function () {
   const M = { box: "inbox", unreadOnly: false, conv: null, q: "", onlyMine: false, calMonth: null, calCourse: "" };
   const fa = () => sb.schema("familias");
+  // Envíos con límite de tiempo: si la conexión o la sesión quedan colgadas, la pantalla no se queda tildada.
+  // Al vencer se cancela el pedido, para que no salga más tarde por su cuenta.
+  const inTime = (ms, work, cancel) => { let t; return Promise.race([work, new Promise((_, no) => (t = setTimeout(() => { cancel?.();
+    no(new Error("No se pudo confirmar el envío. Fijate en la bandeja si salió; si no está, recargá la página y probá de nuevo.")); }, ms)))]).finally(() => clearTimeout(t)); };
+  const sendRpc = (fn, args) => { const c = new AbortController(), q = fa().rpc(fn, args); q.abortSignal?.(c.signal); return inTime(20000, q, () => c.abort()); };
   const BUCKET = "familias-adjuntos";
   const role = () => S.profile?.role;
   const isFamily = () => role() === "familia";
@@ -376,8 +381,8 @@
       if (!text && !tray.count()) return toast("Escribí un mensaje.", true);
       $("#msg-send", el).disabled = true;
       try {
-        const atts = await tray.upload();
-        check(await fa().rpc("post_message", { p_conv: th.id, p_body: text, p_attachments: atts }));
+        const atts = await inTime(120000, tray.upload());
+        check(await sendRpc("post_message", { p_conv: th.id, p_body: text, p_attachments: atts }));
         MSG.inbox(root);
       } finally { const b = $("#msg-send", el); if (b) b.disabled = false; }
     });
@@ -537,18 +542,18 @@
       if (kind === "msg" && !staffIds.length && !sel.fams.size) return toast("Elegí al menos un destinatario.", true);
       const sendAt = $("#cm-sched", m).checked && $("#cm-when", m).value ? new Date($("#cm-when", m).value).toISOString() : null;
       if (kind === "msg" && sel.fams.size > 1 && !confirm(`Se envía a ${sel.fams.size} familias (una conversación por familia). ¿Seguir?`)) return;
-      $("#cm-send", m).disabled = true;
+      $("#cm-send", m).disabled = true; $("#cm-send", m).textContent = "Enviando…";
       try {
-        const atts = await tray.upload();
+        const atts = await inTime(120000, tray.upload());
         let id;
-        if (kind === "ann") id = check(await fa().rpc("send_announcement", { p_subject: subject, p_body: body, p_courses: aud, p_attachments: atts, p_send_at: sendAt, p_draft: draft, p_staff: staffIds }));
-        else if (!sel.fams.size) id = check(await fa().rpc("start_conversation", { p_subject: subject, p_body: body, p_staff: staffIds, p_attachments: atts, p_send_at: sendAt, p_draft: draft }));
+        if (kind === "ann") id = check(await sendRpc("send_announcement", { p_subject: subject, p_body: body, p_courses: aud, p_attachments: atts, p_send_at: sendAt, p_draft: draft, p_staff: staffIds }));
+        else if (!sel.fams.size) id = check(await sendRpc("start_conversation", { p_subject: subject, p_body: body, p_staff: staffIds, p_attachments: atts, p_send_at: sendAt, p_draft: draft }));
         else for (const [famId, f] of sel.fams)
-          id = check(await fa().rpc("start_conversation", { p_subject: subject, p_body: body, p_family: famId, p_student: f.student_id, p_staff: staffIds, p_attachments: atts, p_send_at: sendAt, p_draft: draft, p_guardians: guardIds(f) }));
+          id = check(await sendRpc("start_conversation", { p_subject: subject, p_body: body, p_family: famId, p_student: f.student_id, p_staff: staffIds, p_attachments: atts, p_send_at: sendAt, p_draft: draft, p_guardians: guardIds(f) }));
         m.remove();
         toast(draft ? "Borrador guardado" : sendAt ? "Mensaje programado" : sel.fams.size > 1 ? `Enviado a ${sel.fams.size} familias` : "Enviado");
         M.box = draft ? "drafts" : sendAt ? "scheduled" : "inbox"; M.conv = sel.fams.size > 1 ? null : id; MSG.inbox(root);
-      } finally { const b = $("#cm-send", m); if (b) b.disabled = false; }
+      } finally { const b = $("#cm-send", m); if (b) { b.disabled = false; b.textContent = "Enviar"; } }
     });
     $("#cm-send", m).onclick = () => send(false); $("#cm-draft", m).onclick = () => send(true);
   }
@@ -580,8 +585,8 @@
       if (!subject || (!body && !tray.count())) return toast("Completá el asunto y el mensaje.", true);
       $("#cf-send", m).disabled = true;
       try {
-        const atts = await tray.upload();
-        const id = check(await fa().rpc("start_conversation", { p_subject: subject, p_body: body, p_family: $("#cf-fam", m)?.value ?? null, p_staff: to, p_attachments: atts }));
+        const atts = await inTime(120000, tray.upload());
+        const id = check(await sendRpc("start_conversation", { p_subject: subject, p_body: body, p_family: $("#cf-fam", m)?.value ?? null, p_staff: to, p_attachments: atts }));
         m.remove(); toast("Mensaje enviado"); M.box = "inbox"; M.conv = id; MSG.inbox(root);
       } finally { const b = $("#cf-send", m); if (b) b.disabled = false; }
     });
