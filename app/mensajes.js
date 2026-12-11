@@ -220,6 +220,8 @@
     doc: `<svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h6M9 17h6"/></svg>`,
     cal: `<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>`,
     send: `<svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2.5-6.5z"/></svg>`,
+    clock: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>`,
+    users: `<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7"/></svg>`,
   };
   // Panel de detalles (PC, personal del colegio): abierto o cerrado según la última elección en esta computadora.
   // Sin elección guardada: abierto si la sección es ancha (tres columnas), cerrado si es más chica.
@@ -459,55 +461,79 @@
     const staff = (check(await fa().rpc("staff_directory")) ?? []).filter((p) => p.user_id !== S.user.id);
     const courses = role() === "docente" ? S.courses.filter((c) => S.access.some((a) => a.course_id === c.id)) : S.courses;
     const sel = { staff: new Map(), fams: new Map() };   // staff: id → nombre; fams: family_id → { student_id, student_name, label, all, guard }
-    const m = modal(`<h3>Mensaje nuevo</h3>
-      <div class="seg" id="cm-kind"><button data-k="msg" class="on">Mensaje</button><button data-k="ann">Comunicado a cursos</button></div>
-      <div id="cm-ann" hidden><label>Familias de</label>${courseChecks("cm-aud")}</div>
-      <label>Para <span class="hint" id="cm-forhint">(personal del colegio y/o familias; cada uno ve solo lo que le mandás)</span></label>
+    // Diseño A: 1. ¿A quién? (Familias / Personal del colegio / Comunicado a cursos) · 2. Mensaje.
+    const m = modal(`<div class="cm-head"><h3>Mensaje nuevo</h3><button class="cm-x" data-close title="Cerrar">×</button></div>
+      <div class="cm-step"><span>1</span>¿A quién?</div>
+      <div class="seg cm-seg" id="cm-kind"><button data-k="fam" class="on">Familias</button><button data-k="staff">Personal del colegio</button><button data-k="ann">Comunicado a cursos</button></div>
       <div class="rcpt-chips" id="cm-chips"></div>
-      <div class="rcpt-pick">
-        <div><input id="cm-search" placeholder="Agregar personal del colegio: escribí un nombre…" autocomplete="off"><div class="rcpt-results" id="cm-results"></div></div>
-        <div id="cm-fampick"><div class="row"><label>Familias de <select id="cm-course">${courses.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select></label></div>
-          <div class="rcpt-fams" id="cm-fams"></div></div>
+      <div id="cm-fampick">
+        <div class="cm-filter"><select id="cm-course">${courses.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select>
+          <div class="cm-search">${ICON.search}<input id="cm-famq" placeholder="Buscar alumno o familia" autocomplete="off"></div></div>
+        <div class="cm-list" id="cm-fams"></div>
       </div>
-      <label>Asunto <input id="cm-subj" maxlength="150"></label>
-      <label>Mensaje <textarea id="cm-body" rows="4"></textarea></label>
+      <div id="cm-staffpick" hidden>
+        <div class="cm-search">${ICON.search}<input id="cm-search" placeholder="Buscar por nombre, rol o curso" autocomplete="off"></div>
+        <div class="cm-list" id="cm-results"></div>
+      </div>
+      <div id="cm-ann" hidden>${courseChecks("cm-aud")}
+        <div class="cm-search cm-cc">${ICON.search}<input id="cm-ccq" placeholder="Copiar a personal del colegio (opcional)" autocomplete="off"></div><div class="cm-list cm-cclist" id="cm-ccres"></div></div>
+      <p class="cm-reach" id="cm-note"></p>
+      <div class="cm-step"><span>2</span>Mensaje</div>
+      <input id="cm-subj" maxlength="150" placeholder="Asunto" aria-label="Asunto">
+      <textarea id="cm-body" rows="5" placeholder="Escribí el mensaje…" aria-label="Mensaje"></textarea>
       <div class="att-tray" id="cm-tray" hidden></div>
-      <div class="msg-reply-tools msg-compose-tools">
-        <label class="msg-file">📎 Archivo<input type="file" id="cm-files" multiple accept=".pdf,.jpg,.jpeg,.png" hidden></label>
-        <span id="cm-studentatt" hidden><button id="cm-addrep">📄 Informe</button><button id="cm-addatt">🗓 Asistencia</button>
-          <input type="month" id="cm-month" value="${lastMonth().slice(0, 7)}"></span>
-        <span class="spacer"></span>
-        <label class="check msg-sched"><input type="checkbox" id="cm-sched"> Programar para</label><input type="datetime-local" id="cm-when" disabled>
-      </div>
-      <p class="hint msg-note" id="cm-note"></p>
-      <div class="toolbar"><span class="spacer"></span><button data-close>Cancelar</button><button id="cm-draft">Guardar borrador</button><button class="primary" id="cm-send">Enviar</button></div>`);
+      <div class="cm-sched" id="cm-schedrow" hidden>${ICON.clock}<span>Se envía el</span><input type="datetime-local" id="cm-when"></div>
+      <div class="cm-month" id="cm-monthrow" hidden>Mes del informe / asistencia <input type="month" id="cm-month" value="${lastMonth().slice(0, 7)}"></div>
+      <div class="toolbar cm-foot">
+        <label class="cm-ib" title="Adjuntar archivo (PDF, JPG o PNG)">${ICON.clip}<input type="file" id="cm-files" multiple accept=".pdf,.jpg,.jpeg,.png" hidden></label>
+        <span id="cm-studentatt" hidden><button class="cm-ib" id="cm-addrep" title="Adjuntar el informe mensual del alumno">${ICON.doc}</button><button class="cm-ib" id="cm-addatt" title="Adjuntar la asistencia del alumno">${ICON.cal}</button></span>
+        <button class="cm-ib" id="cm-sched" title="Programar el envío" aria-pressed="false">${ICON.clock}</button>
+        <span class="cm-kbd">Ctrl + Enter para enviar</span>
+        <span class="spacer"></span><button id="cm-draft">Guardar borrador</button><button class="primary" id="cm-send">${ICON.send}<span>Enviar</span></button></div>`);
+    m.querySelector(".msg-modal-box").classList.add("cm-a");
     bindCourses(m, "cm-aud");
     const tray = attachTray($("#cm-tray", m));
-    let kind = "msg", fams = [];
+    let tab = "fam", fams = [], sched = false;
+    const kind = () => (tab === "ann" ? "ann" : "msg");
+    const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
     const paintChips = () => {
-      $("#cm-chips", m).innerHTML = [...[...sel.staff].map(([id, n]) => `<span class="rcpt-chip staff">${esc(n)}<button data-unstaff="${id}">×</button></span>`),
-        ...[...sel.fams].map(([id, f]) => `<span class="rcpt-chip fam">Familia ${esc(f.label)}${guardText(f)}<button data-unfam="${id}">×</button></span>`)].join("")
-        || `<span class="hint">Todavía no elegiste destinatarios.</span>`;
-      $$("[data-unstaff]", m).forEach((b) => (b.onclick = () => { sel.staff.delete(b.dataset.unstaff); paintChips(); }));
+      const chips = [...[...sel.fams].map(([id, f]) => `<span class="rcpt-chip fam">${esc(f.label)}${guardText(f)}<button data-unfam="${id}" title="Sacar">×</button></span>`),
+        ...[...sel.staff].map(([id, n]) => `<span class="rcpt-chip staff">${esc(n)}<button data-unstaff="${id}" title="Sacar">×</button></span>`)].join("");
+      $("#cm-chips", m).innerHTML = chips; $("#cm-chips", m).hidden = !chips;
+      $$("[data-unstaff]", m).forEach((b) => (b.onclick = () => { sel.staff.delete(b.dataset.unstaff); paintChips(); paintStaff(); paintCc(); }));
       $$("[data-unfam]", m).forEach((b) => (b.onclick = () => { sel.fams.delete(b.dataset.unfam); paintChips(); paintFams(); }));
-      const nf = sel.fams.size;
-      $("#cm-note", m).textContent = kind === "ann" ? "El comunicado lo ven las familias de los cursos elegidos y el personal que copies. Las familias no responden en grupo."
-        : nf > 1 ? `Se crean ${nf} conversaciones separadas: cada familia ve solo la suya${sel.staff.size ? " (el personal elegido está en todas)" : ""}.`
-        : "Lo ven solo los destinatarios que elegiste (y Dirección, que supervisa todo).";
+      const nf = sel.fams.size, ns = sel.staff.size;
+      if (kind() === "ann") $("#cm-note", m).innerHTML = `Lo ven las familias de los cursos elegidos${ns ? ` y ${plural(ns, "persona", "personas")} del colegio en copia` : ""}. Las familias no responden en grupo: pueden contestar en privado.`;
+      else if (!nf && !ns) $("#cm-note", m).innerHTML = `<span class="hint">Todavía no elegiste destinatarios.</span>`;
+      else {
+        const people = [...sel.fams.values()].reduce((n, f) => n + (f.guard?.size || 0), 0);
+        const noApp = [...sel.fams.values()].filter((f) => f.all.length && !f.all.some((g) => f.guard.has(g.id) && g.with_app)).length;
+        $("#cm-note", m).innerHTML = `${ICON.users}<span>Le llega a ${[nf ? `<b>${plural(nf, "familia", "familias")}</b>${people ? ` (${plural(people, "persona", "personas")})` : ""}` : "", ns ? `<b>${ns}</b> del colegio` : ""].filter(Boolean).join(" y ")}.</span>`
+          + (noApp ? `<span class="cm-warn">· ${noApp === 1 ? "1 familia no tiene" : noApp + " familias no tienen"} la app: no lo va${noApp === 1 ? "" : "n"} a ver</span>` : "")
+          + (nf > 1 ? `<span>· Se crea una conversación por familia${ns ? " (el personal está en todas)" : ""}</span>` : "");
+      }
       // Informe / asistencia: solo con una única familia y su alumno.
-      $("#cm-studentatt", m).hidden = !(kind === "msg" && nf === 1);
+      const one = kind() === "msg" && nf === 1;
+      $("#cm-studentatt", m).hidden = !one; $("#cm-monthrow", m).hidden = !one;
     };
     // Al elegir una familia se eligen todos sus tutores; se puede dejar solo al padre o a la madre.
-    const pickFam = (f) => sel.fams.set(f.family_id, { student_id: f.student_id, student_name: f.student_name, label: `${f.family_name} (${f.student_name})`,
+    const pickFam = (f) => sel.fams.set(f.family_id, { student_id: f.student_id, student_name: f.student_name, label: f.student_name,
       all: f.guardian_list ?? [], guard: new Set((f.guardian_list ?? []).filter((g) => !g.blocked).map((g) => g.id)) });
+    const appTag = (f) => famLocked(f) ? '<span class="chip rcpt-lock">🔒 no disponible</span>'
+      : f.with_app ? '<span class="cm-app on"><i></i>usa la app</span>' : '<span class="cm-app"><i></i>sin app</span>';
+    const av = (n) => `<span class="msg-av sm" style="background:${color(n)}">${esc(initials(n.replace(",", "")))}</span>`;
     const paintFams = () => {
-      $("#cm-fams", m).innerHTML = fams.length ? `<button class="link" id="cm-allfams">Elegir todas las familias del curso (${fams.length})</button>`
-        + fams.map((f) => {
-          const s = sel.fams.get(f.family_id);
-          return `<label class="check"><input type="checkbox" data-fam="${f.family_id}" ${s ? "checked" : ""} ${famLocked(f) ? "disabled" : ""}> ${esc(f.student_name)} · Familia ${esc(f.family_name)}${famLocked(f) ? ' <span class="chip rcpt-lock">🔒 no disponible</span>' : f.with_app ? "" : ' <span class="chip">sin app</span>'}</label>`
-            + (s && (s.all.length > 1 || s.all.some((g) => g.blocked)) ? `<div class="rcpt-guard"><span class="hint">Le llega a:</span>${s.all.map((g) => `<label class="check"><input type="checkbox" data-guard="${f.family_id}|${g.id}" ${s.guard.has(g.id) ? "checked" : ""} ${g.blocked ? "disabled" : ""}> ${esc(g.relation)} · ${esc(g.name)}${g.blocked ? " " + lockText(g) : g.with_app ? "" : ' <span class="chip">sin app</span>'}</label>`).join("")}${s.all[0]?.separate && s.guard.size > 1 ? '<span class="hint rcpt-sep">Van por separado: se crea un mensaje para cada uno.</span>' : ""}</div>` : "");
-        }).join("")
-        : `<p class="hint">Sin familias cargadas en este curso.</p>`;
+      const q = norm($("#cm-famq", m).value.trim()).split(/\s+/).filter(Boolean);
+      const list = fams.filter((f) => q.every((w) => norm(`${f.student_name} ${f.family_name}`).replace(/[^a-z0-9ñ ]/g, " ").includes(w)));
+      const cname = $("#cm-course", m).selectedOptions[0]?.textContent ?? "";
+      $("#cm-fams", m).innerHTML = !fams.length ? `<p class="hint cm-empty">Sin familias cargadas en este curso.</p>`
+        : `<div class="cm-listhead"><span>${plural(fams.length, "familia", "familias")} en ${esc(cname)}</span><span class="spacer"></span><button class="link" id="cm-allfams">Elegir todas</button>·<button class="link" id="cm-nofams">Ninguna</button></div>`
+        + (list.map((f) => {
+          const s = sel.fams.get(f.family_id), rel = (f.guardian_list ?? []).map((g) => g.relation).join(" y ");
+          return `<label class="cm-row ${s ? "sel" : ""} ${famLocked(f) ? "off" : ""}"><input type="checkbox" data-fam="${f.family_id}" ${s ? "checked" : ""} ${famLocked(f) ? "disabled" : ""}>${av(f.student_name)}
+              <span class="cm-who"><b>${esc(f.student_name)}</b><small>Familia ${esc(f.family_name)}${rel ? " · " + esc(rel) : ""}</small></span>${appTag(f)}</label>`
+            + (s && (s.all.length > 1 || s.all.some((g) => g.blocked)) ? `<div class="rcpt-guard">${s.all.map((g) => `<label class="${g.blocked ? "lock" : ""}"><input type="checkbox" data-guard="${f.family_id}|${g.id}" ${s.guard.has(g.id) ? "checked" : ""} ${g.blocked ? "disabled" : ""}> ${esc(g.relation)} · ${esc(g.name)}${g.blocked ? " " + lockText(g) : g.with_app ? "" : " · sin app"}</label>`).join("")}${s.all[0]?.separate && s.guard.size > 1 ? '<span class="hint rcpt-sep">Van por separado: se crea un mensaje para cada uno.</span>' : ""}</div>` : "");
+        }).join("") || `<p class="hint cm-empty">Ninguna familia coincide con la búsqueda.</p>`);
       $$("[data-fam]", m).forEach((c) => (c.onchange = () => {
         const f = fams.find((x) => x.family_id === c.dataset.fam);
         if (c.checked) pickFam(f); else sel.fams.delete(f.family_id);
@@ -518,57 +544,81 @@
         if (c.checked) s.guard.add(gId); else if (s.guard.size > 1) s.guard.delete(gId); else { c.checked = true; return toast("Tiene que llegarle al menos a un tutor.", true); }
         paintChips(); paintFams();
       }));
-      $("#cm-allfams", m)?.addEventListener("click", () => { fams.filter((f) => !famLocked(f)).forEach(pickFam); paintChips(); paintFams(); });
+      $("#cm-allfams", m)?.addEventListener("click", () => { list.filter((f) => !famLocked(f) && !sel.fams.has(f.family_id)).forEach(pickFam); paintChips(); paintFams(); });
+      $("#cm-nofams", m)?.addEventListener("click", () => { fams.forEach((f) => sel.fams.delete(f.family_id)); paintChips(); paintFams(); });
+    };
+    const staffHits = (q, max) => staff.filter((p) => norm(`${p.name} ${ROLE_ES[p.role]} ${p.courses ?? ""}`).includes(q)).slice(0, max);
+    const staffRow = (p) => `<label class="cm-row ${sel.staff.has(p.user_id) ? "sel" : ""}"><input type="checkbox" data-pick="${p.user_id}" ${sel.staff.has(p.user_id) ? "checked" : ""}>${av(p.name)}
+      <span class="cm-who"><b>${esc(p.name)}</b><small>${ROLE_ES[p.role] ?? ""}${p.courses ? " · " + esc(p.courses) : ""}</small></span></label>`;
+    const bindStaff = (box) => $$("[data-pick]", box).forEach((c) => (c.onchange = () => {
+      const p = staff.find((x) => x.user_id === c.dataset.pick);
+      if (c.checked) sel.staff.set(p.user_id, p.name); else sel.staff.delete(p.user_id);
+      paintChips(); paintStaff(); paintCc();
+    }));
+    const paintStaff = () => {
+      const hits = staffHits(norm($("#cm-search", m).value.trim()), 60);
+      $("#cm-results", m).innerHTML = hits.map(staffRow).join("") || `<p class="hint cm-empty">Nadie coincide con la búsqueda.</p>`;
+      bindStaff($("#cm-results", m));
+    };
+    const paintCc = () => {
+      const q = norm($("#cm-ccq", m).value.trim());
+      $("#cm-ccres", m).innerHTML = q ? staffHits(q, 8).map(staffRow).join("") : "";
+      bindStaff($("#cm-ccres", m));
     };
     const loadFams = () => run(async () => { fams = check(await fa().rpc("families_of_course", { p_course: $("#cm-course", m).value })) ?? []; paintFams(); });
     $("#cm-course", m).onchange = loadFams; loadFams();
-    $("#cm-search", m).oninput = (e) => {
-      const q = norm(e.target.value.trim());
-      const hits = q.length < 1 ? [] : staff.filter((p) => !sel.staff.has(p.user_id) && norm(`${p.name} ${ROLE_ES[p.role]} ${p.courses ?? ""}`).includes(q)).slice(0, 8);
-      $("#cm-results", m).innerHTML = hits.map((p) => `<button data-pick="${p.user_id}"><b>${esc(p.name)}</b> <span class="hint">${ROLE_ES[p.role] ?? ""}${p.courses ? " · " + esc(p.courses) : ""}</span></button>`).join("");
-      $$("[data-pick]", m).forEach((b) => (b.onclick = () => { const p = staff.find((x) => x.user_id === b.dataset.pick); sel.staff.set(p.user_id, p.name); e.target.value = ""; $("#cm-results", m).innerHTML = ""; paintChips(); e.target.focus(); }));
-    };
+    $("#cm-famq", m).oninput = paintFams;
+    $("#cm-search", m).oninput = paintStaff;
+    $("#cm-ccq", m).oninput = paintCc;
     $$("#cm-kind button", m).forEach((b) => (b.onclick = () => {
-      kind = b.dataset.k; $$("#cm-kind button", m).forEach((x) => x.classList.toggle("on", x === b));
-      $("#cm-ann", m).hidden = kind !== "ann"; $("#cm-fampick", m).hidden = kind === "ann";
-      $("#cm-forhint", m).textContent = kind === "ann" ? "(copia al personal del colegio, opcional)" : "(personal del colegio y/o familias; cada uno ve solo lo que le mandás)";
-      if (kind === "ann") sel.fams.clear();
-      paintChips(); paintFams();
+      tab = b.dataset.k; $$("#cm-kind button", m).forEach((x) => x.classList.toggle("on", x === b));
+      $("#cm-fampick", m).hidden = tab !== "fam"; $("#cm-staffpick", m).hidden = tab !== "staff"; $("#cm-ann", m).hidden = tab !== "ann";
+      // Un comunicado va a cursos enteros: no lleva familias sueltas.
+      if (tab === "ann" && sel.fams.size) { sel.fams.clear(); paintFams(); }
+      if (tab === "staff") { paintStaff(); $("#cm-search", m).focus(); }
+      paintChips();
     }));
     const famRef = (k) => { const [, f] = [...sel.fams][0]; tray.addRef({ kind: k, student_id: f.student_id, student_name: f.student_name, month: $("#cm-month", m).value + "-01", department: S.dept ?? "en" }); };
     $("#cm-addrep", m).onclick = () => famRef("report");
     $("#cm-addatt", m).onclick = () => famRef("attendance");
     $("#cm-files", m).onchange = (e) => { tray.addFiles([...e.target.files]); e.target.value = ""; };
-    $("#cm-sched", m).onchange = (e) => ($("#cm-when", m).disabled = !e.target.checked);
+    $("#cm-sched", m).onclick = () => {
+      sched = !sched; $("#cm-schedrow", m).hidden = !sched;
+      $("#cm-sched", m).classList.toggle("on", sched); $("#cm-sched", m).setAttribute("aria-pressed", sched);
+      $("#cm-send span", m).textContent = sched ? "Programar" : "Enviar";
+      if (sched) $("#cm-when", m).focus();
+    };
     $("[data-close]", m).onclick = () => m.remove();
     paintChips();
     ["#cm-subj", "#cm-body"].forEach((x) => $(x, m).addEventListener("input", (e) => e.target.classList.remove("bad")));
+    $("#cm-body", m).addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $("#cm-send", m).click(); } });
     const send = (draft) => run(async () => {
       const subject = $("#cm-subj", m).value.trim(), body = $("#cm-body", m).value.trim();
       if (!subject) { $("#cm-subj", m).classList.add("bad"); $("#cm-subj", m).focus(); return toast("Escribí el asunto.", true); }
       if (!body && !tray.count()) { $("#cm-body", m).classList.add("bad"); $("#cm-body", m).focus(); return toast("Escribí el mensaje.", true); }
       const staffIds = [...sel.staff.keys()];
-      const aud = kind === "ann" ? readCourses(m, "cm-aud") : null;
-      if (kind === "msg" && !staffIds.length && !sel.fams.size) return toast("Elegí al menos un destinatario.", true);
-      const sendAt = $("#cm-sched", m).checked && $("#cm-when", m).value ? new Date($("#cm-when", m).value).toISOString() : null;
-      if (kind === "msg" && sel.fams.size > 1 && !confirm(`Se envía a ${sel.fams.size} familias (una conversación por familia). ¿Seguir?`)) return;
-      $("#cm-send", m).disabled = true; $("#cm-send", m).textContent = "Enviando…";
+      const aud = kind() === "ann" ? readCourses(m, "cm-aud") : null;
+      if (kind() === "msg" && !staffIds.length && !sel.fams.size) return toast("Elegí al menos un destinatario.", true);
+      if (sched && !$("#cm-when", m).value) { $("#cm-when", m).focus(); return toast("Elegí el día y la hora del envío.", true); }
+      const sendAt = sched && $("#cm-when", m).value ? new Date($("#cm-when", m).value).toISOString() : null;
+      if (kind() === "msg" && sel.fams.size > 1 && !confirm(`Se envía a ${sel.fams.size} familias (una conversación por familia). ¿Seguir?`)) return;
+      const label = $("#cm-send span", m), was = label.textContent;
+      $("#cm-send", m).disabled = true; label.textContent = "Enviando…";
       try {
         const atts = await inTime(120000, tray.upload());
         let id;
-        if (kind === "ann") id = check(await sendRpc("send_announcement", { p_subject: subject, p_body: body, p_courses: aud, p_attachments: atts, p_send_at: sendAt, p_draft: draft, p_staff: staffIds }));
+        if (kind() === "ann") id = check(await sendRpc("send_announcement", { p_subject: subject, p_body: body, p_courses: aud, p_attachments: atts, p_send_at: sendAt, p_draft: draft, p_staff: staffIds }));
         else if (!sel.fams.size) id = check(await sendRpc("start_conversation", { p_subject: subject, p_body: body, p_staff: staffIds, p_attachments: atts, p_send_at: sendAt, p_draft: draft }));
         else for (const [famId, f] of sel.fams)
           id = check(await sendRpc("start_conversation", { p_subject: subject, p_body: body, p_family: famId, p_student: f.student_id, p_staff: staffIds, p_attachments: atts, p_send_at: sendAt, p_draft: draft, p_guardians: guardIds(f) }));
         m.remove();
         toast(draft ? "Borrador guardado" : sendAt ? "Mensaje programado" : sel.fams.size > 1 ? `Enviado a ${sel.fams.size} familias` : "Enviado");
         M.box = draft ? "drafts" : sendAt ? "scheduled" : "inbox"; M.conv = sel.fams.size > 1 ? null : id; MSG.inbox(root);
-      } finally { const b = $("#cm-send", m); if (b) { b.disabled = false; b.textContent = "Enviar"; } }
+      } finally { const b = $("#cm-send", m); if (b) { b.disabled = false; label.textContent = was; } }
     });
     $("#cm-send", m).onclick = () => send(false); $("#cm-draft", m).onclick = () => send(true);
   }
 
-  // ---------- mensaje nuevo: familia (a Dirección, Preceptoría o docentes de sus hijos) ----------
   async function composeFamily(root, pre = {}) {
     const c = check(await fa().rpc("my_contacts"));
     const groups = [["direccion", "Dirección"], ["preceptoria", "Preceptoría"], ["docente", "Docentes de tus hijos"]];
