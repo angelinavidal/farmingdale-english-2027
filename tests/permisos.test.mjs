@@ -19,7 +19,7 @@ create table storage.objects (id uuid primary key default gen_random_uuid(), buc
 alter table storage.objects enable row level security;
 grant usage on schema storage to authenticated, anon; grant select, insert, update, delete on storage.objects to authenticated, anon;
 `);
-for (const f of ["supabase/migrations/001_esquema.sql", "supabase/migrations/002_permisos.sql", "supabase/migrations/003_alertas.sql", "supabase/migrations/004_nota_trimestral_automatica.sql", "supabase/migrations/005_practicas_por_items.sql", "supabase/migrations/006_endurecer_permisos.sql", "supabase/migrations/007_search_path.sql", "supabase/migrations/008_report_cards.sql", "supabase/migrations/009_report_comments.sql", "supabase/migrations/010_reading_descriptor.sql", "supabase/migrations/011_planificacion.sql", "supabase/migrations/012_recuperatorio.sql", "supabase/migrations/013_practicas_dos_temas.sql", "supabase/migrations/014_familias.sql", "supabase/migrations/015_envio_informes.sql", "supabase/migrations/017_portal_familias.sql", "supabase/migrations/019_mensajes.sql", "supabase/migrations/021_comunicados_generales.sql", "supabase/migrations/022_modificaciones_dic.sql", "supabase/migrations/023_registro_detallado.sql", "supabase/migrations/024_registro_sin_link.sql", "supabase/migrations/025_super_admin.sql", "supabase/migrations/026_legajos.sql", "supabase/migrations/027_mensajes_tutores.sql", "supabase/migrations/028_seccion_mensajes.sql", "supabase/migrations/029_roles_personalizados.sql", "supabase/migrations/030_super_oculto.sql", "supabase/migrations/031_actos.sql", "supabase/migrations/032_actos_quien_reservo.sql", "supabase/migrations/033_eventos_escolares.sql", "supabase/migrations/034_planilla_elementos.sql", "supabase/migrations/035_niveles_cursos.sql", "supabase/migrations/036_tarjetas_castellano.sql", "supabase/migrations/037_indices_historial.sql", "supabase/migrations/038_castellano_evaluacion.sql", "supabase/migrations/039_planificacion_castellano.sql", "supabase/migrations/040_informe_mensual_castellano.sql", "supabase/migrations/041_jardin_solo_castellano.sql", "supabase/migrations/042_cursos_castellano.sql", "supabase/migrations/043_alcance_directivos.sql", "supabase/migrations/044_admin_por_nivel.sql", "datos/carga_alumnos_2027.sql"])
+for (const f of ["supabase/migrations/001_esquema.sql", "supabase/migrations/002_permisos.sql", "supabase/migrations/003_alertas.sql", "supabase/migrations/004_nota_trimestral_automatica.sql", "supabase/migrations/005_practicas_por_items.sql", "supabase/migrations/006_endurecer_permisos.sql", "supabase/migrations/007_search_path.sql", "supabase/migrations/008_report_cards.sql", "supabase/migrations/009_report_comments.sql", "supabase/migrations/010_reading_descriptor.sql", "supabase/migrations/011_planificacion.sql", "supabase/migrations/012_recuperatorio.sql", "supabase/migrations/013_practicas_dos_temas.sql", "supabase/migrations/014_familias.sql", "supabase/migrations/015_envio_informes.sql", "supabase/migrations/017_portal_familias.sql", "supabase/migrations/019_mensajes.sql", "supabase/migrations/021_comunicados_generales.sql", "supabase/migrations/022_modificaciones_dic.sql", "supabase/migrations/023_registro_detallado.sql", "supabase/migrations/024_registro_sin_link.sql", "supabase/migrations/025_super_admin.sql", "supabase/migrations/026_legajos.sql", "supabase/migrations/027_mensajes_tutores.sql", "supabase/migrations/028_seccion_mensajes.sql", "supabase/migrations/029_roles_personalizados.sql", "supabase/migrations/030_super_oculto.sql", "supabase/migrations/031_actos.sql", "supabase/migrations/032_actos_quien_reservo.sql", "supabase/migrations/033_eventos_escolares.sql", "supabase/migrations/034_planilla_elementos.sql", "supabase/migrations/035_niveles_cursos.sql", "supabase/migrations/036_tarjetas_castellano.sql", "supabase/migrations/037_indices_historial.sql", "supabase/migrations/038_castellano_evaluacion.sql", "supabase/migrations/039_planificacion_castellano.sql", "supabase/migrations/040_informe_mensual_castellano.sql", "supabase/migrations/041_jardin_solo_castellano.sql", "supabase/migrations/042_cursos_castellano.sql", "supabase/migrations/043_alcance_directivos.sql", "supabase/migrations/044_admin_por_nivel.sql", "supabase/migrations/045_restricciones_comunicacion.sql", "datos/carga_alumnos_2027.sql"])
   await db.exec(readFileSync(`${P}/${f}`, "utf8"));
 
 const U = { dir: "00000000-0000-0000-0000-000000000001", doc: "00000000-0000-0000-0000-000000000002",
@@ -959,5 +959,102 @@ await db.query(`insert into auth.users values ($1, 'd5@x.com')`, [D5]);
 await db.exec(`select set_config('request.jwt.claim.sub', '', false); update profiles set role='direccion', active=true where id='${D5}'; insert into act_heads select '${D5}', l from unnest(act_all_levels()) l;`);
 ok((await as(D5, `select dir_scoped() s, act_is_general() g`)).rows[0].s === false && (await as(D5, `select act_is_general() g`)).rows[0].g === true, "con los 5 niveles es dirección general");
 ok((await vis(D5)).includes(U.dir), "y ve a todos los usuarios");
+// 045: restricciones de comunicación (Ana = madre con cuenta U.fam, Luis = padre)
+{
+  const L = "00000000-0000-0000-0000-000000000045";
+  await db.query(`insert into auth.users (id, email) values ($1, 'luis@x.com')`, [L]);
+  await db.exec(`select set_config('request.jwt.claim.sub', '', false);`);
+  await sys(`update profiles set role='familia', active=true where id=$1`, [L]);
+  await sys(`update familias.guardians set user_id=$1 where id=$2`, [L, luisId]);
+  const kids = await sys(`select s.id, s.course_id from familias.family_students f join students s on s.id=f.student_id where f.family_id=$1 order by s.id`, [famId]);
+  const [k1, k2] = kids;
+  const set = (u, sid, g, lvl, why = "Oficio 123", to = null) => as(u, `select familias.set_restriction($1,$2,$3,$4,null,$5)`, [sid, g, lvl, why, to]);
+  const send = async (sid, guards = null, u = U.dir) => as(u, `select familias.start_conversation('Aviso', 'Hola', $1, $2, '{}', '[]', null, false, $3::uuid[]) r`, [famId, sid, guards]);
+  const ids = async (sid) => (await sys(`select id from familias.conversations where family_id=$1 and student_id=$2 and subject='Aviso' order by created_at, id`, [famId, sid])).map((x) => x.id);
+  const mine = async (u) => (await as(u, `select * from familias.my_students() x`)).rows.map((r) => r.x);
+  const post = async (u, c) => as(u, `select familias.post_message($1, 'respuesta')`, [c]);
+
+  ok(kids.length === 2, "restricciones: la familia de prueba tiene dos hijos");
+  const before = (await send(k1.id)).rows[0].r;
+  ok(await sees(L, before) && await sees(U.fam, before), "sin restricción los dos ven");
+  ok((await set(U.pre, k1.id, luisId, "none")).error && (await set(L, k1.id, anaId, "none")).error, "solo Dirección carga restricciones");
+  ok((await set(U.dir, k1.id, luisId, "none", "  ")).error, "el motivo es obligatorio");
+  ok((await as(U.dir, `insert into familias.guardian_restrictions (student_id, guardian_id, level, reason, valid_from) values ($1,$2,'none','x',current_date)`, [k1.id, luisId])).error, "no se escribe la tabla directo");
+
+  // Sin comunicación
+  ok(!(await set(U.dir, k1.id, luisId, "none")).error, "Dirección carga 'Sin comunicación'");
+  ok(!(await sees(L, before)) && await sees(U.fam, before), "sin comunicación: no ve ni el historial de ese hijo");
+  const m1 = (await send(k1.id)).rows[0].r;
+  ok(!(await sees(L, m1)) && await sees(U.fam, m1) && await notif(L, m1) === 0, "ni los mensajes nuevos ni el aviso");
+  ok((await send(k1.id, [luisId])).error, "no se le puede escribir aunque se lo elija");
+  const m2 = (await send(k2.id)).rows[0].r;
+  ok(await sees(L, m2), "del otro hijo sigue recibiendo");
+  ok(!(await mine(L)).includes(k1.id) && (await mine(L)).includes(k2.id) && (await mine(U.fam)).includes(k1.id), "el portal no le muestra a ese hijo");
+  ok((await as(L, `select * from familias.my_reports($1)`, [k1.id])).rows.length === 0, "ni sus informes");
+  ok((await as(L, `select count(*)::int n from familias.guardian_restrictions`)).rows[0].n === 0, "la familia no lee las restricciones");
+  ok((await as(U.pre, `select reason from familias.guardian_restrictions where ended_at is null`)).rows[0]?.reason === "Oficio 123", "Preceptoría ve el motivo");
+  const row = async (u, sid, course) => (await as(u, `select * from familias.families_of_course($1) where student_id=$2`, [course, sid])).rows[0]?.guardian_list.find((g) => g.id === luisId);
+  const rd = await row(U.dir, k1.id, k1.course_id);
+  ok(rd.blocked && rd.level === "none", "al elegir destinatarios figura bloqueado");
+  const T = "00000000-0000-0000-0000-000000000046";
+  await db.query(`insert into auth.users (id, email) values ($1, 'doc45@x.com')`, [T]);
+  await db.exec(`select set_config('request.jwt.claim.sub', '', false);`);
+  await sys(`update profiles set role='docente', active=true where id=$1`, [T]);
+  await sys(`insert into course_access (user_id, course_id, can_edit) values ($1,$2,true)`, [T, k1.course_id]);
+  const rdoc = await row(T, k1.id, k1.course_id);
+  ok(rdoc && rdoc.blocked && rdoc.level === null, "la docente ve 'no disponible', no el motivo ni el nivel");
+  const inAll = async () => (await sys(`select $1 = any(familias._family_users_of(null)) r`, [L]))[0].r;
+  ok(await inAll(), "con otro hijo sigue recibiendo comunicados");
+  await set(U.dir, k2.id, luisId, "none");
+  ok(!(await inAll()) && !(await sees(L, m2)), "sin comunicación con todos: tampoco comunicados");
+  const q = (await as(U.dir, `select familias.queue_invites($1::uuid[], true) r`, [[luisId]])).rows[0].r;
+  ok(q.restricted === 1 && q.queued === 0, "y no se lo puede invitar");
+  ok((await send(k1.id, null, U.dir)).rows?.[0]?.r, "a la madre se le sigue escribiendo");
+  await set(U.dir, k2.id, luisId, "normal");
+
+  // Solo informativo
+  await set(U.dir, k1.id, luisId, "info_only");
+  ok((await mine(L)).includes(k1.id) && await inAll(), "solo informativo: portal y comunicados");
+  ok((await send(k1.id, [luisId])).error, "pero no mensajes individuales");
+  const m3 = (await send(k1.id)).rows[0].r;
+  ok(!(await sees(L, m3)) && await sees(U.fam, m3), "el mensaje a la familia no le llega");
+  const rep = (await sys(`insert into familias.conversations (kind, subject, family_id, student_id, created_by, is_report) values ('direct','Informe de prueba',$1,$2,$3,true) returning id`, [famId, k1.id, U.dir]))[0].id;
+  ok(await sees(L, rep) && (await post(L, rep)).error, "ve el informe compartido pero no puede contestar");
+  const onlyK1 = await as(L, `select familias.can_post($1) r`, [m3]);
+  ok(onlyK1.rows[0].r === false, "ni escribir en esa conversación");
+
+  // Por separado
+  await set(U.dir, k1.id, luisId, "separate", "Padres separados");
+  const old = (await as(U.dir, `select familias.thread($1) r`, [before])).rows[0].r;
+  ok(old.can_post === false && old.block === "shared", "una conversación compartida anterior queda solo de lectura");
+  ok((await post(U.fam, before)).error && (await post(U.dir, before)).error, "nadie escribe en ella");
+  const n0 = (await ids(k1.id)).length;
+  ok(!(await send(k1.id)).error && (await ids(k1.id)).length === n0 + 2, "por separado: se crea una conversación para cada uno");
+  const two = (await ids(k1.id)).slice(-2);
+  const seenBy = async (u) => (await Promise.all(two.map((c) => sees(u, c)))).filter(Boolean).length;
+  ok(await seenBy(U.fam) === 1 && await seenBy(L) === 1, "cada uno ve solo la suya");
+  const mineConv = (await sees(L, two[0])) ? two[0] : two[1];
+  ok(!(await post(L, mineConv)).error && !(await sees(U.fam, mineConv)), "y la respuesta de uno no la ve el otro");
+  const fm = (await as(U.fam, `select familias.start_conversation('Consulta', 'Hola', $1, null, array[$2]::uuid[]) r`, [famId, U.pre])).rows[0]?.r;
+  ok(fm && !(await sees(L, fm)) && await sees(U.fam, fm), "lo que escribe la madre no lo ve el padre");
+  const title = (await as(U.dir, `select * from familias.inbox('inbox')`)).rows.find((r) => r.id === mineConv)?.title;
+  ok(title && title.includes("Luis"), "la bandeja del colegio dice con cuál responsable es");
+
+  // Levantar y vencimiento
+  await set(U.dir, k1.id, luisId, "normal");
+  ok(await sees(L, before) && (await as(U.dir, `select familias.can_post($1) r`, [before])).rows[0].r === true, "al levantarla vuelve a como estaba");
+  await sys(`insert into familias.guardian_restrictions (student_id, guardian_id, level, reason, valid_from, valid_to) values ($1,$2,'none','Vencida','2020-01-01','2020-02-01')`, [k1.id, luisId]);
+  ok(await sees(L, before), "una restricción vencida no se aplica");
+  ok((await sys(`select count(*)::int n from familias.guardian_restrictions where ended_at is not null`))[0].n >= 4, "queda el historial de restricciones");
+  const hist = (await as(U.dir, `select table_name from familias.legajo_history($1)`, [k1.id])).rows;
+  ok(hist.some((h) => h.table_name === "guardian_restrictions"), "y figura en el historial del legajo");
+  // Cuenta compartida: vale la más estricta.
+  await set(U.dir, k1.id, luisId, "none");
+  await sys(`update familias.guardians set user_id=$1 where id=$2`, [U.fam, luisId]);
+  ok(!(await mine(U.fam)).includes(k1.id), "si comparten cuenta, vale la restricción");
+  await sys(`update familias.guardians set user_id=$1 where id=$2`, [L, luisId]);
+  await set(U.dir, k1.id, luisId, "normal");
+}
+
 console.log(fails ? `\n${fails} FALLAS` : "\nTodo OK");
 process.exit(fails ? 1 : 0);

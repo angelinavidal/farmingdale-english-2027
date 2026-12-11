@@ -343,7 +343,7 @@
               <input type="month" id="msg-month" value="${lastMonth().slice(0, 7)}" title="Mes del informe o la asistencia">` : ""}
             <span class="spacer"></span><span class="msg-kbd">Ctrl + Enter para enviar</span><button class="primary msg-send" id="msg-send">Enviar${ICON.send}</button></div></div></div>`
         : fam && th.kind === "announcement" ? `<div class="msg-reply msg-reply-note"><span class="hint">Los comunicados no se responden en grupo.</span><button id="msg-private">Responder en privado</button></div>`
-        : `<div class="msg-reply msg-reply-note"><span class="hint">Solo lectura.</span></div>`}`;
+        : `<div class="msg-reply msg-reply-note"><span class="hint">${th.block === "nobody" ? "Hay una restricción en el legajo: esta conversación ya no le llega a ningún responsable." : th.block === "shared" ? "Los padres se comunican por separado: esta conversación compartida quedó solo de lectura. Escribí un mensaje nuevo y se crea uno para cada uno." : fam ? "Esta conversación es solo de lectura. Si necesitás, escribí un mensaje nuevo." : "Solo lectura."}</span></div>`}`;
     const body = $("#msg-body", el); body.scrollTop = body.scrollHeight;
     bindAtts(el);
     renderInfo(root, th);
@@ -435,6 +435,11 @@
   const guardIds = (f) => (!f.guard || f.guard.size >= (f.all?.length ?? 0) ? null : [...f.guard]);
   const guardText = (f) => { const ids = guardIds(f); return ids ? ` · solo ${esc(f.all.filter((g) => ids.includes(g.id)).map((g) => g.relation).join(" y "))}` : ""; };
 
+  // Un responsable puede estar bloqueado por una restricción del legajo (el motivo solo lo ven Dirección y Preceptoría).
+  const LEVEL_ES = { none: "sin comunicación", info_only: "solo informativo" };
+  const lockText = (g) => `<span class="chip rcpt-lock">🔒 ${LEVEL_ES[g.level] ?? "no disponible"}</span>`;
+  const famLocked = (f) => !!f.guardian_list?.length && f.guardian_list.every((g) => g.blocked);
+
   async function composeStaff(root) {
     const staff = (check(await fa().rpc("staff_directory")) ?? []).filter((p) => p.user_id !== S.user.id);
     const courses = role() === "docente" ? S.courses.filter((c) => S.access.some((a) => a.course_id === c.id)) : S.courses;
@@ -479,13 +484,13 @@
     };
     // Al elegir una familia se eligen todos sus tutores; se puede dejar solo al padre o a la madre.
     const pickFam = (f) => sel.fams.set(f.family_id, { student_id: f.student_id, student_name: f.student_name, label: `${f.family_name} (${f.student_name})`,
-      all: f.guardian_list ?? [], guard: new Set((f.guardian_list ?? []).map((g) => g.id)) });
+      all: f.guardian_list ?? [], guard: new Set((f.guardian_list ?? []).filter((g) => !g.blocked).map((g) => g.id)) });
     const paintFams = () => {
       $("#cm-fams", m).innerHTML = fams.length ? `<button class="link" id="cm-allfams">Elegir todas las familias del curso (${fams.length})</button>`
         + fams.map((f) => {
           const s = sel.fams.get(f.family_id);
-          return `<label class="check"><input type="checkbox" data-fam="${f.family_id}" ${s ? "checked" : ""}> ${esc(f.student_name)} · Familia ${esc(f.family_name)}${f.with_app ? "" : ' <span class="chip">sin app</span>'}</label>`
-            + (s && s.all.length > 1 ? `<div class="rcpt-guard"><span class="hint">Le llega a:</span>${s.all.map((g) => `<label class="check"><input type="checkbox" data-guard="${f.family_id}|${g.id}" ${s.guard.has(g.id) ? "checked" : ""}> ${esc(g.relation)} · ${esc(g.name)}${g.with_app ? "" : ' <span class="chip">sin app</span>'}</label>`).join("")}</div>` : "");
+          return `<label class="check"><input type="checkbox" data-fam="${f.family_id}" ${s ? "checked" : ""} ${famLocked(f) ? "disabled" : ""}> ${esc(f.student_name)} · Familia ${esc(f.family_name)}${famLocked(f) ? ' <span class="chip rcpt-lock">🔒 no disponible</span>' : f.with_app ? "" : ' <span class="chip">sin app</span>'}</label>`
+            + (s && (s.all.length > 1 || s.all.some((g) => g.blocked)) ? `<div class="rcpt-guard"><span class="hint">Le llega a:</span>${s.all.map((g) => `<label class="check"><input type="checkbox" data-guard="${f.family_id}|${g.id}" ${s.guard.has(g.id) ? "checked" : ""} ${g.blocked ? "disabled" : ""}> ${esc(g.relation)} · ${esc(g.name)}${g.blocked ? " " + lockText(g) : g.with_app ? "" : ' <span class="chip">sin app</span>'}</label>`).join("")}${s.all[0]?.separate && s.guard.size > 1 ? '<span class="hint rcpt-sep">Van por separado: se crea un mensaje para cada uno.</span>' : ""}</div>` : "");
         }).join("")
         : `<p class="hint">Sin familias cargadas en este curso.</p>`;
       $$("[data-fam]", m).forEach((c) => (c.onchange = () => {
@@ -496,9 +501,9 @@
       $$("[data-guard]", m).forEach((c) => (c.onchange = () => {
         const [famId, gId] = c.dataset.guard.split("|"), s = sel.fams.get(famId);
         if (c.checked) s.guard.add(gId); else if (s.guard.size > 1) s.guard.delete(gId); else { c.checked = true; return toast("Tiene que llegarle al menos a un tutor.", true); }
-        paintChips();
+        paintChips(); paintFams();
       }));
-      $("#cm-allfams", m)?.addEventListener("click", () => { fams.forEach(pickFam); paintChips(); paintFams(); });
+      $("#cm-allfams", m)?.addEventListener("click", () => { fams.filter((f) => !famLocked(f)).forEach(pickFam); paintChips(); paintFams(); });
     };
     const loadFams = () => run(async () => { fams = check(await fa().rpc("families_of_course", { p_course: $("#cm-course", m).value })) ?? []; paintFams(); });
     $("#cm-course", m).onchange = loadFams; loadFams();
