@@ -749,6 +749,58 @@ function paintTabs() {
   tb("evaluaciones").hidden = kj; tb("trimestrales").hidden = kj;
   tb("reportcards").textContent = isEs() ? (kj ? "Informe de desempeño" : "Boletín") : "Report Cards";
   if (kj && ["evaluaciones", "trimestrales"].includes(S.tab)) S.tab = "general";
+  tb("cambridge").hidden = !cambridgeOn();
+  if (S.tab === "cambridge" && !cambridgeOn()) S.tab = "inicio";
+}
+
+// ---------- Cambridge Exams (058): la app de Coordinación de Inglés, en un iframe ----------
+// La página (app/cambridge.html) usa este puente: cohortes en public.cambridge_cohorts,
+// archivos en el bucket privado "cambridge" (oficial/ y papers/) y los alumnos de Junior 3 a 6.
+const cambridgeOn = () => !isEs() && ["direccion", "docente", "consulta"].includes(S.profile?.role);
+window.CAMB = {
+  get canEdit() { return ["direccion", "docente"].includes(S.profile?.role); },
+  get year() { return CAL.year; },
+  async load() {
+    const rows = check(await sb.from("cambridge_cohorts").select("year, data, updated_at"));
+    return { data: Object.fromEntries(rows.map((r) => [r.year, r.data])), stamps: Object.fromEntries(rows.map((r) => [r.year, r.updated_at])) };
+  },
+  // Guarda una cohorte. Si alguien la cambió desde que se cargó (otra fecha de guardado), avisa con conflict.
+  async save(year, data, stamp) {
+    if (!stamp) {
+      const { data: row, error } = await sb.from("cambridge_cohorts").insert({ year, data }).select("updated_at").single();
+      if (error) throw Object.assign(new Error(error.message), { conflict: /duplicate/i.test(error.message) });
+      return row.updated_at;
+    }
+    const rows = check(await sb.from("cambridge_cohorts").update({ data }).eq("year", year).eq("updated_at", stamp).select("updated_at"));
+    if (!rows.length) throw Object.assign(new Error("conflicto"), { conflict: true });
+    return rows[0].updated_at;
+  },
+  async url(path) {
+    const { data, error } = await sb.storage.from("cambridge").createSignedUrl(path, 300);
+    if (error || !data) throw new Error(/not found/i.test(error?.message ?? "") ? "todavía no está cargado en el sistema." : error?.message ?? "no disponible");
+    return data.signedUrl;
+  },
+  async upload(path, file) {
+    const { error } = await sb.storage.from("cambridge").upload(path, file, { upsert: true, contentType: file.type || undefined });
+    if (error) throw new Error(error.message);
+  },
+  async remove(path) { await sb.storage.from("cambridge").remove([path]); },
+  // Alumnos activos de Junior <grado> (A y B) que el usuario puede ver.
+  async students(grade) {
+    const courses = S.courses.filter((c) => (c.stage ?? "primaria") === "primaria" && c.level === grade);
+    if (!courses.length) return [];
+    const rows = await fetchAll(() => sb.from("students").select("id, first_name, last_name, course_id, active").in("course_id", courses.map((c) => c.id)).order("last_name").order("first_name"));
+    const name = Object.fromEntries(courses.map((c) => [c.id, c.name]));
+    return rows.filter((r) => r.active).map((r) => ({ id: r.id, name: `${r.last_name}, ${r.first_name}`, course: name[r.course_id] ?? r.course_id }));
+  },
+};
+async function renderCambridge() {
+  const html = await (await fetch(new URL("cambridge.html", APP_SRC).href + "?v=" + Date.now())).text();
+  main().innerHTML = `<iframe id="camb-frame" title="Cambridge Exams" style="display:block;width:100%;border:0;border-radius:12px;background:#f4f6f2"></iframe>`;
+  const f = $("#camb-frame");
+  const fit = () => { if (!f.isConnected) return removeEventListener("resize", fit); f.style.height = Math.max(480, innerHeight - f.getBoundingClientRect().top - 12) + "px"; };
+  fit(); addEventListener("resize", fit);
+  f.srcdoc = html;
 }
 async function loadCourse() {
   applySubjects(); paintTabs();
@@ -761,11 +813,11 @@ async function loadCourse() {
 const activeStudents = () => S.students.filter((s) => s.active);
 
 function render() {
-  $("#readonly-banner").hidden = !S.course || canEdit() || S.tab === "admin" || S.tab === "alertas" || S.tab === "inicio";
+  $("#readonly-banner").hidden = !S.course || canEdit() || S.tab === "admin" || S.tab === "alertas" || S.tab === "inicio" || S.tab === "cambridge";
   // En la pestaña Inicio no se muestran el año ni los selectores de curso y trimestre.
-  const home = S.tab === "inicio";
+  const home = S.tab === "inicio" || S.tab === "cambridge";
   [$("#view-app .brand-sub"), $("#sel-course").closest("label"), $("#sel-term").closest("label")].forEach((el) => el && (home ? el.style.setProperty("display", "none", "important") : el.style.removeProperty("display")));
-  const views = { inicio: renderInicio, general: renderGeneral, evaluaciones: renderEvaluaciones, trimestrales: renderTrimestrales, alumnos: renderAlumnos, reportcards: renderReportCards, alertas: renderAlertas, admin: renderAdmin };
+  const views = { inicio: renderInicio, general: renderGeneral, evaluaciones: renderEvaluaciones, trimestrales: renderTrimestrales, alumnos: renderAlumnos, reportcards: renderReportCards, cambridge: renderCambridge, alertas: renderAlertas, admin: renderAdmin };
   if (isEs()) {
     views.reportcards = window.CAST.boletin;
     if (window.CAST.isJardin() && S.tab !== "inicio") views.general = views.evaluaciones = views.trimestrales = window.CAST.conceptual;
