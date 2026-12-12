@@ -965,6 +965,14 @@ body.has-side.side-mini { --side-w: 60px; }
 body.has-side > [id^="view-"], body.has-side > .view-as-bar { margin-left: var(--side-w); }
 #side-nav { position: fixed; z-index: 40; top: 0; left: 0; bottom: 0; width: var(--side-w); background: var(--bg); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: .8rem .55rem; overflow-y: auto; }
 #side-nav svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+/* Encabezado del menú: colegio y, a la derecha, el botón para achicar/agrandar (lejos de "Salir"). */
+.sn-head { display: flex; align-items: flex-start; gap: .2rem; }
+.sn-head .sn-school { flex: 1; min-width: 0; padding-right: 0; gap: .5rem; }
+.sn-head .sn-school b { white-space: nowrap; }
+.sn-toggle { flex: none; width: 26px; height: 26px; margin-top: .35rem; border: 0; background: none; border-radius: 7px; color: #9A9A93; display: grid; place-items: center; padding: 0; }
+.sn-toggle:hover { background: #F1F1EE; color: var(--text); }
+body.side-mini .sn-head { flex-direction: column; align-items: center; gap: 0; }
+body.side-mini .sn-toggle { margin: 0 0 .5rem; }
 .sn-school { display: flex; align-items: center; gap: .55rem; border: 0; background: none; padding: .3rem .45rem .8rem; text-align: left; border-radius: 8px; width: 100%; }
 .sn-school:hover { background: #F1F1EE; }
 .sn-school img { width: 28px; flex: none; }
@@ -987,6 +995,8 @@ body.side-mini .sn-t, body.side-mini .sn-group, body.side-mini .sn-count { displ
 body.side-mini .sn-item, body.side-mini .sn-school, body.side-mini .sn-me, body.side-mini .sn-nexo { justify-content: center; }
 @media (max-width: 900px) {
   body.has-side { --side-w: 60px; }
+  body.has-side .sn-head { flex-direction: column; align-items: center; }
+  body.has-side .sn-toggle { display: none; }   /* en pantallas angostas el menú va siempre achicado */
   body.has-side .sn-t, body.has-side .sn-group, body.has-side .sn-count { display: none; }
   body.has-side .sn-item, body.has-side .sn-school, body.has-side .sn-me, body.has-side .sn-nexo { justify-content: center; }
 }
