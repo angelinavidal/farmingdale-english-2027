@@ -190,8 +190,12 @@
     const out = [];
     const write = ["direccion", "preceptoria", "docente"].includes(role());
     if (target("mensajes") && write) {
-      out.push(["mensajes", "Mensaje", "A una familia o al personal", () => navigate("mensajes", { then: clickSel("#msg-new") })]);
-      out.push(["mensajes", "Comunicado", "A uno o más cursos", () => navigate("mensajes", { then: { ready: () => $("#msg-new"), run: (b) => { b.click(); whenReady(() => $('#cm-kind [data-k="ann"]'), (x) => x.click()); } } })]);
+      // Se abren sobre la pantalla actual. En la ficha de un alumno, con su familia ya elegida.
+      const here = () => { const v = currentView(), id = v === "app" ? S.ficha : null, st = id && S.students?.find((x) => x.id === id);
+        return st ? { course: st.course_id, student: st.id } : {}; };
+      const compose = (pre) => (window.MSG?.composeFor ? window.MSG.composeFor(pre) : navigate("mensajes", { then: clickSel("#msg-new") }));
+      out.push(["mensajes", "Mensaje", "A una familia o al personal", () => compose(here())]);
+      out.push(["mensajes", "Comunicado", "A uno o más cursos", () => compose({ kind: "ann" })]);
     }
     // La lista la toman Dirección y Preceptoría (la base solo les deja cargar a ellas).
     if (target("f:asis") && staff()) out.push(["asis", "Asistencia de hoy", "Tomar la lista del curso", () => navigate("f:asis")]);

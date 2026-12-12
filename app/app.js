@@ -1647,6 +1647,7 @@ async function renderFicha(id) {
       <button id="f-prev" ${prev ? "" : "disabled"}>‹ Anterior</button>
       <button id="f-next" ${next ? "" : "disabled"}>Siguiente ›</button>
       <div class="spacer"></div>
+      ${window.MSG?.composeFor && ["direccion", "preceptoria", "docente"].includes(S.profile?.role) && sectionOn("mensajes") ? `<button class="primary" id="f-write">✉ Escribir a la familia</button>` : ""}
       <button onclick="window.print()">Imprimir ficha</button>
     </div>
     <div class="panel">
@@ -1674,6 +1675,7 @@ async function renderFicha(id) {
     S.fichaFrom = null;
     render();
   };
+  $("#f-write")?.addEventListener("click", () => window.MSG.composeFor({ course: s.course_id, student: s.id }));
   $("#f-prev").onclick = () => { S.ficha = prev.id; render(); };
   $("#f-next").onclick = () => { S.ficha = next.id; render(); };
   window.scrollTo(0, 0);

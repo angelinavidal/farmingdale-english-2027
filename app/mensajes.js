@@ -238,6 +238,8 @@
   window.MSG = {
     // Para abrir una conversación desde afuera (campana de avisos, búsqueda): la muestra la próxima vez que se dibuje la bandeja.
     focus(id) { M.box = "inbox"; M.unreadOnly = false; M.conv = id ?? null; },
+    // Mensaje nuevo sobre la pantalla actual (ficha del alumno, Crear…), sin ir a Mensajes.
+    composeFor(pre = {}) { if (!isFamily()) run(() => composeStaff(null, pre)); },
     async inbox(el) {
       const list = await loadBox();
       const q = norm(M.q.trim());
@@ -459,7 +461,9 @@
   const lockText = (g) => `<span class="chip rcpt-lock">🔒 ${LEVEL_ES[g.level] ?? "no disponible"}</span>`;
   const famLocked = (f) => !!f.guardian_list?.length && f.guardian_list.every((g) => g.blocked);
 
-  async function composeStaff(root) {
+  // root: la bandeja de Mensajes (se actualiza al enviar). Sin root se abre sobre la pantalla actual y no se sale de ahí.
+  // pre: { course, student, kind: "ann" } para abrir con el curso y la familia del alumno ya elegidos.
+  async function composeStaff(root, pre = {}) {
     const staff = (check(await fa().rpc("staff_directory")) ?? []).filter((p) => p.user_id !== S.user.id);
     const courses = role() === "docente" ? S.courses.filter((c) => S.access.some((a) => a.course_id === c.id)) : S.courses;
     const sel = { staff: new Map(), fams: new Map() };   // staff: id → nombre; fams: family_id → { student_id, student_name, label, all, guard }
@@ -571,7 +575,9 @@
       bindStaff($("#cm-ccres", m));
     };
     const loadFams = () => run(async () => { fams = check(await fa().rpc("families_of_course", { p_course: $("#cm-course", m).value })) ?? []; paintFams(); });
-    $("#cm-course", m).onchange = loadFams; loadFams();
+    $("#cm-course", m).onchange = loadFams;
+    if (pre.course && [...$("#cm-course", m).options].some((o) => o.value === pre.course)) $("#cm-course", m).value = pre.course;
+    const famsReady = loadFams();
     $("#cm-famq", m).oninput = paintFams;
     $("#cm-search", m).oninput = paintStaff;
     $("#cm-ccq", m).oninput = paintCc;
@@ -618,10 +624,19 @@
           id = check(await sendRpc("start_conversation", { p_subject: subject, p_body: body, p_family: famId, p_student: f.student_id, p_staff: staffIds, p_attachments: atts, p_send_at: sendAt, p_draft: draft, p_guardians: guardIds(f) }));
         m.remove();
         toast(draft ? "Borrador guardado" : sendAt ? "Mensaje programado" : sel.fams.size > 1 ? `Enviado a ${sel.fams.size} familias` : "Enviado");
-        M.box = draft ? "drafts" : sendAt ? "scheduled" : "inbox"; M.conv = sel.fams.size > 1 ? null : id; MSG.inbox(root);
+        if (root) { M.box = draft ? "drafts" : sendAt ? "scheduled" : "inbox"; M.conv = sel.fams.size > 1 ? null : id; MSG.inbox(root); }
       } finally { const b = $("#cm-send", m); if (b) { b.disabled = false; label.textContent = was; } }
     });
     $("#cm-send", m).onclick = () => send(false); $("#cm-draft", m).onclick = () => send(true);
+    // Con un alumno: queda elegida su familia (todos los responsables que pueden recibir mensajes).
+    if (pre.kind === "ann") $('#cm-kind [data-k="ann"]', m)?.click();
+    if (pre.student) {
+      await famsReady;
+      fams.filter((f) => f.student_id === pre.student && !famLocked(f)).forEach(pickFam);
+      paintChips(); paintFams();
+      $("#cm-fams .cm-row.sel", m)?.scrollIntoView({ block: "nearest" });
+      $("#cm-subj", m).focus();
+    }
   }
 
   async function composeFamily(root, pre = {}) {
