@@ -32,7 +32,7 @@
     ],
     course_access: [{ user_id: "u-docente", course_id: "J1A", can_edit: true }, { user_id: "u-docente", course_id: "J1B", can_edit: true }, { user_id: "u-consulta", course_id: "J1A", can_edit: false }],
     assessments: [], assessment_scores: [], term_grades: [], audit_log: [], alert_reviews: [], assessment_items: [], item_scores: [], report_marks: [], report_comments: [], concept_marks: [],
-    "planificacion.units": [], "planificacion.week_plans": [], "planificacion.timetables": [], "planificacion.print_jobs": [],
+    "planificacion.units": [], "planificacion.week_plans": [], "planificacion.comments": [], "planificacion.timetables": [], "planificacion.print_jobs": [],
     report_descriptors: [
       ["ow1","oral_work",1,"Speaks clearly and organizes ideas effectively, demonstrating communication skills that are **in accordance with grade-level expectations.**"],
       ["ow2","oral_work",2,"Uses a good range of words correctly, including appropriate grammar and pronunciation."],
@@ -97,7 +97,7 @@
     for (const st of T.students) for (const d of T.report_descriptors) for (const term of [1, 2])
       T.report_marks.push({ student_id: st.id, descriptor_id: d.id, term, mark: pick(), ...meta });
   }
-  const PK = { assessment_scores: ["assessment_id", "student_id"], term_grades: ["student_id", "subject_id", "term"], course_access: ["user_id", "course_id", "department"], report_comments: ["student_id", "term", "department"], concept_marks: ["student_id", "subject_id", "term"], alert_reviews: ["student_id", "subject_id", "term"], item_scores: ["item_id", "student_id"], report_marks: ["student_id", "descriptor_id", "term"], report_comments: ["student_id", "term"], "planificacion.units": ["id"], "planificacion.timetables": ["grade"] };
+  const PK = { assessment_scores: ["assessment_id", "student_id"], term_grades: ["student_id", "subject_id", "term"], course_access: ["user_id", "course_id", "department"], report_comments: ["student_id", "term", "department"], concept_marks: ["student_id", "subject_id", "term"], alert_reviews: ["student_id", "subject_id", "term"], item_scores: ["item_id", "student_id"], report_marks: ["student_id", "descriptor_id", "term"], report_comments: ["student_id", "term"], "planificacion.units": ["id"], "planificacion.comments": ["id"], "planificacion.timetables": ["grade"] };
   const me = () => T.profiles.find((p) => p.id === uid);
   const canView = (c) => me().role === "direccion" || T.course_access.some((a) => a.user_id === uid && a.course_id === c);
   const canEdit = (c) => me().role === "direccion" || (me().role === "docente" && T.course_access.some((a) => a.user_id === uid && a.course_id === c && a.can_edit));
@@ -335,6 +335,7 @@
           else if (t === "planificacion.week_plans" && all.some((x) => x.unit_id === r.unit_id && x.week === r.week)) return { data: null, error: { message: "duplicate key value violates unique constraint" } };
           else { r = stamp({ id: r.id ?? uuid(), ...r }, true);
             if (t === "planificacion.week_plans") Object.assign(r, { version: 1, review_status: "Draft", review_comment: null, approved_days: [] });
+            if (t === "planificacion.comments") Object.assign(r, { author_name: me().full_name ?? me().email, resolved_at: null });
             if (t === "planificacion.print_jobs") Object.assign(r, { printed_by: uid, printed_at: new Date().toISOString() }); if (t === "students") r.full_name = `${r.last_name}, ${r.first_name}`; all.push(r); log("INSERT", null, r); out.push(r); }
         }
       } else if (this.op === "update") {

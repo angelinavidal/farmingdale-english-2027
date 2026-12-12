@@ -1,0 +1,178 @@
+/* Nexo – Comentarios de Dirección sobre la planificación (migración 052).
+ * Se inyecta dentro de la planificación (iframe) sin tocar su código: una capa transparente arriba
+ * de la hoja con globitos. Dirección toca "Comentar" y después el lugar de la hoja; la docente lo ve,
+ * responde y Dirección lo marca como resuelto. Los permisos los aplica la base.
+ * Usa las variables de la planificación (screen, grade, unitId, week, day) para saber en qué hoja está. */
+"use strict";
+(function () {
+  const SB = window.FD_SB || (() => { try { return window.parent.FD_SB; } catch { return null; } })();
+  if (window.FD_ROLE === "impresion" || !SB) return;
+  const sb = SB, DEPT = window.FD_DEPT === "es" ? "es" : "en", DIR = window.FD_ROLE === "direccion";
+  const T = () => sb.schema("planificacion").from("comments");
+  const BUBBLES = '<svg viewBox="0 0 32 28" aria-hidden="true"><path d="M11 3h16a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-1l1 4-5-4" fill="#fff"/><path d="M5 8h15a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H11l-5 4 1-4H5a3 3 0 0 1-3-3v-8a3 3 0 0 1 3-3z" fill="#fff"/></svg>';
+  const css = `
+  #fdn-layer{position:absolute;left:0;top:0;width:100%;pointer-events:none;z-index:900}
+  .fdn-pin{position:absolute;width:30px;height:27px;margin:-26px 0 0 -4px;border:0;background:none;padding:0;cursor:pointer;pointer-events:auto;color:#0F766E;filter:drop-shadow(0 1px 2px rgba(0,0,0,.18));transition:transform .12s}
+  .fdn-pin:hover{transform:scale(1.12)}
+  .fdn-pin svg{width:30px;height:27px;stroke:currentColor;stroke-width:1.9;stroke-linejoin:round;stroke-linecap:round}
+  .fdn-pin.done{color:#9A9A93;opacity:.55}
+  .fdn-pin i{position:absolute;right:-5px;top:-6px;min-width:15px;height:15px;border-radius:8px;background:#0F766E;color:#fff;font:600 9.5px/15px Inter,system-ui,sans-serif;font-style:normal;text-align:center;padding:0 3px}
+  .fdn-pop, .fdn-pop *{box-sizing:border-box;letter-spacing:normal;text-transform:none}
+  .fdn-pop button, .fdn-bar button, .fdn-pin{margin:0;min-height:0;box-shadow:none}
+  .fdn-pop{position:absolute;width:300px;background:#fff;border:1px solid #E4E4DF;border-radius:12px;box-shadow:0 12px 32px rgba(28,28,26,.16);pointer-events:auto;font:13.5px/1.45 Inter,system-ui,sans-serif;color:#1C1C1A;z-index:2}
+  .fdn-pop .fdn-h{display:flex;align-items:center;gap:.4rem;padding:.6rem .8rem;border-bottom:1px solid #F1F1EE;font-weight:600;font-size:12.5px;color:#0B3B37}
+  .fdn-pop .fdn-h span{flex:1}
+  .fdn-pop .fdn-h button{border:0;background:none;font-size:18px;line-height:1;color:#9A9A93;cursor:pointer;padding:0 .2rem}
+  .fdn-list{max-height:260px;overflow:auto;padding:.3rem .8rem}
+  .fdn-msg{padding:.5rem 0;border-top:1px solid #F4F4F1}.fdn-msg:first-child{border-top:0}
+  .fdn-msg b{font-weight:600;font-size:12.5px}.fdn-msg small{color:#9A9A93;font-size:11.5px;margin-left:.3rem}
+  .fdn-msg p{margin:.2rem 0 0;white-space:pre-wrap}
+  .fdn-form{padding:.6rem .8rem .7rem;border-top:1px solid #F1F1EE}
+  .fdn-form textarea{width:100%;box-sizing:border-box;min-height:64px;border:1px solid #E4E4DF;border-radius:8px;padding:.45rem .55rem;font:inherit;resize:vertical;outline:none}
+  .fdn-form textarea:focus{border-color:#0F766E;box-shadow:0 0 0 3px rgba(15,118,110,.12)}
+  .fdn-acts{display:flex;gap:.35rem;align-items:center;margin-top:.45rem}
+  .fdn-acts .sp{flex:1}
+  .fdn-btn{border:1px solid #E4E4DF;background:#fff;border-radius:8px;padding:.3rem .65rem;font:500 12.5px Inter,system-ui,sans-serif;cursor:pointer;color:#1C1C1A}
+  .fdn-btn.p{background:#0F766E;border-color:#0F766E;color:#fff}
+  .fdn-btn.l{border:0;background:none;color:#6E6E68;padding:.3rem .3rem}
+  .fdn-bar{position:fixed;right:16px;bottom:16px;z-index:950;display:flex;gap:.4rem;align-items:center;font:500 13px Inter,system-ui,sans-serif}
+  .fdn-bar button{display:inline-flex;align-items:center;gap:.4rem;border:1px solid #E4E4DF;background:#fff;color:#1C1C1A;border-radius:99px;padding:.42rem .8rem;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.08);font:inherit}
+  .fdn-bar button svg{width:18px;height:16px;stroke:#0F766E;stroke-width:2;stroke-linejoin:round}
+  .fdn-bar button.on{background:#0F766E;color:#fff;border-color:#0F766E}.fdn-bar button.on svg{stroke:#fff}
+  .fdn-bar .soft{color:#6E6E68}
+  body.fdn-placing, body.fdn-placing *{cursor:crosshair!important}
+  .fdn-hint{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:960;background:#0B3B37;color:#fff;border-radius:99px;padding:.4rem .9rem;font:500 12.5px Inter,system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.2)}
+  @media print{#fdn-layer,.fdn-bar,.fdn-hint{display:none!important}}`;
+  const style = document.createElement("style"); style.textContent = css; document.head.appendChild(style);
+
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const when = (t) => new Date(t).toLocaleString("es-AR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  // Hoja actual de la planificación (pantalla, unidad, semana y día) y su grado.
+  const cur = () => {
+    try {
+      const sc = typeof screen === "string" ? screen : "";
+      if (!sc || sc === "Print queue") return null;
+      const g = Number(typeof grade !== "undefined" ? grade : 0);
+      const key = sc === "Planning" ? [sc, typeof unitId !== "undefined" ? unitId : "", typeof week !== "undefined" ? week : "", typeof day !== "undefined" ? day : ""].join("|") : sc;
+      return g ? { grade: g, page: key } : null;
+    } catch { return null; }
+  };
+
+  let rows = [], loadedGrade = null, showDone = false, placing = false, openId = null, lastKey = "";
+  const layer = document.createElement("div"); layer.id = "fdn-layer";
+  const bar = document.createElement("div"); bar.className = "fdn-bar";
+  const place = () => { if (!layer.isConnected) document.body.appendChild(layer); if (!bar.isConnected) document.body.appendChild(bar); };
+
+  async function load(force) {
+    const c = cur(); if (!c) return;
+    if (!force && loadedGrade === c.grade) return;
+    loadedGrade = c.grade;
+    try {
+      const { data, error } = await T().select("*").eq("department", DEPT).eq("grade", c.grade).order("created_at");
+      if (!error) rows = data ?? [];
+    } catch { /* sin conexión: queda lo que había */ }
+  }
+  const roots = (c) => rows.filter((r) => !r.parent_id && r.page === c.page && (showDone || !r.resolved_at));
+  const replies = (id) => rows.filter((r) => r.parent_id === id);
+
+  function paint() {
+    place();
+    const c = cur();
+    layer.style.height = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight) + "px";
+    if (!c) { layer.innerHTML = ""; bar.innerHTML = ""; return; }
+    const list = roots(c), pending = rows.filter((r) => !r.parent_id && r.page === c.page && !r.resolved_at).length;
+    layer.innerHTML = list.map((r) => { const n = replies(r.id).length;
+      return `<button class="fdn-pin ${r.resolved_at ? "done" : ""}" data-pin="${r.id}" style="left:${r.x}%;top:${r.y}px" title="${esc(r.author_name ?? "Comentario")}: ${esc(r.body.slice(0, 80))}">${BUBBLES}${n ? `<i>${n + 1}</i>` : ""}</button>`; }).join("")
+      + (openId ? popHtml(openId) : "");
+    const done = rows.filter((r) => !r.parent_id && r.page === c.page && r.resolved_at).length;
+    bar.innerHTML = (DIR ? `<button class="${placing ? "on" : ""}" data-fdn="add">${BUBBLES}${placing ? "Tocá la hoja…" : "Comentar"}</button>` : "")
+      + (pending && !DIR ? `<button data-fdn="first">${BUBBLES}${pending} comentario${pending === 1 ? "" : "s"} de Dirección</button>` : "")
+      + (done ? `<button class="soft" data-fdn="done">${showDone ? "Ocultar" : "Ver"} resueltos (${done})</button>` : "");
+    bind();
+  }
+  function popHtml(id) {
+    const r = id === "new" ? null : rows.find((x) => x.id === id);
+    const pos = r ?? draft; if (!pos) return "";
+    const left = `calc(${Math.min(pos.x, 70)}% + 26px)`, top = Math.max(0, pos.y - 30);
+    const msgs = r ? [r, ...replies(r.id)] : [];
+    const mine = (m) => m.created_by === window.FD_ME;
+    return `<div class="fdn-pop" style="left:${left};top:${top}px" data-pop>
+      <div class="fdn-h">${BUBBLES.replace("<svg", '<svg style="width:18px;height:16px;stroke:#0F766E;stroke-width:2"')}<span>${r ? (r.resolved_at ? "Comentario resuelto" : "Comentario") : "Nuevo comentario"}</span><button data-fdn="close" title="Cerrar">×</button></div>
+      ${msgs.length ? `<div class="fdn-list">${msgs.map((m) => `<div class="fdn-msg"><b>${esc(m.author_name ?? "")}</b><small>${when(m.created_at)}</small>${mine(m) ? ` <button class="fdn-btn l" data-del="${m.id}" title="Borrar">Borrar</button>` : ""}<p>${esc(m.body)}</p></div>`).join("")}</div>` : ""}
+      <div class="fdn-form"><textarea data-txt placeholder="${r ? "Responder…" : "Escribí el comentario para la docente…"}" maxlength="2000"></textarea>
+        <div class="fdn-acts">${r && (DIR || mine(r)) ? `<button class="fdn-btn l" data-fdn="resolve">${r.resolved_at ? "Reabrir" : "✓ Resolver"}</button>` : ""}<span class="sp"></span>
+          <button class="fdn-btn p" data-fdn="save">${r ? "Responder" : "Guardar"}</button></div></div></div>`;
+  }
+  let draft = null;
+  function bind() {
+    layer.querySelectorAll("[data-pin]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); openId = openId === b.dataset.pin ? null : b.dataset.pin; draft = null; paint(); focusTxt(); }));
+    const q = (s) => layer.querySelector(s);
+    q('[data-fdn="close"]')?.addEventListener("click", () => { openId = null; draft = null; paint(); });
+    q('[data-fdn="save"]')?.addEventListener("click", save);
+    q('[data-fdn="resolve"]')?.addEventListener("click", resolve);
+    layer.querySelectorAll("[data-del]").forEach((b) => (b.onclick = () => del(b.dataset.del)));
+    q("[data-txt]")?.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) save(); if (e.key === "Escape") { openId = null; draft = null; paint(); } });
+    bar.querySelector('[data-fdn="add"]')?.addEventListener("click", () => setPlacing(!placing));
+    bar.querySelector('[data-fdn="done"]')?.addEventListener("click", () => { showDone = !showDone; paint(); });
+    bar.querySelector('[data-fdn="first"]')?.addEventListener("click", () => { const c = cur(), r = c && roots(c)[0]; if (r) { openId = r.id; paint(); window.scrollTo({ top: Math.max(0, r.y - 120), behavior: "smooth" }); } });
+  }
+  const focusTxt = () => setTimeout(() => layer.querySelector("[data-txt]")?.focus(), 0);
+  let hint = null;
+  function setPlacing(on) {
+    placing = on; document.body.classList.toggle("fdn-placing", on);
+    if (on && !hint) { hint = document.createElement("div"); hint.className = "fdn-hint"; hint.textContent = "Tocá el lugar de la hoja donde va el comentario · Esc para cancelar"; document.body.appendChild(hint); }
+    if (!on && hint) { hint.remove(); hint = null; }
+    paint();
+  }
+  // Con "Comentar" activo, el próximo clic en la hoja marca el lugar (y no toca la planificación).
+  document.addEventListener("click", (e) => {
+    if (!placing || e.target.closest(".fdn-bar,.fdn-pop,.fdn-pin")) return;
+    e.preventDefault(); e.stopPropagation();
+    const w = document.documentElement.scrollWidth || 1;
+    draft = { x: Math.max(0, Math.min(100, (e.pageX / w) * 100)), y: Math.max(0, e.pageY) };
+    openId = "new"; setPlacing(false);
+    layer.insertAdjacentHTML("beforeend", "");
+    paint(); focusTxt();
+  }, true);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && placing) setPlacing(false); });
+
+  async function save() {
+    const t = layer.querySelector("[data-txt]"), body = t?.value.trim();
+    if (!body) return t?.focus();
+    const c = cur(); if (!c) return;
+    const btn = layer.querySelector('[data-fdn="save"]'); if (btn) btn.disabled = true;
+    const row = openId === "new" ? { department: DEPT, grade: c.grade, page: c.page, x: +draft.x.toFixed(2), y: Math.round(draft.y), body }
+      : { department: DEPT, grade: c.grade, page: c.page, parent_id: openId, body };
+    const { data, error } = await T().insert(row).select("*").single();
+    if (error) { if (btn) btn.disabled = false; return alertMsg(error.message); }
+    if (openId === "new") { openId = data.id; draft = null; }
+    await load(true); paint();
+  }
+  async function resolve() {
+    const r = rows.find((x) => x.id === openId); if (!r) return;
+    const { error } = await T().update({ resolved_at: r.resolved_at ? null : new Date().toISOString() }).eq("id", r.id);
+    if (error) return alertMsg(error.message);
+    if (!r.resolved_at && !showDone) openId = null;
+    await load(true); paint();
+  }
+  async function del(id) {
+    const { error } = await T().delete().eq("id", id);
+    if (error) return alertMsg(error.message);
+    if (id === openId) openId = null;
+    await load(true); paint();
+  }
+  const alertMsg = (m) => { try { window.parent.toast?.(m, true); } catch { /* sin aviso */ } };
+
+  // La planificación vuelve a dibujar la hoja al navegar: se repinta la capa cuando cambia la hoja.
+  let t = null;
+  new MutationObserver((muts) => {
+    if (muts.every((m) => layer.contains(m.target) || bar.contains(m.target) || m.target === layer || m.target === bar)) return;
+    clearTimeout(t);
+    t = setTimeout(async () => {
+      const c = cur(), key = c ? c.grade + "§" + c.page : "";
+      if (key !== lastKey) { lastKey = key; openId = null; draft = null; await load(true); }   // al cambiar de hoja, comentarios al día
+      paint();
+    }, 120);
+  }).observe(document.body, { childList: true, subtree: true });
+  (async () => { await load(true); const c = cur(); lastKey = c ? c.grade + "§" + c.page : ""; paint(); })();
+})();
