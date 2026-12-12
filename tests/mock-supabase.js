@@ -407,6 +407,13 @@
           let linked = 0; if (body.role === "familia") (T["familias.guardians"] ?? []).filter((g) => (g.email ?? "").toLowerCase() === body.email).forEach((g) => { g.user_id ??= id; linked++; });
           return { data: { ok: true, user_id: id, linked }, error: null };
         }
+        if (n === "moderate-messages") {
+          // Simulador: la "IA" marca si encuentra palabras fuertes.
+          if (body.action === "status") return { data: { configured: true, model: "claude-haiku-5-5 (simulado)" }, error: null };
+          const bad = /inútil|idiota|van a ver|amenaz|basura/i.test(body.text ?? "");
+          return { data: { ok: true, result: bad ? { revisar: true, categoria: /van a ver|amenaz/i.test(body.text) ? "amenaza" : "falta_de_respeto", gravedad: "media", motivo: "El mensaje tiene expresiones agresivas hacia el personal." }
+            : { revisar: false, categoria: "ninguna", gravedad: "ninguna", motivo: "Es un mensaje respetuoso." } }, error: null };
+        }
         if (n === "send-report-emails" && window.MOCK_FAM) return window.MOCK_FAM.mail(body, CTX);
         if (n === "family-invites" && window.MOCK_FAM) return window.MOCK_FAM.invites(body, CTX);
         if (body.action === "invite") { const id = uuid(); T.profiles.push({ id, email: body.email, full_name: body.full_name, role: body.role, active: true }); return { data: { ok: true, user_id: id }, error: null }; }
