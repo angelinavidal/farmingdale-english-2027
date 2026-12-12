@@ -1308,3 +1308,11 @@ td.idx { color: #9A9A93; }
 .aud-pill:hover span { border-color: #0F766E; }
 .aud-pill input:checked + span { background: #0F766E; border-color: #0F766E; color: #fff; }
 .aud-pill input:focus-visible + span { box-shadow: 0 0 0 3px rgba(15,118,110,.25); }
+
+/* Barra de "cargando…" (carga.js): línea fina arriba mientras llegan datos de la base. */
+#nx-load { position: fixed; z-index: 100; top: 0; left: 0; right: 0; height: 2px; overflow: hidden; pointer-events: none; opacity: 0; transition: opacity .2s; }
+#nx-load.on { opacity: 1; }
+#nx-load i { position: absolute; top: 0; bottom: 0; width: 35%; background: #0F766E; border-radius: 2px; animation: nx-load 1.1s ease-in-out infinite; }
+@keyframes nx-load { from { left: -35%; } to { left: 100%; } }
+@media (prefers-reduced-motion: reduce) { #nx-load i { animation: none; left: 0; width: 100%; opacity: .6; } }
+@media print { #nx-load { display: none; } }
