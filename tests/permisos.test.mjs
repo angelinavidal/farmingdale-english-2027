@@ -6,7 +6,7 @@ let fails = 0;
 const ok = (c, m) => { console.log((c ? "OK   " : "FAIL ") + m); if (!c) fails++; };
 
 await db.exec(`
-create role anon; create role authenticated;
+create role anon; create role authenticated; create role service_role;
 create schema auth;
 create table auth.users (id uuid primary key, email text, last_sign_in_at timestamptz);
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true),'')::uuid $$;
@@ -19,7 +19,7 @@ create table storage.objects (id uuid primary key default gen_random_uuid(), buc
 alter table storage.objects enable row level security;
 grant usage on schema storage to authenticated, anon; grant select, insert, update, delete on storage.objects to authenticated, anon;
 `);
-for (const f of ["supabase/migrations/001_esquema.sql", "supabase/migrations/002_permisos.sql", "supabase/migrations/003_alertas.sql", "supabase/migrations/004_nota_trimestral_automatica.sql", "supabase/migrations/005_practicas_por_items.sql", "supabase/migrations/006_endurecer_permisos.sql", "supabase/migrations/007_search_path.sql", "supabase/migrations/008_report_cards.sql", "supabase/migrations/009_report_comments.sql", "supabase/migrations/010_reading_descriptor.sql", "supabase/migrations/011_planificacion.sql", "supabase/migrations/012_recuperatorio.sql", "supabase/migrations/013_practicas_dos_temas.sql", "supabase/migrations/014_familias.sql", "supabase/migrations/015_envio_informes.sql", "supabase/migrations/017_portal_familias.sql", "supabase/migrations/019_mensajes.sql", "supabase/migrations/021_comunicados_generales.sql", "supabase/migrations/022_modificaciones_dic.sql", "supabase/migrations/023_registro_detallado.sql", "supabase/migrations/024_registro_sin_link.sql", "supabase/migrations/025_super_admin.sql", "supabase/migrations/026_legajos.sql", "supabase/migrations/027_mensajes_tutores.sql", "supabase/migrations/028_seccion_mensajes.sql", "supabase/migrations/029_roles_personalizados.sql", "supabase/migrations/030_super_oculto.sql", "supabase/migrations/031_actos.sql", "supabase/migrations/032_actos_quien_reservo.sql", "supabase/migrations/033_eventos_escolares.sql", "supabase/migrations/034_planilla_elementos.sql", "supabase/migrations/035_niveles_cursos.sql", "supabase/migrations/036_tarjetas_castellano.sql", "supabase/migrations/037_indices_historial.sql", "supabase/migrations/038_castellano_evaluacion.sql", "supabase/migrations/039_planificacion_castellano.sql", "supabase/migrations/040_informe_mensual_castellano.sql", "supabase/migrations/041_jardin_solo_castellano.sql", "supabase/migrations/042_cursos_castellano.sql", "supabase/migrations/043_alcance_directivos.sql", "supabase/migrations/044_admin_por_nivel.sql", "supabase/migrations/045_restricciones_comunicacion.sql", "supabase/migrations/046_admisiones.sql", "supabase/migrations/047_alcance_comunicados.sql", "supabase/migrations/048_seccion_vacantes.sql", "supabase/migrations/049_permisos_rapidos.sql", "datos/carga_alumnos_2027.sql"])
+for (const f of ["supabase/migrations/001_esquema.sql", "supabase/migrations/002_permisos.sql", "supabase/migrations/003_alertas.sql", "supabase/migrations/004_nota_trimestral_automatica.sql", "supabase/migrations/005_practicas_por_items.sql", "supabase/migrations/006_endurecer_permisos.sql", "supabase/migrations/007_search_path.sql", "supabase/migrations/008_report_cards.sql", "supabase/migrations/009_report_comments.sql", "supabase/migrations/010_reading_descriptor.sql", "supabase/migrations/011_planificacion.sql", "supabase/migrations/012_recuperatorio.sql", "supabase/migrations/013_practicas_dos_temas.sql", "supabase/migrations/014_familias.sql", "supabase/migrations/015_envio_informes.sql", "supabase/migrations/017_portal_familias.sql", "supabase/migrations/019_mensajes.sql", "supabase/migrations/021_comunicados_generales.sql", "supabase/migrations/022_modificaciones_dic.sql", "supabase/migrations/023_registro_detallado.sql", "supabase/migrations/024_registro_sin_link.sql", "supabase/migrations/025_super_admin.sql", "supabase/migrations/026_legajos.sql", "supabase/migrations/027_mensajes_tutores.sql", "supabase/migrations/028_seccion_mensajes.sql", "supabase/migrations/029_roles_personalizados.sql", "supabase/migrations/030_super_oculto.sql", "supabase/migrations/031_actos.sql", "supabase/migrations/032_actos_quien_reservo.sql", "supabase/migrations/033_eventos_escolares.sql", "supabase/migrations/034_planilla_elementos.sql", "supabase/migrations/035_niveles_cursos.sql", "supabase/migrations/036_tarjetas_castellano.sql", "supabase/migrations/037_indices_historial.sql", "supabase/migrations/038_castellano_evaluacion.sql", "supabase/migrations/039_planificacion_castellano.sql", "supabase/migrations/040_informe_mensual_castellano.sql", "supabase/migrations/041_jardin_solo_castellano.sql", "supabase/migrations/042_cursos_castellano.sql", "supabase/migrations/043_alcance_directivos.sql", "supabase/migrations/044_admin_por_nivel.sql", "supabase/migrations/045_restricciones_comunicacion.sql", "supabase/migrations/046_admisiones.sql", "supabase/migrations/047_alcance_comunicados.sql", "supabase/migrations/048_seccion_vacantes.sql", "supabase/migrations/049_permisos_rapidos.sql", "supabase/migrations/050_mail_sin_app.sql", "datos/carga_alumnos_2027.sql"])
   await db.exec(readFileSync(`${P}/${f}`, "utf8"));
 
 const U = { dir: "00000000-0000-0000-0000-000000000001", doc: "00000000-0000-0000-0000-000000000002",
@@ -1144,6 +1144,44 @@ ok((await vis(D5)).includes(U.dir), "y ve a todos los usuarios");
     && (await as(D2, `delete from familias.events where id=$1 returning id`, [eg])).rows?.length === 0, "no edita ni borra eventos de todo el colegio");
   const famSec = (await sys(`insert into familias.families (name) values ('Solo secundaria') returning id`))[0].id;
   ok((await as(D2, `select familias.start_conversation('X', 'Y', $1) r`, [famSec])).error, "no escribe a una familia sin hijos en su nivel");
+}
+
+// 050: mail a los responsables que todavía no usan la app
+{
+  const stu = (await sys(`select id, course_id from students where course_id='J3A' order by full_name limit 1`))[0];
+  const fam = (await sys(`insert into familias.families (name) values ('Sin app') returning id`))[0].id;
+  await sys(`insert into familias.family_students (family_id, student_id) values ($1, $2)`, [fam, stu.id]);
+  const g = async (fn, email) => (await sys(`insert into familias.guardians (family_id, last_name, first_name, relation, email) values ($1, 'Prueba', $2, 'Madre', $3) returning id`, [fam, fn, email]))[0].id;
+  const gNo = await g("Nueva", "nueva@ej.com"), gUsa = await g("Usa", "usa@ej.com"), gBloq = await g("Bloqueado", "bloq@ej.com"), gNunca = await g("Nunca", "nunca@ej.com");
+  const uUsa = "00000000-0000-0000-0000-0000000000a1", uNunca = "00000000-0000-0000-0000-0000000000a2";
+  await sys(`insert into auth.users (id, email, last_sign_in_at) values ($1, 'usa@ej.com', now()), ($2, 'nunca@ej.com', null)`, [uUsa, uNunca]);
+  await sys(`insert into profiles (id, email, full_name, role, active) values ($1, 'usa@ej.com', 'Usa', 'familia', true), ($2, 'nunca@ej.com', 'Nunca', 'familia', true) on conflict (id) do update set role = 'familia', active = true, email = excluded.email`, [uUsa, uNunca]);
+  await sys(`update familias.guardians set user_id = $1 where id = $2`, [uUsa, gUsa]);
+  await sys(`update familias.guardians set user_id = $1 where id = $2`, [uNunca, gNunca]);
+  await sys(`insert into familias.guardian_restrictions (student_id, guardian_id, level, reason, valid_from) values ($1, $2, 'none', 'Prueba', current_date - 1)`, [stu.id, gBloq]);
+  const mails = async (conv) => (await sys(`select x.guardian_id from familias.noapp_mails x join familias.messages m on m.id = x.message_id where m.conversation_id = $1`, [conv])).map((r) => r.guardian_id);
+  const c0 = (await as(U.dir, `select familias.start_conversation('Apagado', 'Hola', $1, $2) r`, [fam, stu.id])).rows?.[0]?.r;
+  ok(c0 && (await mails(c0)).length === 0, "sin app: con el interruptor apagado no se encola nada");
+  await sys(`update familias.settings set noapp_mail = true where id = 1`);
+  const c1 = (await as(U.dir, `select familias.start_conversation('Reunión', 'Hola familia', $1, $2) r`, [fam, stu.id])).rows?.[0]?.r;
+  const m1 = await mails(c1);
+  ok(m1.includes(gNo) && m1.includes(gNunca), "sin app: se encola para quien no tiene usuario y para quien nunca entró");
+  ok(!m1.includes(gUsa), "sin app: NO para quien ya usa la app");
+  ok(!m1.includes(gBloq), "sin app: NO para un responsable con 'Sin comunicación'");
+  const cS = (await as(U.dir, `select familias.start_conversation('Solo una', 'Hola', $1, $2, '{}', '[]', null, false, array[$3]::uuid[]) r`, [fam, stu.id, gNo])).rows?.[0]?.r;
+  ok(JSON.stringify(await mails(cS)) === JSON.stringify([gNo]), "sin app: si el mensaje es solo para un responsable, solo a ese");
+  const an = (await as(U.dir, `select familias.send_announcement('Acto', 'Los esperamos', array[$1]::text[]) r`, [stu.course_id])).rows?.[0]?.r;
+  const ma = await mails(an);
+  ok(ma.includes(gNo) && !ma.includes(gUsa) && !ma.includes(gBloq), "sin app: los comunicados también (respetando restricciones)");
+  ok((await as(U.fam, `select count(*)::int n from familias.noapp_mails`)).rows?.[0]?.n === 0 || (await as(U.fam, `select count(*)::int n from familias.noapp_mails`)).error, "sin app: una familia no ve la cola");
+  ok((await as(U.dir, `select familias.claim_noapp_mails(5)`)).error, "sin app: solo la función de envío toma mails de la cola");
+  const claim = (await sys(`select familias.claim_noapp_mails(50) r`))[0].r;
+  const one = claim.mails.find((x) => x.guardian_id === gNo && x.subject === "Reunión");
+  ok(one && one.body === "Hola familia" && one.student && one.course, "sin app: el mail lleva el mensaje, el alumno y el curso");
+  await sys(`insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000a3', 'nueva@ej.com')`);
+  await sys(`select familias.noapp_mail_result($1, true, $2)`, [one.id, "00000000-0000-0000-0000-0000000000a3"]);
+  ok((await sys(`select user_id from familias.guardians where id = $1`, [gNo]))[0].user_id === "00000000-0000-0000-0000-0000000000a3", "sin app: al mandar el enlace queda vinculado su usuario");
+  await sys(`update familias.settings set noapp_mail = false where id = 1`);
 }
 
 console.log(fails ? `\n${fails} FALLAS` : "\nTodo OK");

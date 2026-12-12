@@ -463,6 +463,7 @@
     const staff = (check(await fa().rpc("staff_directory")) ?? []).filter((p) => p.user_id !== S.user.id);
     const courses = role() === "docente" ? S.courses.filter((c) => S.access.some((a) => a.course_id === c.id)) : S.courses;
     const sel = { staff: new Map(), fams: new Map() };   // staff: id → nombre; fams: family_id → { student_id, student_name, label, all, guard }
+    const noappMail = !!(await fa().from("settings").select("noapp_mail").maybeSingle()).data?.noapp_mail;   // 050
     // Diseño A: 1. ¿A quién? (Familias / Personal del colegio / Comunicado a cursos) · 2. Mensaje.
     const m = modal(`<div class="cm-head"><h3>Mensaje nuevo</h3><button class="cm-x" data-close title="Cerrar">×</button></div>
       <div class="cm-step"><span>1</span>¿A quién?</div>
@@ -511,7 +512,8 @@
         const people = [...sel.fams.values()].reduce((n, f) => n + (f.guard?.size || 0), 0);
         const noApp = [...sel.fams.values()].filter((f) => f.all.length && !f.all.some((g) => f.guard.has(g.id) && g.with_app)).length;
         $("#cm-note", m).innerHTML = `${ICON.users}<span>Le llega a ${[nf ? `<b>${plural(nf, "familia", "familias")}</b>${people ? ` (${plural(people, "persona", "personas")})` : ""}` : "", ns ? `<b>${ns}</b> del colegio` : ""].filter(Boolean).join(" y ")}.</span>`
-          + (noApp ? `<span class="cm-warn">· ${noApp === 1 ? "1 familia no tiene" : noApp + " familias no tienen"} la app: no lo va${noApp === 1 ? "" : "n"} a ver</span>` : "")
+          + (noApp ? (noappMail ? `<span>· ${noApp === 1 ? "1 familia no tiene" : noApp + " familias no tienen"} la app: le${noApp === 1 ? "" : "s"} llega por mail</span>`
+            : `<span class="cm-warn">· ${noApp === 1 ? "1 familia no tiene" : noApp + " familias no tienen"} la app: no lo va${noApp === 1 ? "" : "n"} a ver</span>`) : "")
           + (nf > 1 ? `<span>· Se crea una conversación por familia${ns ? " (el personal está en todas)" : ""}</span>` : "");
       }
       // Informe / asistencia: solo con una única familia y su alumno.
