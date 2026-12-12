@@ -183,3 +183,6 @@ end $$;
 
 revoke execute on function familias.never_logged_in(uuid), familias._queue_noapp(uuid), familias._notify_message(uuid),
   familias.claim_noapp_mails(integer), familias.noapp_mail_result(uuid, boolean, uuid, text), familias.kick_worker() from public, anon, authenticated;
+-- La función de envío (clave de servicio) toma la cola y anota el resultado.
+grant execute on function familias.claim_noapp_mails(integer), familias.noapp_mail_result(uuid, boolean, uuid, text) to service_role;
+grant select, update on familias.noapp_mails to service_role;
