@@ -152,6 +152,7 @@
   }
   // "Escribir a la familia": abre Mensaje nuevo con el curso y la familia ya elegidos.
   function writeFamily(s) {
+    if (window.MSG?.composeFor) return window.MSG.composeFor({ course: s.course_id, student: s.id });   // sin salir de la ficha
     const famIds = F.data.fams.map((f) => f.id);
     close();
     nav().navigate("mensajes", { then: { ready: () => $("#msg-new"), run: (b) => {
