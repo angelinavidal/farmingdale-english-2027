@@ -512,8 +512,9 @@
         const people = [...sel.fams.values()].reduce((n, f) => n + (f.guard?.size || 0), 0);
         const noApp = [...sel.fams.values()].filter((f) => f.all.length && !f.all.some((g) => f.guard.has(g.id) && g.with_app)).length;
         $("#cm-note", m).innerHTML = `${ICON.users}<span>Le llega a ${[nf ? `<b>${plural(nf, "familia", "familias")}</b>${people ? ` (${plural(people, "persona", "personas")})` : ""}` : "", ns ? `<b>${ns}</b> del colegio` : ""].filter(Boolean).join(" y ")}.</span>`
-          + (noApp ? (noappMail ? `<span>· ${noApp === 1 ? "1 familia no tiene" : noApp + " familias no tienen"} la app: le${noApp === 1 ? "" : "s"} llega por mail</span>`
-            : `<span class="cm-warn">· ${noApp === 1 ? "1 familia no tiene" : noApp + " familias no tienen"} la app: no lo va${noApp === 1 ? "" : "n"} a ver</span>`) : "")
+          + (noApp ? (noappMail
+            ? `<span class="cm-mail">· ${noApp === 1 ? "1 familia no tiene" : noApp + " familias no tienen"} la app: le${noApp === 1 ? "" : "s"} enviamos este mensaje por mail. Para responder tiene${noApp === 1 ? "" : "n"} que instalar la app; el mail explica cómo.</span>`
+            : `<span class="cm-warn">· ${noApp === 1 ? "1 familia no tiene" : noApp + " familias no tienen"} la app: no lo va${noApp === 1 ? "" : "n"} a ver. Para que le${noApp === 1 ? "" : "s"} llegue por mail, prendé “Mail a quienes no usan la app” en Ajustes.</span>`) : "")
           + (nf > 1 ? `<span>· Se crea una conversación por familia${ns ? " (el personal está en todas)" : ""}</span>` : "");
       }
       // Informe / asistencia: solo con una única familia y su alumno.
