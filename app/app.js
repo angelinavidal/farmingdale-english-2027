@@ -294,6 +294,7 @@ async function start() {
     S.allSubjects = check(await sb.from("subjects").select("*").order("sort"));
     S.subjects = S.allSubjects.filter((x) => (x.department ?? "en") === "en");
     await loadSections();
+    await loadCalendar().catch(() => {});
     paintWho();
     if (VIEW_AS.on) showViewAsBar();
     $$(".only-dir").forEach((el) => (el.hidden = !isDir()));
@@ -301,7 +302,7 @@ async function start() {
     sel.innerHTML = courseOptions(S.courses);
     const saved = localGet("course");
     S.course = S.courses.some((c) => c.id === saved) ? saved : S.courses[0]?.id ?? null;
-    S.term = Number(localGet("term")) || 1;
+    S.term = CAL.defaultTerm() ?? (Number(localGet("term")) || 1);
     sel.value = S.course ?? ""; $("#sel-term").value = S.term;
     // Impresión entra directo a su lista; los demás (Preceptoría incluida) eligen en el inicio.
     const r = S.profile.role;
@@ -351,12 +352,12 @@ const hubDept = () => {
 function paintHubText() {
   const es = hubDept() === "es";
   setDept(es ? "es" : "en");
-  $("#view-hub .home-eyebrow").textContent = `Farmingdale College · ${es ? "Departamento de Castellano" : "English Department"} · 2027`;
+  $("#view-hub .home-eyebrow").textContent = `Farmingdale College · ${es ? "Departamento de Castellano" : "English Department"} · ${CAL.year}`;
   $("#view-hub .home-motto").textContent = es ? "Aprender a aprender" : "Seek to Achieve";
   $("#hub-greeting").textContent = `${greeting()}, ${firstName()}`;
   const today = new Date().toLocaleDateString(es ? "es-AR" : "en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-  const term = es ? ["", "Primer trimestre", "Segundo trimestre", "Tercer trimestre"][S.term] ?? "Primer trimestre" : TERM_NAME[S.term] ?? TERM_NAME[1];
-  $("#hub-date").textContent = `${today.charAt(0).toUpperCase() + today.slice(1)} · ${term}`;
+  const term = CAL.label(es);
+  $("#hub-date").textContent = today.charAt(0).toUpperCase() + today.slice(1) + (term ? " · " + term : "");
 }
 // ---------- Secciones habilitadas (025) ----------
 // El Super Administrador ve siempre todo; para el resto, lo que él dejó tildado.
@@ -386,16 +387,53 @@ const ES_SECTIONS = ["familias_es", "admin_es", "eval_es", "plan_es"];
 window.sectionOn = (key) => !!S.isSuper || (S.sections?.[key] !== false && (ES_SECTIONS.includes(key)
   ? (S.customRole?.sections ?? []).includes(key)
   : (!S.customRole || (S.customRole.sections ?? []).includes(key))));
+// ---------- Ciclo lectivo y trimestres (Ajustes · migración 057) ----------
+// Dirección carga el ciclo y las fechas de cada trimestre; con eso se sabe en qué trimestre estamos o si es receso.
+const CAL = { year: 2027, terms: [] };
+window.CAL = CAL;
+async function loadCalendar() {
+  const { data } = await sb.schema("familias").from("settings").select("*").maybeSingle();
+  CAL.year = data?.school_year ?? 2027;
+  CAL.terms = [1, 2, 3].map((n) => ({ n, start: data?.[`t${n}_start`] ?? null, end: data?.[`t${n}_end`] ?? null }));
+  $$(".sn-school small").forEach((el) => (el.textContent = `Ciclo ${CAL.year}`));
+  $$(".brand-sub").forEach((el) => (el.textContent = deptSub(S.dept)));
+}
+window.loadCalendar = loadCalendar;
+const isoToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+// kind: "term" (en un trimestre), "before" (antes del 1.º), "between" (entre dos), "after" (terminó el 3.º), "unset" (sin fechas).
+CAL.status = (d = isoToday()) => {
+  const t = CAL.terms.filter((x) => x.start && x.end);
+  if (!t.length) return { kind: "unset" };
+  const cur = t.find((x) => d >= x.start && d <= x.end);
+  if (cur) return { kind: "term", term: cur.n };
+  const i = t.findIndex((x) => d < x.start);
+  if (i === 0) return { kind: "before", start: t[0].start };
+  if (i > 0) return { kind: "between", term: t[i].n, prev: t[i - 1].n, start: t[i].start };
+  return { kind: "after", prev: t[t.length - 1].n };
+};
+// Trimestre con el que abre Evaluación: el actual; en un receso, el último que terminó.
+CAL.defaultTerm = () => { const st = CAL.status(); return st.kind === "term" ? st.term : st.prev ?? (st.kind === "before" ? 1 : null); };
+const CAL_TERM_ES = ["", "Primer trimestre", "Segundo trimestre", "Tercer trimestre"], CAL_TERM_EN = ["", "First term", "Second term", "Third term"];
+CAL.label = (es = true) => {
+  const st = CAL.status(), y = CAL.year;
+  const day = (d) => new Date(d + "T12:00").toLocaleDateString(es ? "es-AR" : "en-GB", { day: "numeric", month: "long" });
+  if (st.kind === "term") return (es ? CAL_TERM_ES : CAL_TERM_EN)[st.term];
+  if (st.kind === "before") return es ? `Receso de verano · el ciclo ${y} empieza el ${day(st.start)}` : `Summer break · the ${y} school year starts on ${day(st.start)}`;
+  if (st.kind === "between") return es ? `Receso · el ${CAL_TERM_ES[st.term].toLowerCase()} empieza el ${day(st.start)}` : `Break · the ${CAL_TERM_EN[st.term].toLowerCase()} starts on ${day(st.start)}`;
+  if (st.kind === "after") return es ? `Ciclo ${y} terminado` : `${y} school year finished`;
+  return "";
+};
+
 // Departamento de la tarjeta por la que se entró: "en" (Inglés) o "es" (Castellano). Cambia nombres y textos.
 S.dept = "en";
-const DEPT_SUB = { en: "English 2027", es: "Castellano 2027" };
+const deptSub = (d) => `${d === "es" ? "Castellano" : "English"} ${CAL.year}`;
 // Nombre del curso según el departamento: en Castellano, "Primaria 1A" / "Secundaria 1A" (no Junior / Senior).
 window.courseLabel = (c, d = S.dept) => !c ? "" : d === "es" && c.stage === "primaria" ? `Primaria ${c.level}${c.division}`
   : d === "es" && c.stage === "secundaria" ? `Secundaria ${c.level}${c.division}` : (c.name_en ?? c.name);
 function setDept(d) {
   S.dept = d;
   (S.courses ?? []).forEach((c) => { c.name_en ??= c.name; c.name = courseLabel(c, d); });
-  $$(".brand-sub").forEach((el) => (el.textContent = DEPT_SUB[d]));
+  $$(".brand-sub").forEach((el) => (el.textContent = deptSub(d)));
   $("#view-admin .brand-name").textContent = d === "es" ? "Administración" : "Administrator";
   $$(".logout").forEach((b) => (b.textContent = d === "es" ? "Salir" : "Exit"));
 }
@@ -724,6 +762,9 @@ const activeStudents = () => S.students.filter((s) => s.active);
 
 function render() {
   $("#readonly-banner").hidden = !S.course || canEdit() || S.tab === "admin" || S.tab === "alertas" || S.tab === "inicio";
+  // En la pestaña Inicio no se muestran el año ni los selectores de curso y trimestre.
+  const home = S.tab === "inicio";
+  [$("#view-app .brand-sub"), $("#sel-course").closest("label"), $("#sel-term").closest("label")].forEach((el) => el && (home ? el.style.setProperty("display", "none", "important") : el.style.removeProperty("display")));
   const views = { inicio: renderInicio, general: renderGeneral, evaluaciones: renderEvaluaciones, trimestrales: renderTrimestrales, alumnos: renderAlumnos, reportcards: renderReportCards, alertas: renderAlertas, admin: renderAdmin };
   if (isEs()) {
     views.reportcards = window.CAST.boletin;
@@ -733,7 +774,6 @@ function render() {
 }
 
 // ---------- Inicio: los cursos asignados de un vistazo ----------
-const TERM_NAME = { 1: "First term", 2: "Second term", 3: "Third term" };
 function greeting() {
   const h = new Date().getHours();
   if (S.dept === "es") return h < 12 ? "Buen día" : h < 19 ? "Buenas tardes" : "Buenas noches";
@@ -823,9 +863,9 @@ async function renderInicio() {
   main().innerHTML = `<section class="home">
     <div class="home-hero">
       <img class="hero-crest" src="img/escudo.png" alt="">
-      <p class="home-eyebrow">Farmingdale College · ${isEs() ? "Departamento de Castellano" : "English Department"} · 2027</p>
+      <p class="home-eyebrow">Farmingdale College · ${isEs() ? "Departamento de Castellano" : "English Department"} · ${CAL.year}</p>
       <h1 class="home-title">${greeting()}, ${esc(firstName())}</h1>
-      <p class="home-sub">${today.charAt(0).toUpperCase() + today.slice(1)} · ${isEs() ? ["", "Primer trimestre", "Segundo trimestre", "Tercer trimestre"][S.term] : TERM_NAME[S.term]}</p>
+      <p class="home-sub">${today.charAt(0).toUpperCase() + today.slice(1)}${CAL.label(isEs()) ? " · " + CAL.label(isEs()) : ""}</p>
       <p class="home-motto">${isEs() ? "Aprender a aprender" : "Seek to Achieve"}</p>
     </div>
     <div class="home-summary">
@@ -901,7 +941,7 @@ function exportGeneralCsv() {
   const csv = "﻿" + [head.map(q).join(";"), ...rows.map((r) => r.join(";"))].join("\r\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-  a.download = `${courseName(S.course).replace(/\s/g, "_")}_T${S.term}_2027.csv`;
+  a.download = `${courseName(S.course).replace(/\s/g, "_")}_T${S.term}_${CAL.year}.csv`;
   a.click(); URL.revokeObjectURL(a.href);
 }
 
@@ -1405,7 +1445,7 @@ function reportCardHTML(s, m, g, c = {}, editable = false) {
   return `<article class="report-card">
       <header class="rc-head">
         <img src="img/logo-completo.png" alt="Farmingdale College">
-        <div class="rc-who"><div class="rc-title">English Report Card · 2027</div>
+        <div class="rc-who"><div class="rc-title">English Report Card · ${CAL.year}</div>
           <div class="rc-student">${esc(s.full_name)}</div><div class="hint">${esc(courseName(s.course_id))}</div></div>
       </header>
       <table class="rc-table">
@@ -1579,7 +1619,7 @@ function exportRcCsv() {
   const csv = "﻿" + [head.map(q).join(";"), ...rows].join("\r\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-  a.download = `ReportCards_${courseName(S.course).replace(/\s/g, "_")}_T${T}_2027.csv`;
+  a.download = `ReportCards_${courseName(S.course).replace(/\s/g, "_")}_T${T}_${CAL.year}.csv`;
   a.click(); URL.revokeObjectURL(a.href);
 }
 
@@ -1669,7 +1709,7 @@ async function renderFicha(id) {
     </div>
     <div class="panel">
       <h2 style="font-size:1.4rem">${esc(s.full_name)}</h2>
-      <div class="hint">${esc(courseName(s.course_id))} · 2027${s.active ? "" : " · dado de baja"}</div>
+      <div class="hint">${esc(courseName(s.course_id))} · ${CAL.year}${s.active ? "" : " · dado de baja"}</div>
     </div>
     <h2>Notas trimestrales</h2>
     <div class="table-wrap"><table>

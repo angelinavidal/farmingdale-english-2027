@@ -46,7 +46,7 @@
     return `<article class="report-card boletin">
       <header class="rc-head">
         <img src="img/logo-completo.png" alt="Farmingdale College">
-        <div class="rc-who"><div class="rc-title">${jardin ? "Informe de desempeño" : "Boletín de calificaciones"} · 2027</div>
+        <div class="rc-who"><div class="rc-title">${jardin ? "Informe de desempeño" : "Boletín de calificaciones"} · ${window.CAL.year}</div>
           <div class="hint">Departamento de Castellano</div>
           <div class="rc-student">${esc(s.full_name)}</div><div class="hint">${esc(courseName(s.course_id))}</div></div>
       </header>
