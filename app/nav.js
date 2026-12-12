@@ -109,8 +109,13 @@
     $("#sn-mini", side).onclick = () => { localStorage.setItem("nx-mini", mini() ? "0" : "1"); document.body.classList.toggle("side-mini", mini()); paintSide(); };
     paintUnread();
   }
+  let seen = null;
   function paintUnread(force) {
     alerts(force).then((a) => {
+      // Si llegó algo nuevo (una conversación sin leer que no estaba), se avisa a Mensajes para que actualice la lista.
+      const keys = a.convs.map((c) => c.id + "|" + c.last_at);
+      if (seen && keys.some((k) => !seen.has(k))) window.dispatchEvent(new CustomEvent("msg-changed"));
+      seen = new Set(keys);
       $$("[data-unread]").forEach((el) => { el.textContent = a.unread; el.hidden = !a.unread; });
       $$(".nx-bell-n").forEach((b) => { b.textContent = a.total; b.hidden = !a.total; });
       const n = $("#nx-unread"); if (n) n.textContent = a.unread;
