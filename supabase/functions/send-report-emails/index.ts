@@ -4,6 +4,7 @@
 // Quién la llama:
 //   · El cron (cada 10 minutos, si hay pendientes) con el encabezado x-cron-secret.
 //   Manda los informes en cola (015) y los avisos de mensajes y eventos (019).
+//   Y los mails a responsables que todavía no usan la app (050): el mensaje completo + cómo empezar.
 //   · Dirección o Preceptoría desde la app (con su sesión):
 //       { action: "status" }              → ¿está configurado el proveedor de mail?
 //       { action: "process" }             → manda ahora una tanda de la cola
@@ -124,6 +125,71 @@ function buildNotice(n: Any, cfg: Any) {
   return { subject, html };
 }
 
+// Mail a quien todavía no usa la app (050): el mensaje completo y la guía para empezar.
+const ROLE_ES: Any = { direccion: "Dirección", preceptoria: "Preceptoría", docente: "Docente" };
+const fmtWhen = (ts: string) => new Date(ts).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).replace(",", "") + " h";
+function buildNoapp(n: Any, link: string | null, cfg: Any) {
+  const school = cfg.from_name || "Farmingdale College";
+  const ann = n.kind === "announcement";
+  const first = esc(String(n.first_name ?? "").split(" ")[0]);
+  const about = ann ? `te mandó un comunicado para las familias de <b>${esc(n.audience)}</b>`
+    : `te escribió sobre <b>${esc(n.student ?? "")}</b>${n.course ? ` (${esc(n.course)})` : ""}`;
+  const atts: string[] = n.attachments ?? [];
+  const P = "margin:0 0 14px;font-size:15px;line-height:1.55";
+  const STEP = (num: number, title: string, body: string) => `<tr><td style="vertical-align:top;width:40px;padding:0 0 18px"><div style="width:28px;height:28px;border-radius:14px;background:#0F766E;color:#fff;font-weight:700;font-size:14px;line-height:28px;text-align:center">${num}</div></td>
+    <td style="vertical-align:top;padding:0 0 18px;font-size:14.5px;line-height:1.55"><b style="display:block;font-size:15px">${title}</b>${body}</td></tr>`;
+  const btn = (href: string, label: string, solid = true) => `<a href="${href}" style="display:inline-block;margin:8px 0 4px;${solid ? "background:#0F766E;color:#ffffff" : "background:#ffffff;color:#0F766E;border:1px solid #0F766E"};text-decoration:none;font-weight:700;border-radius:9px;padding:10px 18px;font-size:14px">${label}</a>`;
+  const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+  <body style="margin:0;background:#F6F6F3;font-family:Arial,Helvetica,sans-serif;color:#1C1C1A">
+  <div style="max-width:600px;margin:0 auto;padding:20px 12px">
+   <div style="background:#ffffff;border:1px solid #E6E6E1;border-radius:14px;overflow:hidden">
+    <table role="presentation" width="100%" style="border-bottom:1px solid #EFEFEB"><tr>
+     <td style="padding:16px 22px;width:50px"><img src="${APP_URL}/img/escudo.png" alt="" width="40" style="display:block"></td>
+     <td style="padding:16px 0"><b style="font-size:15px">${esc(school)}</b><br><span style="font-size:12px;color:#6E6E68">Mensajes del colegio</span></td></tr></table>
+    <div style="padding:22px 22px 6px">
+     <p style="${P}">Hola${first ? " " + first : ""}:</p>
+     <p style="${P}">El colegio ${about}. Como todavía no usás la app del colegio, te lo mandamos también por mail:</p>
+     <div style="border:1px solid #E6E6E1;border-left:4px solid #0F766E;border-radius:10px;padding:14px 16px;margin:0 0 18px;background:#FCFCFB">
+      <div style="font-size:12.5px;color:#6E6E68;margin-bottom:6px">${esc(n.author ?? "")}${n.author_role && ROLE_ES[n.author_role] ? " · " + ROLE_ES[n.author_role] : ""} · ${esc(fmtWhen(n.sent_at))}</div>
+      <div style="font-weight:700;font-size:16px;margin-bottom:6px">${esc(n.subject)}</div>
+      <div style="font-size:15px;line-height:1.55">${esc(n.body ?? "").replace(/\n/g, "<br>")}</div>
+      ${atts.length ? `<div style="margin-top:10px;border-top:1px dashed #E6E6E1;padding-top:8px;font-size:13px;color:#55554F">📎 ${atts.length === 1 ? "1 archivo adjunto" : atts.length + " archivos adjuntos"} (${esc(atts.join(", "))}): lo ves y lo descargás desde la app.</div>` : ""}
+     </div>
+     <div style="background:#ECFDF5;border-radius:10px;padding:12px 15px;margin:0 0 20px;font-size:14px;color:#0B3B37"><b>Para responder tenés que usar la app del colegio.</b> Este mail no recibe respuestas: lo que escribas acá no le llega a nadie.</div>
+     <p style="font-size:16px;font-weight:700;margin:0 0 12px">Cómo empezar a usar la app (2 minutos)</p>
+     <table role="presentation" width="100%">
+      ${STEP(1, "Creá tu contraseña", link
+        ? `Tocá el botón y elegí una contraseña. Tu usuario es este mail: <b>${esc(n.email)}</b><br>${btn(link, "Crear mi contraseña")}<br><span style="font-size:12.5px;color:#6E6E68">El enlace es personal y vence en 24 horas. Si venció, entrá a la app y tocá “Olvidé mi contraseña”.</span>`
+        : `Entrá a la app y tocá “Olvidé mi contraseña” con este mail: <b>${esc(n.email)}</b>. Te llega un enlace para elegirla.`)}
+      ${STEP(2, "Instalá la app en el celular", `Abrí este enlace en el celular (o escaneá el código) y seguí lo que dice la pantalla:
+        <table role="presentation" style="margin:8px 0 4px"><tr><td style="padding-right:14px"><img src="${APP_URL}/img/qr-instalar.png" alt="" width="92" style="display:block;border:1px solid #EAEAE7;border-radius:8px;padding:4px"></td>
+        <td>${btn(`${APP_URL}/instalar.html`, "Instalar la app del colegio", false)}</td></tr></table>
+        <b>Android:</b> tocá <i>Instalar</i>. <b>iPhone:</b> abrilo en Safari, tocá <i>Compartir</i> y <i>Agregar a inicio</i>.<br>
+        <span style="font-size:12.5px;color:#6E6E68">No hace falta buscarla en Play Store ni App Store.</span>`)}
+      ${STEP(3, "Entrá y respondé", `Abrí el ícono <b>Farmingdale</b> de tu pantalla de inicio, entrá con tu mail y tu contraseña, y vas a ver este mensaje en <b>Mensajes</b>.`)}
+     </table>
+     <p style="font-size:13px;color:#6E6E68;margin:0 0 16px">Desde la app también vas a recibir comunicados, informes y la agenda de eventos. Cuando la empieces a usar, los mensajes te llegan directo ahí y dejamos de mandarte estos mails.</p>
+    </div>
+    <div style="padding:14px 22px 18px;border-top:1px solid #EFEFEB;font-size:12px;color:#9A9A93;line-height:1.5">
+     ${cfg.school_contact ? `¿Dudas o problemas para entrar? ${esc(cfg.school_contact)}<br>` : ""}
+     Te llega este mail porque figurás como responsable${n.children ? " de " + esc(n.children) : ""} en ${esc(school)} y todavía no entraste a la app.
+    </div>
+   </div></div></body></html>`;
+  const subject = ann ? `Comunicado del colegio: ${n.subject}` : `Mensaje del colegio${n.student ? " sobre " + String(n.student).split(",").slice(-1)[0].trim().split(" ")[0] : ""}: ${n.subject}`;
+  return { subject, html };
+}
+
+// Enlace personal para crear la contraseña: invitación (crea el usuario) o, si ya existe, recuperación.
+async function passwordLink(admin: ReturnType<typeof createClient>, n: Any): Promise<{ link: string | null; userId: string | null }> {
+  if (n.profile_role && n.profile_role !== "familia") return { link: null, userId: null };   // mail de alguien del colegio: sin enlace
+  const redirectTo = APP_URL + "/";
+  const inv = await admin.auth.admin.generateLink({ type: "invite", email: n.email, options: { redirectTo, data: { full_name: `${n.first_name ?? ""} ${n.last_name ?? ""}`.trim() } } });
+  if (!inv.error) return { link: inv.data.properties?.action_link ?? null, userId: inv.data.user?.id ?? null };
+  const rec = await admin.auth.admin.generateLink({ type: "recovery", email: n.email, options: { redirectTo } });
+  if (rec.error) throw rec.error;
+  return { link: rec.data.properties?.action_link ?? null, userId: rec.data.user?.id ?? null };
+}
+
 // Manda tandas de la cola hasta vaciarla, llegar al límite diario o agotar el tiempo.
 async function processQueue(admin: ReturnType<typeof createClient>) {
   const fam = admin.schema("familias");
@@ -168,9 +234,31 @@ async function processQueue(admin: ReturnType<typeof createClient>) {
       await new Promise((r) => setTimeout(r, 250));
     }
   }
+  // Por último, los mails a quienes todavía no usan la app (050).
+  while (Date.now() - started < 135_000) {
+    const { data, error } = await fam.rpc("claim_noapp_mails", { p_limit: 20 });
+    if (error) throw new Error(error.message);
+    room = data.room;
+    const list: Any[] = data.mails ?? [];
+    if (!list.length) break;
+    for (const n of list) {
+      try {
+        const { link, userId } = await passwordLink(admin, n);
+        const { subject, html } = buildNoapp(n, link, data.settings);
+        await sendMail(n.email, `${n.first_name ?? ""} ${n.last_name ?? ""}`.trim(), subject, html, data.settings);
+        await fam.rpc("noapp_mail_result", { p_id: n.id, p_ok: true, p_user_id: userId });
+        sent++;
+      } catch (err) {
+        await fam.rpc("noapp_mail_result", { p_id: n.id, p_ok: false, p_error: String((err as Error)?.message ?? err) });
+        failed++;
+      }
+      await new Promise((r) => setTimeout(r, 250));
+    }
+  }
   const { count } = await fam.from("email_queue").select("id", { count: "exact", head: true }).eq("status", "pending");
   const { count: nCount } = await fam.from("notifications").select("id", { count: "exact", head: true }).eq("status", "pending");
-  return { sent, failed, pending: (count ?? 0) + (nCount ?? 0), daily_room_left: Math.max(0, room - sent) };
+  const { count: aCount } = await fam.from("noapp_mails").select("id", { count: "exact", head: true }).eq("status", "pending");
+  return { sent, failed, pending: (count ?? 0) + (nCount ?? 0) + (aCount ?? 0), daily_room_left: Math.max(0, room - sent) };
 }
 
 Deno.serve(async (req) => {

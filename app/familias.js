@@ -810,13 +810,18 @@
   function renderAutoPanel(cfg, dir) {
     const el = $("#mail-panel");
     el.innerHTML = `<h2>Envío automático de informes</h2>
-      <p class="hint">Todo se comunica por el sistema de mensajes: el único mail que manda el sistema es la invitación de los padres para crear su usuario.</p>
+      <p class="hint">Todo se comunica por el sistema de mensajes. Los mails que manda el sistema son la invitación de los padres para crear su usuario y, si se activa abajo, los mensajes a quienes todavía no usan la app.</p>
       <div class="row"><label class="check"><input type="checkbox" id="au-on" ${cfg.auto_send ? "checked" : ""} ${dir ? "" : "disabled"}> Enviar solos los informes aprobados del mes anterior</label>
         <label>Día del mes <input id="au-day" type="number" min="1" max="28" value="${cfg.auto_send_day}" style="max-width:6rem" ${dir ? "" : "disabled"}></label></div>
       <p class="hint">Ese día, a las 9, cada familia recibe un mensaje con el informe aprobado de su hijo (los que todavía no se enviaron). Los que se aprueben después se envían desde Informes mensuales.</p>
+      <h2 style="margin-top:1.2rem">Mail a quienes no usan la app</h2>
+      <div class="row"><label class="check"><input type="checkbox" id="na-on" ${cfg.noapp_mail ? "checked" : ""} ${dir ? "" : "disabled"}> Mandar por mail los mensajes y comunicados a los responsables que todavía no entraron a la app</label></div>
+      <p class="hint">El mail lleva el mensaje completo y explica cómo crear la contraseña, instalar la app y responder desde ahí. Respeta las restricciones de comunicación del legajo. Sale por el proveedor de mail del colegio (tiene que estar configurado) y comparte el límite diario de ${cfg.daily_limit ?? "—"} mails.</p>
+      <label>Contacto del colegio para dudas (va al pie del mail) <input id="na-contact" maxlength="200" value="${esc(cfg.school_contact ?? "")}" placeholder="Ej.: Preceptoría, preceptoria@colegio.edu.ar · (011) 4000-0000" ${dir ? "" : "disabled"}></label>
       ${dir ? `<button class="primary" id="au-save">Guardar</button>` : ""}`;
     $("#au-save")?.addEventListener("click", () => run(async () => {
-      check(await fa().from("settings").update({ auto_send: $("#au-on").checked, auto_send_day: Number($("#au-day").value) }).eq("id", 1));
+      check(await fa().from("settings").update({ auto_send: $("#au-on").checked, auto_send_day: Number($("#au-day").value),
+        noapp_mail: $("#na-on").checked, school_contact: $("#na-contact").value.trim() || null }).eq("id", 1));
       cache.settings = null; toast("Guardado");
     }));
   }
