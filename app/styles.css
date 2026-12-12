@@ -1319,3 +1319,22 @@ td.idx { color: #9A9A93; }
 
 /* Mensaje nuevo: aviso de que a quienes no tienen la app les llega por mail (050). */
 .cm-a .cm-mail { color: #0F766E; }
+
+/* Mensajes de familias sin responder (053): rojo = venció el plazo de 24 h hábiles. */
+.msg-tag.late { background: #FDECEE; color: var(--accent); font-weight: 600; }
+.msg-tag.wait { background: #fff1d6; color: var(--warn); }
+.msg-item.late { box-shadow: inset 3px 0 0 var(--accent); }
+.msg-item.late.on { box-shadow: inset 3px 0 0 var(--accent); }
+.msg-chips button.late { color: var(--accent); border-color: #F3C4CB; }
+.msg-chips button.late.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.msg-waitbar { margin: 0 1rem; padding: .55rem .8rem; border-radius: 8px; background: #fff7e6; color: #6b4a00; font-size: .87rem; }
+.msg-waitbar.late { background: #FDECEE; color: #8a0c20; }
+.sn-count.sn-late { background: var(--accent); margin-left: auto; }
+.sn-count.sn-late + .sn-count { margin-left: .3rem; }
+.nx-tile.t5 { background: #FDECEE; color: var(--accent); }
+.nx-todo { display: grid; gap: .5rem; }
+.nx-todo button.late { border-color: #F3C4CB; background: #FFF8F8; }
+.nx-todo button.late em { color: var(--accent); }
+.nx-pop-sub { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding: .5rem .6rem .2rem; }
+.nx-pop-sub.late { color: var(--accent); }
+.nx-pop-it.late em { background: var(--accent); }

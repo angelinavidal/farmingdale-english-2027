@@ -19,7 +19,7 @@ create table storage.objects (id uuid primary key default gen_random_uuid(), buc
 alter table storage.objects enable row level security;
 grant usage on schema storage to authenticated, anon; grant select, insert, update, delete on storage.objects to authenticated, anon;
 `);
-for (const f of ["supabase/migrations/001_esquema.sql", "supabase/migrations/002_permisos.sql", "supabase/migrations/003_alertas.sql", "supabase/migrations/004_nota_trimestral_automatica.sql", "supabase/migrations/005_practicas_por_items.sql", "supabase/migrations/006_endurecer_permisos.sql", "supabase/migrations/007_search_path.sql", "supabase/migrations/008_report_cards.sql", "supabase/migrations/009_report_comments.sql", "supabase/migrations/010_reading_descriptor.sql", "supabase/migrations/011_planificacion.sql", "supabase/migrations/012_recuperatorio.sql", "supabase/migrations/013_practicas_dos_temas.sql", "supabase/migrations/014_familias.sql", "supabase/migrations/015_envio_informes.sql", "supabase/migrations/017_portal_familias.sql", "supabase/migrations/019_mensajes.sql", "supabase/migrations/021_comunicados_generales.sql", "supabase/migrations/022_modificaciones_dic.sql", "supabase/migrations/023_registro_detallado.sql", "supabase/migrations/024_registro_sin_link.sql", "supabase/migrations/025_super_admin.sql", "supabase/migrations/026_legajos.sql", "supabase/migrations/027_mensajes_tutores.sql", "supabase/migrations/028_seccion_mensajes.sql", "supabase/migrations/029_roles_personalizados.sql", "supabase/migrations/030_super_oculto.sql", "supabase/migrations/031_actos.sql", "supabase/migrations/032_actos_quien_reservo.sql", "supabase/migrations/033_eventos_escolares.sql", "supabase/migrations/034_planilla_elementos.sql", "supabase/migrations/035_niveles_cursos.sql", "supabase/migrations/036_tarjetas_castellano.sql", "supabase/migrations/037_indices_historial.sql", "supabase/migrations/038_castellano_evaluacion.sql", "supabase/migrations/039_planificacion_castellano.sql", "supabase/migrations/040_informe_mensual_castellano.sql", "supabase/migrations/041_jardin_solo_castellano.sql", "supabase/migrations/042_cursos_castellano.sql", "supabase/migrations/043_alcance_directivos.sql", "supabase/migrations/044_admin_por_nivel.sql", "supabase/migrations/045_restricciones_comunicacion.sql", "supabase/migrations/046_admisiones.sql", "supabase/migrations/047_alcance_comunicados.sql", "supabase/migrations/048_seccion_vacantes.sql", "supabase/migrations/049_permisos_rapidos.sql", "supabase/migrations/050_mail_sin_app.sql", "supabase/migrations/051_ajustes_velocidad.sql", "supabase/migrations/052_plan_comentarios.sql", "datos/carga_alumnos_2027.sql"])
+for (const f of ["supabase/migrations/001_esquema.sql", "supabase/migrations/002_permisos.sql", "supabase/migrations/003_alertas.sql", "supabase/migrations/004_nota_trimestral_automatica.sql", "supabase/migrations/005_practicas_por_items.sql", "supabase/migrations/006_endurecer_permisos.sql", "supabase/migrations/007_search_path.sql", "supabase/migrations/008_report_cards.sql", "supabase/migrations/009_report_comments.sql", "supabase/migrations/010_reading_descriptor.sql", "supabase/migrations/011_planificacion.sql", "supabase/migrations/012_recuperatorio.sql", "supabase/migrations/013_practicas_dos_temas.sql", "supabase/migrations/014_familias.sql", "supabase/migrations/015_envio_informes.sql", "supabase/migrations/017_portal_familias.sql", "supabase/migrations/019_mensajes.sql", "supabase/migrations/021_comunicados_generales.sql", "supabase/migrations/022_modificaciones_dic.sql", "supabase/migrations/023_registro_detallado.sql", "supabase/migrations/024_registro_sin_link.sql", "supabase/migrations/025_super_admin.sql", "supabase/migrations/026_legajos.sql", "supabase/migrations/027_mensajes_tutores.sql", "supabase/migrations/028_seccion_mensajes.sql", "supabase/migrations/029_roles_personalizados.sql", "supabase/migrations/030_super_oculto.sql", "supabase/migrations/031_actos.sql", "supabase/migrations/032_actos_quien_reservo.sql", "supabase/migrations/033_eventos_escolares.sql", "supabase/migrations/034_planilla_elementos.sql", "supabase/migrations/035_niveles_cursos.sql", "supabase/migrations/036_tarjetas_castellano.sql", "supabase/migrations/037_indices_historial.sql", "supabase/migrations/038_castellano_evaluacion.sql", "supabase/migrations/039_planificacion_castellano.sql", "supabase/migrations/040_informe_mensual_castellano.sql", "supabase/migrations/041_jardin_solo_castellano.sql", "supabase/migrations/042_cursos_castellano.sql", "supabase/migrations/043_alcance_directivos.sql", "supabase/migrations/044_admin_por_nivel.sql", "supabase/migrations/045_restricciones_comunicacion.sql", "supabase/migrations/046_admisiones.sql", "supabase/migrations/047_alcance_comunicados.sql", "supabase/migrations/048_seccion_vacantes.sql", "supabase/migrations/049_permisos_rapidos.sql", "supabase/migrations/050_mail_sin_app.sql", "supabase/migrations/051_ajustes_velocidad.sql", "supabase/migrations/052_plan_comentarios.sql", "supabase/migrations/053_mensajes_sin_responder.sql", "datos/carga_alumnos_2027.sql"])
   await db.exec(readFileSync(`${P}/${f}`, "utf8"));
 
 const U = { dir: "00000000-0000-0000-0000-000000000001", doc: "00000000-0000-0000-0000-000000000002",
@@ -1207,6 +1207,43 @@ ok((await vis(D5)).includes(U.dir), "y ve a todos los usuarios");
   ok((await as(U.doc, `update planificacion.comments set resolved_at = now() where id = $1 returning id`, [c1.rows[0].id])).rows?.length === 0, "comentarios: la docente NO lo marca como resuelto");
   ok((await as(U.dir, `update planificacion.comments set resolved_at = now() where id = $1 returning resolved_by`, [c1.rows[0].id])).rows?.[0]?.resolved_by === U.dir, "comentarios: Dirección lo resuelve");
   ok((await as(U.doc, `update planificacion.comments set body = 'cambiado' where id = $1 returning id`, [c1.rows[0].id])).rows?.length === 0, "comentarios: nadie cambia el texto de otro");
+}
+
+// 053: mensajes de familias sin responder (24 h hábiles)
+{
+  const due = async (t) => (await sys(`select to_char(familias.business_due($1::timestamptz) at time zone 'America/Argentina/Buenos_Aires', 'YYYY-MM-DD HH24:MI') d`, [t]))[0].d;
+  ok(await due("2027-03-10 10:00-03") === "2027-03-11 10:00", "sin responder: miércoles 10 h vence jueves 10 h");
+  ok(await due("2027-03-12 18:00-03") === "2027-03-15 18:00", "sin responder: viernes 18 h vence lunes 18 h (no cuenta el fin de semana)");
+  ok(await due("2027-03-13 11:00-03") === "2027-03-16 00:00", "sin responder: un mensaje del sábado empieza a contar el lunes");
+  await sys(`insert into familias.days_off (date, reason) values ('2027-03-15', 'Feriado')`);
+  ok(await due("2027-03-12 18:00-03") === "2027-03-16 18:00", "sin responder: los días sin clases tampoco cuentan");
+
+  const FAM = "00000000-0000-0000-0000-0000000000d1", DOC2 = "00000000-0000-0000-0000-0000000000d2";
+  await sys(`insert into auth.users values ($1, 'fam053@x.com'), ($2, 'doc053@x.com')`, [FAM, DOC2]);
+  await sys(`update profiles set role = 'familia', active = true, full_name = 'Madre 053' where id = $1`, [FAM]);
+  await sys(`update profiles set role = 'docente', active = true where id = $1`, [DOC2]);
+  const fam = (await sys(`insert into familias.families (name) values ('Pérez 053') returning id`))[0].id;
+  const conv = async (subject) => {
+    const id = (await sys(`insert into familias.conversations (kind, subject, family_id, created_by) values ('direct', $1, $2, $3) returning id`, [subject, fam, U.doc]))[0].id;
+    await sys(`insert into familias.conv_staff (conversation_id, user_id) values ($1, $2)`, [id, U.doc]);
+    return id;
+  };
+  const msg = (c, author, at) => sys(`insert into familias.messages (conversation_id, author_id, body, status, send_at) values ($1, $2, 'texto', 'sent', $3)`, [c, author, at]);
+  const vieja = await conv("Consulta vieja"), nueva = await conv("Consulta de hoy"), resp = await conv("Ya respondida");
+  await msg(vieja, U.dir, "2026-11-02 09:00-03"); await msg(vieja, FAM, "2026-11-02 10:00-03"); await msg(vieja, FAM, "2026-11-03 08:00-03");
+  await msg(nueva, FAM, new Date(Date.now() - 60000).toISOString());
+  await msg(resp, FAM, "2026-11-02 10:00-03"); await msg(resp, U.doc, "2026-11-02 12:00-03");
+  const list = async (u) => (await as(u, `select id, overdue, am_member, waiting_since from familias.unanswered()`)).rows ?? [];
+  const doc = await list(U.doc), dir = await list(U.dir);
+  const v = doc.find((r) => r.id === vieja);
+  ok(v?.overdue === true && new Date(v.waiting_since).toISOString() === new Date("2026-11-02T13:00:00Z").toISOString(), "sin responder: vencida, y espera desde el primer mensaje de la familia sin respuesta");
+  ok(doc.find((r) => r.id === nueva)?.overdue === false, "sin responder: la de hoy espera respuesta pero todavía no venció");
+  ok(!doc.some((r) => r.id === resp), "sin responder: si el colegio respondió, no aparece");
+  ok(dir.some((r) => r.id === vieja && r.am_member === false), "sin responder: Dirección ve todas, aunque no esté copiada");
+  ok(!(await list(DOC2)).some((r) => [vieja, nueva].includes(r.id)), "sin responder: un docente que no está en la conversación no la ve");
+  ok((await list(FAM)).length === 0, "sin responder: una familia no ve nada");
+  await msg(vieja, U.doc, new Date().toISOString());
+  ok(!(await list(U.doc)).some((r) => r.id === vieja), "sin responder: al responder deja de estar pendiente");
 }
 
 console.log(fails ? `\n${fails} FALLAS` : "\nTodo OK");
