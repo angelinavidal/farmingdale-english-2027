@@ -80,6 +80,7 @@ function check({ data, error }) {
   return data;
 }
 function traducir(m) {
+  if (/JWT expired|invalid JWT/i.test(m)) return "Tu sesión se venció. Recargá la página para seguir.";
   if (/Failed to fetch|NetworkError|Load failed|network/i.test(m)) return "No se pudo conectar con el servidor. Revisá que tengas internet y probá de nuevo.";
   if (/row-level security|permission denied/i.test(m)) return "No tenés permiso para hacer este cambio.";
   if (/score_check|check constraint/i.test(m)) return "Las notas deben estar entre 1 y 10.";
