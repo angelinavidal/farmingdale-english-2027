@@ -248,7 +248,7 @@
   async function paintBell(pop) {
     const a = await alerts(true), list = $(".nx-bell-list", pop);
     const lateRow = (c) => `<button class="nx-pop-it late" data-bconv="${c.id}">${ic("mensajes")}<span><b>${esc(c.title)}</b><small>${esc(c.subject)} · sin responder desde ${ago(c.waiting_since)}</small></span><em>!</em></button>`;
-    const CAT = { falta_de_respeto: "Falta de respeto", agresion: "Agresión", amenaza: "Amenaza", discriminacion: "Discriminación", acoso: "Acoso", otro: "Para revisar" };
+    const CAT = { falta_de_respeto: "Falta de respeto", agresion: "Agresión", amenaza: "Amenaza", discriminacion: "Discriminación", acoso: "Acoso", riesgo_legal: "Riesgo legal", otro: "Para revisar" };
     const flagRow = (f) => `<button class="nx-pop-it late" data-bflag="${f.conversation_id}">${ic("mensajes")}<span><b>⚑ ${esc(CAT[f.category] ?? "Para revisar")} · ${esc(f.title)}</b><small>${esc(f.source === "ia" ? "Detectado por la IA" : "Marcado por " + (f.flagged_by_name ?? "el personal"))} · ${ago(f.created_at)}</small></span><em>!</em></button>`;
     const rows = [
       ...(a.flags.length ? [`<div class="nx-pop-sub late">Mensajes marcados para revisar</div>`, ...a.flags.slice(0, 5).map(flagRow),

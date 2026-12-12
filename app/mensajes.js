@@ -329,7 +329,7 @@
   });
 
   // ---------- Mensajes marcados (054) ----------
-  const FLAG_CAT = { falta_de_respeto: "Falta de respeto", agresion: "Agresión", amenaza: "Amenaza", discriminacion: "Discriminación", acoso: "Acoso", otro: "Para revisar" };
+  const FLAG_CAT = { falta_de_respeto: "Falta de respeto", agresion: "Agresión", amenaza: "Amenaza", discriminacion: "Discriminación", acoso: "Acoso", riesgo_legal: "Riesgo legal o institucional", otro: "Para revisar" };
   const FLAG_ST = { pendiente: "Sin revisar", sin_problema: "Revisado · sin problema", seguimiento: "Revisado · seguimiento" };
   const flagSrc = (f) => f.source === "ia" ? "Detectado por la IA"
     : `Marcado por ${f.flagged_by_name ?? M.flags.find((x) => x.id === f.id)?.flagged_by_name ?? (f.flagged_by === S.user?.id ? "vos" : "el personal")}`;

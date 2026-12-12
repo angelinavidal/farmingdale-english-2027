@@ -819,8 +819,8 @@
       <p class="hint">El mail lleva el mensaje completo y explica cómo crear la contraseña, instalar la app y responder desde ahí. Respeta las restricciones de comunicación del legajo. Sale por el proveedor de mail del colegio (tiene que estar configurado) y comparte el límite diario de ${cfg.daily_limit ?? "—"} mails.</p>
       <label>Contacto del colegio para dudas (va al pie del mail) <input id="na-contact" maxlength="200" value="${esc(cfg.school_contact ?? "")}" placeholder="Ej.: Preceptoría, preceptoria@colegio.edu.ar · (011) 4000-0000" ${dir ? "" : "disabled"}></label>
       <h2 style="margin-top:1.2rem">Revisión de mensajes con IA</h2>
-      <div class="row"><label class="check"><input type="checkbox" id="ai-on" ${cfg.ai_moderation ? "checked" : ""} ${dir ? "" : "disabled"}> Revisar con IA los mensajes y marcar los violentos o irrespetuosos</label></div>
-      <p class="hint">Analiza cada mensaje que se envía (de familias y del personal) con Claude Haiku 5.5 y marca los que conviene leer: faltas de respeto, agresiones, amenazas, discriminación o acoso. El mensaje llega igual; las marcas las ve solo Dirección en Mensajes › Marcados. A la IA se le manda solo el texto y si lo escribió una familia o el colegio, sin nombres.</p>
+      <div class="row"><label class="check"><input type="checkbox" id="ai-on" ${cfg.ai_moderation ? "checked" : ""} ${dir ? "" : "disabled"}> Revisar con IA los mensajes y marcar los violentos, irrespetuosos o de riesgo legal</label></div>
+      <p class="hint">Analiza cada mensaje que se envía (de familias y del personal) con Claude Haiku 5.5 y marca los que conviene leer: faltas de respeto, agresiones, amenazas, discriminación, acoso y situaciones de riesgo legal o institucional para el colegio (demandas, cartas documento, abogados, denuncias, reclamos por accidentes, acusaciones contra el personal). El mensaje llega igual; las marcas las ve solo Dirección en Mensajes › Marcados. A la IA se le manda solo el texto y si lo escribió una familia o el colegio, sin nombres.</p>
       ${dir ? `<p class="hint" id="ai-status">Revisando la conexión con la IA…</p>
       <details class="ai-test"><summary>Probar con un texto</summary>
         <textarea id="ai-text" rows="3" maxlength="4000" placeholder="Escribí un mensaje de ejemplo para ver qué detecta"></textarea>
@@ -851,7 +851,7 @@
         : `<p class="ai-res ok"><b>No lo marcaría.</b> ${esc(r.motivo)}</p>`;
     });
   }
-  const FLAG_CAT = { falta_de_respeto: "Falta de respeto", agresion: "Agresión", amenaza: "Amenaza", discriminacion: "Discriminación", acoso: "Acoso", otro: "Otro" };
+  const FLAG_CAT = { falta_de_respeto: "Falta de respeto", agresion: "Agresión", amenaza: "Amenaza", discriminacion: "Discriminación", acoso: "Acoso", riesgo_legal: "Riesgo legal o institucional", otro: "Otro" };
 
   async function renderAjustes() {
     cache.settings = null; cache.daysOff = null;
