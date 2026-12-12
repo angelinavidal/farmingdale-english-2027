@@ -15,6 +15,16 @@
     (document.body ?? document.documentElement).appendChild(bar);
     return bar;
   };
+  // Una sola renovación a la vez, aunque fallen varios pedidos juntos.
+  let renewing = null;
+  const renew = () => renewing ?? (renewing = (async () => {
+    try {
+      const c = window.FD_SB;
+      if (!c) return null;
+      const { data } = await c.auth.refreshSession();
+      return data?.session?.access_token ?? null;
+    } catch { return null; } finally { setTimeout(() => (renewing = null), 0); }
+  })());
   const done = () => { open = Math.max(0, open - 1); if (!open) { clearTimeout(timer); timer = null; bar?.classList.remove("on"); } };
   window.fetch = function (input, init) {
     const url = String(input?.url ?? input ?? "");
@@ -26,8 +36,21 @@
       if (tries <= 0 || e?.name !== "TypeError" || init?.signal?.aborted) throw e;
       return new Promise((r) => setTimeout(r, 700)).then(() => retry(tries - 1));
     });
-    const p = track && (method === "GET" || method === "HEAD") ? retry(2) : orig.call(this, input, init);
-    if (!track) return p;
+    const first = track && (method === "GET" || method === "HEAD") ? retry(2) : orig.call(this, input, init);
+    if (!track) return first;
+    // Si el permiso de la sesión (dura 1 hora) venció antes de renovarse solo —pasa al volver de una
+    // compu suspendida o de una pestaña en segundo plano—, se renueva en el momento y se repite el pedido.
+    // La base rechazó el pedido sin hacer nada, así que repetirlo es seguro.
+    const p = first.then(async (res) => {
+      if (res.status !== 401 || typeof input !== "string") return res;
+      const txt = await res.clone().text().catch(() => "");
+      if (!/JWT expired/i.test(txt)) return res;
+      const tok = await renew();
+      if (!tok) return res;
+      const h = new Headers(init?.headers ?? {});
+      h.set("Authorization", "Bearer " + tok);
+      return orig.call(this, input, { ...init, headers: h });
+    });
     open++;
     if (!timer) timer = setTimeout(() => { timer = null; if (open) el().classList.add("on"); }, 150);
     p.then(done, done);
