@@ -93,10 +93,11 @@
     const roleTxt = S.isSuper ? "Super administrador" : S.customRole?.name ?? ROLE_LABEL[role()] ?? "";
     const ini = name.split(/[\s@.]+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
     side.innerHTML = `
-      <div class="sn-head"><button class="sn-school" data-nav="hub" title="Inicio"><img src="img/escudo.png" alt=""><span class="sn-t"><b>Farmingdale College</b><small>Ciclo 2027</small></span></button>
-        <button class="sn-toggle" id="sn-mini" title="${mini() ? "Agrandar el menú" : "Achicar el menú"}" aria-label="${mini() ? "Agrandar el menú" : "Achicar el menú"}">${ic("panel")}</button></div>
+      <button class="sn-school" data-nav="hub" title="Inicio"><img src="img/escudo.png" alt=""><span class="sn-t"><b>Farmingdale College</b><small>Ciclo 2027</small></span></button>
       <button class="sn-find" id="sn-find" title="Buscar (Ctrl K)">${ic("search")}<span class="sn-t">Buscar</span><kbd class="sn-t">Ctrl K</kbd></button>
       <nav class="sn-list">${groups}</nav>
+      <!-- Achicar/agrandar: arriba de la línea del usuario, separado de "Salir". -->
+      <button class="sn-item sn-collapse" id="sn-mini" title="${mini() ? "Agrandar el menú" : "Achicar el menú"}">${ic(mini() ? "right" : "left")}<span class="sn-t">Achicar menú</span></button>
       <div class="sn-foot">
         <div class="sn-me" title="${esc(name)}"><span class="sn-av">${esc(ini)}</span><span class="sn-t"><b>${esc(name)}</b><small>${esc(roleTxt)}</small></span></div>
         <button class="sn-item" id="sn-logout" title="Salir">${ic("out")}<span class="sn-t">Salir</span></button>
