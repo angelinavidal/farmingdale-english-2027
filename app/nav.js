@@ -128,7 +128,14 @@
   // y cada minuto (solo si la pestaña está a la vista).
   let unreadT;
   const recount = () => { clearTimeout(unreadT); unreadT = setTimeout(() => { if (S.user) paintUnread(true); }, 250); };
-  window.addEventListener("msg-unread", recount);
+  // Al leer una conversación se descuenta sin volver a preguntarle a la base.
+  window.addEventListener("msg-unread", (e) => {
+    const id = e.detail?.conv;
+    if (!id || !alertCache) return recount();
+    const c = alertCache.convs.find((x) => x.id === id);
+    if (c) { alertCache.unread -= c.unread; alertCache.total -= c.unread; alertCache.convs = alertCache.convs.filter((x) => x.id !== id); }
+    paintUnread(false);
+  });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) recount(); });
   setInterval(() => { if (!document.hidden) recount(); }, 60000);
   async function navigate(key, opts = {}) {
@@ -167,6 +174,8 @@
   async function alerts(force) {
     if (!force && alertCache && Date.now() - alertAt < 60000) return alertCache;
     const out = { unread: 0, convs: [], late: 0, total: 0, overdue: [], flags: [] };
+    // Son consultas de fondo: no prenden la barra de "cargando" (carga.js).
+    window.NX_QUIET = (window.NX_QUIET | 0) + 1;
     try {
       if (target("mensajes")) {
         const fa = sb.schema("familias");
@@ -175,14 +184,14 @@
         out.overdue = (w.data ?? []).filter((x) => x.overdue);
         if (S.profile?.role === "direccion") out.flags = (await fa.rpc("flagged_messages", { p_all: false })).data ?? [];
         const rows = [...(a.data ?? []), ...(b.data ?? [])].filter((c) => c.unread).sort((x, y) => String(y.last_at ?? "").localeCompare(String(x.last_at ?? "")));
-        out.unread = rows.reduce((n, c) => n + c.unread, 0); out.convs = rows.slice(0, 6);
+        out.unread = rows.reduce((n, c) => n + c.unread, 0); out.convs = rows;
       }
       if (target("admisiones")) {
         const lim = new Date(Date.now() - 7 * 86400000).toLocaleDateString("sv-SE");
         const r = await sb.schema("familias").from("admission_applicants").select("id", { count: "exact", head: true }).eq("step", "inquiry").lt("step_since", lim);
         out.late = r.count ?? 0;
       }
-    } catch { /* sin conexión: se muestra lo que haya */ }
+    } catch { /* sin conexión: se muestra lo que haya */ } finally { window.NX_QUIET = Math.max(0, (window.NX_QUIET | 0) - 1); }
     out.total = out.unread + out.late + out.overdue.length + out.flags.length;
     alertCache = out; alertAt = Date.now();
     return out;
@@ -256,7 +265,7 @@
       ...(a.overdue.length ? [`<div class="nx-pop-sub late">Familias esperando respuesta (más de 24 h hábiles)</div>`, ...a.overdue.slice(0, 5).map(lateRow),
         ...(a.overdue.length > 5 ? [`<button class="nx-pop-it" data-blate>${ic("mensajes")}<span><b>Ver las ${a.overdue.length}</b><small>Mensajes › Sin responder</small></span></button>`] : [])] : []),
       ...(a.overdue.length && a.convs.length ? [`<div class="nx-pop-sub">Sin leer</div>`] : []),
-      ...a.convs.map((c) => `<button class="nx-pop-it" data-bconv="${c.id}">${ic("mensajes")}<span><b>${esc(c.title)}</b><small>${esc(c.subject)} · ${ago(c.last_at)}</small></span><em>${c.unread}</em></button>`),
+      ...a.convs.slice(0, 6).map((c) => `<button class="nx-pop-it" data-bconv="${c.id}">${ic("mensajes")}<span><b>${esc(c.title)}</b><small>${esc(c.subject)} · ${ago(c.last_at)}</small></span><em>${c.unread}</em></button>`),
       ...(a.late ? [`<button class="nx-pop-it" data-badm>${ic("admisiones")}<span><b>Consultas de admisión sin responder</b><small>Hace más de 7 días en Consulta</small></span><em>${a.late}</em></button>`] : []),
     ];
     list.innerHTML = rows.join("") || '<p class="nx-pop-empty">No tenés avisos nuevos.</p>';
