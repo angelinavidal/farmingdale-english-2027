@@ -1187,6 +1187,13 @@ th { background: #F4F4F1; color: #55554F; font-size: 12px; font-weight: 600; box
 th + th, td + td { border-left: 1px solid #F1F1EE; }
 :where(tbody > tr:nth-child(even)) > td { background: #F6F6F3; }
 :where(tbody > tr:hover) > td { background: #EEF6F4; }
+/* Tablas para cargar (notas, observaciones…): sin cebra, para que los casilleros
+   queden parejos; la columna de recuperatorio se marca solo en el encabezado. */
+:where(tbody:has(input, select, textarea) > tr:nth-child(even)) > td { background: none; }
+:where(tbody:has(input, select, textarea) > tr:hover) > td { background: #F6FAF9; }
+td.rec-col { background: none; }
+th.rec-col { background: #EEF3F9; }
+td input.score, td input.rec, td input.obs, td > input[type="text"], td > input:not([type]) { background: #fff; }
 td.idx { color: #9A9A93; }
 @media print {
   :where(tbody > tr:nth-child(even)) > td, :where(tbody > tr:hover) > td { background: none; }
