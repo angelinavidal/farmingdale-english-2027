@@ -4,6 +4,8 @@
 "use strict";
 (function () {
   const A = { mode: "adm", tab: "board", cycle: null, cfg: null, apps: [], guards: [], open: null, stage: "", level: "", q: "" };
+  // Igual que la regla de la base (046): sin espacios, con @ y un punto después.
+  const EMAIL_OK = (e) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(e).trim());
   const fa = () => sb.schema("familias");
   const box = () => $("#adm-main");
   const STEPS = [["inquiry", "Consulta"], ["visit", "Visita"], ["application", "Solicitud"], ["evaluation", "Evaluación"], ["resolution", "Resolución"], ["reserved", "Reserva"], ["enrolled", "Matriculado"]];
@@ -134,6 +136,7 @@
       const v = read(m);
       if (!v.first_name || !v.last_name || !v.grade || !v.g_first || !v.g_last) return toast("Completá los campos con *.", true);
       if (!v.email && !v.phone) return toast("Dejá un email o un teléfono para contactarlos.", true);
+      if (v.email && !EMAIL_OK(v.email)) return toast("Revisá el email: tiene que ser como nombre@dominio.com.", true);
       const [stage, level] = v.grade.split("-");
       const row = check(await fa().from("admission_applicants").insert({ cycle: A.cycle, stage, level: Number(level), step: "inquiry", documents: [], first_name: v.first_name, last_name: v.last_name,
         birth_date: v.birth_date, priority: v.priority, source: v.source, notes: v.notes, consent: v.consent }).select("id").single());
@@ -274,7 +277,8 @@
     input("first_name", "Nombre *", g?.first_name, { max: 80 }) + input("last_name", "Apellido *", g?.last_name, { max: 80 })
     + select("relation", "Vínculo", ["Madre", "Padre", "Tutor/a", "Abuelo/a", "Otro"].map((x) => [x, x]), g?.relation ?? "Padre")
     + input("dni", "DNI", g?.dni, { max: 12 }) + input("email", "Email", g?.email, { type: "email" }) + input("phone", "Teléfono", g?.phone, { max: 40 }),
-    "admission_guardians", a, g, (v) => { v.dni = digits(v.dni); return !v.first_name || !v.last_name ? "Completá nombre y apellido." : v.dni && !/^\d{6,9}$/.test(v.dni) ? "El DNI tiene que tener entre 6 y 9 números." : null; });
+    "admission_guardians", a, g, (v) => { v.dni = digits(v.dni); return !v.first_name || !v.last_name ? "Completá nombre y apellido." : v.dni && !/^\d{6,9}$/.test(v.dni) ? "El DNI tiene que tener entre 6 y 9 números."
+      : v.email && !EMAIL_OK(v.email) ? "Revisá el email: tiene que ser como nombre@dominio.com." : null; });
   const evalForm = (a, e) => itemForm("Evaluación o entrevista",
     `<label>Instancia *<input data-f="kind" maxlength="80" list="ad-kinds" value="${esc(e?.kind ?? "")}"></label><datalist id="ad-kinds">${A.cfg.evaluations.map((x) => `<option>${esc(x)}</option>`).join("")}</datalist>`
     + input("who", "Quién la toma", e?.who, { max: 120 }) + input("date", "Fecha", e?.date, { type: "date" })

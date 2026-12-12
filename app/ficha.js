@@ -30,7 +30,8 @@
   async function load(s) {
     const t = today(), y = t.slice(0, 4), month = t.slice(0, 8) + "01";
     const c = S.courses.find((x) => x.id === s.course_id);
-    const depts = ["en", "es"].filter((d) => !c || typeof courseInDept !== "function" || courseInDept(c, d));
+    // Las notas (report_data) las ven Dirección y los docentes del curso; a Preceptoría no se le piden.
+    const depts = S.profile?.role === "preceptoria" ? [] : ["en", "es"].filter((d) => !c || typeof courseInDept !== "function" || courseInDept(c, d));
     const links = (await ask(fa().from("family_students").select("*").eq("student_id", s.id)).catch(() => [])) ?? [];
     const famIds = links.map((l) => l.family_id);
     const r = await Promise.allSettled([
@@ -53,7 +54,7 @@
       rec: rec ?? {}, sum: (sum ?? [])[0] ?? null, cfg: cfg ?? { late_weight: 0.5, early_weight: 0.5, yearly_limit: 20, warn_pct: 80 },
       att: att, conv: (inbox ?? []).filter((m) => m.student_name === s.full_name),
       reps: depts.map((d, i) => ({ dept: d, data: reps[i] })).filter((x) => x.data),
-      noGrades: depts.length > 0 && reps.every((x) => !x),
+      noGrades: !depts.length || reps.every((x) => !x),
       withApp: new Set((acc ?? []).filter((a) => a.user_id).map((a) => a.guardian_id)),
     };
   }
