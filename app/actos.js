@@ -25,6 +25,30 @@
   const staffName = (id) => A.opts?.staff.find((s) => s.id === id)?.name ?? "—";
   const courseName = (id) => A.opts?.courses.find((c) => c.id === id)?.name ?? id;
   const relabel = () => A.opts?.courses.forEach((c) => { const x = S.courses?.find((y) => y.id === c.id); if (x) c.name = window.courseLabel(x); });
+  // Elegir familias por curso: agrupado por nivel, con pastillas y "Todo el nivel".
+  const STAGES = [["jardin", "Jardín"], ["primaria", "Primaria · Junior"], ["secundaria", "Secundaria · Senior"]];
+  const stageOf = (c) => c.stage ?? S.courses?.find((x) => x.id === c.id)?.stage ?? (/^S/i.test(c.id) ? "secundaria" : /^J/i.test(c.id) ? "primaria" : "jardin");
+  function audPicker(attr, sel, title) {
+    const groups = STAGES.map(([k, l]) => [k, l, A.opts.courses.filter((c) => stageOf(c) === k)]).filter(([, , cs]) => cs.length);
+    return `<div class="aud-pick" data-audbox="${attr}"><div class="aud-head"><span class="hint">${title}</span><span class="aud-sum"></span>
+        <button type="button" class="link aud-clear">Todo el colegio</button></div>
+      ${groups.map(([k, l, cs]) => `<div class="aud-group"><div class="aud-gh"><b>${l}</b><button type="button" class="link" data-audall="${k}">Todo el nivel</button></div>
+        <div class="aud-pills">${cs.map((c) => `<label class="aud-pill"><input type="checkbox" ${attr}="${c.id}" data-stage="${k}" ${sel.includes(c.id) ? "checked" : ""}><span>${esc(c.name)}</span></label>`).join("")}</div></div>`).join("")}</div>`;
+  }
+  function bindAudPicker(root, attr) {
+    const box = $(`[data-audbox="${attr}"]`, root); if (!box) return;
+    const boxes = () => $$(`[${attr}]`, box);
+    const paint = () => {
+      const on = boxes().filter((i) => i.checked);
+      $(".aud-sum", box).textContent = on.length ? `· ${on.length} curso${on.length === 1 ? "" : "s"}` : "· todo el colegio";
+      $(".aud-clear", box).hidden = !on.length;
+      $$("[data-audall]", box).forEach((b) => { const g = boxes().filter((i) => i.dataset.stage === b.dataset.audall); b.textContent = g.every((i) => i.checked) ? "Quitar el nivel" : "Todo el nivel"; });
+    };
+    box.addEventListener("change", paint);
+    $$("[data-audall]", box).forEach((b) => (b.onclick = () => { const g = boxes().filter((i) => i.dataset.stage === b.dataset.audall), all = g.every((i) => i.checked); g.forEach((i) => (i.checked = !all)); paint(); }));
+    $(".aud-clear", box).onclick = () => { boxes().forEach((i) => (i.checked = false)); paint(); };
+    paint();
+  }
   const audienceText = (aud) => (aud?.length ? "Familias de " + aud.map(courseName).join(", ") : "Todas las familias del colegio");
   const myLevels = () => A.opts?.my_levels ?? [];
   const isHeadOf = (act) => S.profile?.role === "direccion" && (act.levels ?? []).some((l) => myLevels().includes(l));
@@ -219,8 +243,7 @@
           <div class="act-checks"><span class="hint">Nivel${head ? "" : " (lo cambia un directivo)"}</span>${Object.keys(LV).map((l) =>
             `<label class="check"><input type="checkbox" data-lv="${l}" ${act.levels.includes(l) ? "checked" : ""} ${head && mine.includes(l) ? "" : "disabled"}> ${LV[l]}</label>`).join("")}</div>
           <label>Cursos o grupos que participan <input id="f-part" maxlength="500" value="${esc(act.participants ?? "")}" placeholder="Ej.: 1° A y B, coro de 6°"></label>
-          <div class="act-checks"><span class="hint">Familias que reciben el aviso (sin marcar = todo el colegio)</span>${A.opts.courses.map((c) =>
-            `<label class="check"><input type="checkbox" data-aud="${c.id}" ${(act.audience ?? []).includes(c.id) ? "checked" : ""}> ${esc(c.name)}</label>`).join("")}</div>
+          ${audPicker("data-aud", act.audience ?? [], "Familias que reciben el aviso")}
           <label>Notas <textarea id="f-notes" rows="3" maxlength="5000" placeholder="Programa, invitados, detalles…">${esc(act.notes ?? "")}</textarea></label>
           <div class="toolbar"><span class="spacer"></span>${head ? '<button class="danger" id="f-del">Borrar evento</button>' : ""}<button class="primary" id="f-save">Guardar datos</button></div>
         </div>
@@ -296,6 +319,7 @@
       check(await sb.from("acts").update({ status: b.dataset.st }).eq("id", act.id).select("id"));
       toast("Evento: " + ST[b.dataset.st][0].toLowerCase()); openAct(act.id);
     })));
+    bindAudPicker(document, "data-aud");
     $("#f-save").onclick = () => run(async () => {
       const row = { title: $("#f-title").value.trim(), date: $("#f-date").value, start_time: $("#f-start").value || null, end_time: $("#f-end").value || null,
         setup_at: fromInput($("#f-setup").value), place_id: $("#f-place").value || null, place_note: $("#f-pnote").value.trim() || null,
@@ -416,11 +440,11 @@
     const m = modal(`<h3>${n ? "Editar aviso" : "Aviso a las familias"}</h3>
       <label>Asunto <input id="nt-subj" maxlength="150" value="${esc(n?.subject ?? act.title)}"></label>
       <label>Texto <textarea id="nt-body" rows="10" maxlength="5000">${esc(n?.body ?? draftBody(act))}</textarea></label>
-      <div class="act-checks"><span class="hint">Para (sin marcar = todas las familias del colegio)</span>${A.opts.courses.map((c) =>
-        `<label class="check"><input type="checkbox" data-naud="${c.id}" ${aud.includes(c.id) ? "checked" : ""}> ${esc(c.name)}</label>`).join("")}</div>
+      ${audPicker("data-naud", aud, "Para")}
       <p class="hint">${head ? "Antes de enviarlo vas a ver la vista previa." : "Lo guardás como borrador y lo mandás a revisión: un directivo lo revisa y lo envía."}</p>
       <div class="toolbar"><span class="spacer"></span><button data-close>Cancelar</button><button id="nt-save">Guardar borrador</button>
         <button class="primary" id="nt-go">${head ? "Vista previa" : "Guardar y enviar a revisión"}</button></div>`);
+    bindAudPicker(m, "data-naud");
     const save = async () => {
       const row = { subject: $("#nt-subj", m).value.trim(), body: $("#nt-body", m).value.trim(), audience: $$("[data-naud]:checked", m).map((i) => i.dataset.naud) };
       if (!row.subject || !row.body) throw new Error("Falta el asunto o el texto.");
