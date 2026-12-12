@@ -25,7 +25,8 @@
     super: '<path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-4.5"/>',
     search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
     star: '<path d="M12 4l2.4 4.9 5.4.8-3.9 3.8.9 5.4L12 16.4 7.2 18.9l.9-5.4L4.2 9.7l5.4-.8z"/>', bell: '<path d="M6 16V11a6 6 0 0112 0v5l2 2H4z"/><path d="M10 20a2 2 0 004 0"/>', plus: '<path d="M12 5v14M5 12h14"/>',
-    left: '<path d="M15 6l-6 6 6 6"/>', right: '<path d="M9 6l6 6-6 6"/>', out: '<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>',
+    left: '<path d="M15 6l-6 6 6 6"/>', right: '<path d="M9 6l6 6-6 6"/>',
+    panel: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16"/>', out: '<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>',
   };
   const ic = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${P[k] ?? P.hub}</svg>`;
 
@@ -92,13 +93,13 @@
     const roleTxt = S.isSuper ? "Super administrador" : S.customRole?.name ?? ROLE_LABEL[role()] ?? "";
     const ini = name.split(/[\s@.]+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
     side.innerHTML = `
-      <button class="sn-school" data-nav="hub" title="Inicio"><img src="img/escudo.png" alt=""><span class="sn-t"><b>Farmingdale College</b><small>Ciclo 2027</small></span></button>
+      <div class="sn-head"><button class="sn-school" data-nav="hub" title="Inicio"><img src="img/escudo.png" alt=""><span class="sn-t"><b>Farmingdale College</b><small>Ciclo 2027</small></span></button>
+        <button class="sn-toggle" id="sn-mini" title="${mini() ? "Agrandar el menú" : "Achicar el menú"}" aria-label="${mini() ? "Agrandar el menú" : "Achicar el menú"}">${ic("panel")}</button></div>
       <button class="sn-find" id="sn-find" title="Buscar (Ctrl K)">${ic("search")}<span class="sn-t">Buscar</span><kbd class="sn-t">Ctrl K</kbd></button>
       <nav class="sn-list">${groups}</nav>
       <div class="sn-foot">
         <div class="sn-me" title="${esc(name)}"><span class="sn-av">${esc(ini)}</span><span class="sn-t"><b>${esc(name)}</b><small>${esc(roleTxt)}</small></span></div>
         <button class="sn-item" id="sn-logout" title="Salir">${ic("out")}<span class="sn-t">Salir</span></button>
-        <button class="sn-item" id="sn-mini" title="${mini() ? "Agrandar el menú" : "Achicar el menú"}">${ic(mini() ? "right" : "left")}<span class="sn-t">Achicar menú</span></button>
         <div class="sn-nexo"><img src="img/nexo-isotipo.svg" alt=""><span class="sn-t">nexo</span></div>
       </div>`;
     $$("[data-nav]", side).forEach((b) => (b.onclick = () => navigate(b.dataset.nav)));
