@@ -9,14 +9,15 @@
   if (window.FD_ROLE === "impresion" || !SB) return;
   const sb = SB, DEPT = window.FD_DEPT === "es" ? "es" : "en", DIR = window.FD_ROLE === "direccion";
   const T = () => sb.schema("planificacion").from("comments");
-  const BUBBLES = '<svg viewBox="0 0 32 28" aria-hidden="true"><path d="M11 3h16a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-1l1 4-5-4" fill="#fff"/><path d="M5 8h15a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H11l-5 4 1-4H5a3 3 0 0 1-3-3v-8a3 3 0 0 1 3-3z" fill="#fff"/></svg>';
+  // Un solo globito (burbuja con cola), en el color elegido por Pablo: #713218.
+  const BUBBLES = '<svg viewBox="0 0 28 26" aria-hidden="true"><path d="M7 3h14a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4h-8l-6 5 1.5-5H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4z" fill="#fff"/></svg>';
   const css = `
   #fdn-layer{position:absolute;left:0;top:0;width:100%;pointer-events:none;z-index:900}
-  .fdn-pin{position:absolute;width:30px;height:27px;margin:-26px 0 0 -4px;border:0;background:none;padding:0;cursor:pointer;pointer-events:auto;color:#0F766E;filter:drop-shadow(0 1px 2px rgba(0,0,0,.18));transition:transform .12s}
+  .fdn-pin{position:absolute;width:28px;height:26px;margin:-24px 0 0 -4px;border:0;background:none;padding:0;cursor:pointer;pointer-events:auto;color:#713218;filter:drop-shadow(0 1px 2px rgba(0,0,0,.18));transition:transform .12s}
   .fdn-pin:hover{transform:scale(1.12)}
-  .fdn-pin svg{width:30px;height:27px;stroke:currentColor;stroke-width:1.9;stroke-linejoin:round;stroke-linecap:round}
+  .fdn-pin svg{width:28px;height:26px;stroke:currentColor;stroke-width:1.9;stroke-linejoin:round;stroke-linecap:round}
   .fdn-pin.done{color:#9A9A93;opacity:.55}
-  .fdn-pin i{position:absolute;right:-5px;top:-6px;min-width:15px;height:15px;border-radius:8px;background:#0F766E;color:#fff;font:600 9.5px/15px Inter,system-ui,sans-serif;font-style:normal;text-align:center;padding:0 3px}
+  .fdn-pin i{position:absolute;right:-5px;top:-6px;min-width:15px;height:15px;border-radius:8px;background:#713218;color:#fff;font:600 9.5px/15px Inter,system-ui,sans-serif;font-style:normal;text-align:center;padding:0 3px}
   .fdn-pop, .fdn-pop *{box-sizing:border-box;letter-spacing:normal;text-transform:none}
   .fdn-pop button, .fdn-bar button, .fdn-pin{margin:0;min-height:0;box-shadow:none}
   .fdn-pop{position:absolute;width:300px;background:#fff;border:1px solid #E4E4DF;border-radius:12px;box-shadow:0 12px 32px rgba(28,28,26,.16);pointer-events:auto;font:13.5px/1.45 Inter,system-ui,sans-serif;color:#1C1C1A;z-index:2}
@@ -29,16 +30,16 @@
   .fdn-msg p{margin:.2rem 0 0;white-space:pre-wrap}
   .fdn-form{padding:.6rem .8rem .7rem;border-top:1px solid #F1F1EE}
   .fdn-form textarea{width:100%;box-sizing:border-box;min-height:64px;border:1px solid #E4E4DF;border-radius:8px;padding:.45rem .55rem;font:inherit;resize:vertical;outline:none}
-  .fdn-form textarea:focus{border-color:#0F766E;box-shadow:0 0 0 3px rgba(15,118,110,.12)}
+  .fdn-form textarea:focus{border-color:#713218;box-shadow:0 0 0 3px rgba(113,50,24,.14)}
   .fdn-acts{display:flex;gap:.35rem;align-items:center;margin-top:.45rem}
   .fdn-acts .sp{flex:1}
   .fdn-btn{border:1px solid #E4E4DF;background:#fff;border-radius:8px;padding:.3rem .65rem;font:500 12.5px Inter,system-ui,sans-serif;cursor:pointer;color:#1C1C1A}
-  .fdn-btn.p{background:#0F766E;border-color:#0F766E;color:#fff}
+  .fdn-btn.p{background:#713218;border-color:#713218;color:#fff}
   .fdn-btn.l{border:0;background:none;color:#6E6E68;padding:.3rem .3rem}
   .fdn-bar{position:fixed;right:16px;bottom:16px;z-index:950;display:flex;gap:.4rem;align-items:center;font:500 13px Inter,system-ui,sans-serif}
   .fdn-bar button{display:inline-flex;align-items:center;gap:.4rem;border:1px solid #E4E4DF;background:#fff;color:#1C1C1A;border-radius:99px;padding:.42rem .8rem;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.08);font:inherit}
-  .fdn-bar button svg{width:18px;height:16px;stroke:#0F766E;stroke-width:2;stroke-linejoin:round}
-  .fdn-bar button.on{background:#0F766E;color:#fff;border-color:#0F766E}.fdn-bar button.on svg{stroke:#fff}
+  .fdn-bar button svg{width:18px;height:16px;stroke:#713218;stroke-width:2;stroke-linejoin:round}
+  .fdn-bar button.on{background:#713218;color:#fff;border-color:#713218}.fdn-bar button.on svg{stroke:#fff}
   .fdn-bar .soft{color:#6E6E68}
   body.fdn-placing, body.fdn-placing *{cursor:crosshair!important}
   .fdn-hint{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:960;background:#0B3B37;color:#fff;border-radius:99px;padding:.4rem .9rem;font:500 12.5px Inter,system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.2)}
@@ -97,7 +98,7 @@
     const msgs = r ? [r, ...replies(r.id)] : [];
     const mine = (m) => m.created_by === window.FD_ME;
     return `<div class="fdn-pop" style="left:${left};top:${top}px" data-pop>
-      <div class="fdn-h">${BUBBLES.replace("<svg", '<svg style="width:18px;height:16px;stroke:#0F766E;stroke-width:2"')}<span>${r ? (r.resolved_at ? "Comentario resuelto" : "Comentario") : "Nuevo comentario"}</span><button data-fdn="close" title="Cerrar">×</button></div>
+      <div class="fdn-h">${BUBBLES.replace("<svg", '<svg style="width:18px;height:16px;stroke:#713218;stroke-width:2"')}<span>${r ? (r.resolved_at ? "Comentario resuelto" : "Comentario") : "Nuevo comentario"}</span><button data-fdn="close" title="Cerrar">×</button></div>
       ${msgs.length ? `<div class="fdn-list">${msgs.map((m) => `<div class="fdn-msg"><b>${esc(m.author_name ?? "")}</b><small>${when(m.created_at)}</small>${mine(m) ? ` <button class="fdn-btn l" data-del="${m.id}" title="Borrar">Borrar</button>` : ""}<p>${esc(m.body)}</p></div>`).join("")}</div>` : ""}
       <div class="fdn-form"><textarea data-txt placeholder="${r ? "Responder…" : "Escribí el comentario para la docente…"}" maxlength="2000"></textarea>
         <div class="fdn-acts">${r && (DIR || mine(r)) ? `<button class="fdn-btn l" data-fdn="resolve">${r.resolved_at ? "Reabrir" : "✓ Resolver"}</button>` : ""}<span class="sp"></span>
