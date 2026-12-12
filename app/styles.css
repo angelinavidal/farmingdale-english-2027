@@ -1338,3 +1338,30 @@ td.idx { color: #9A9A93; }
 .nx-pop-sub { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding: .5rem .6rem .2rem; }
 .nx-pop-sub.late { color: var(--accent); }
 .nx-pop-it.late em { background: var(--accent); }
+
+/* Mensajes marcados para revisar (054). */
+.msg-chips button.flagchip { color: #7a3e00; border-color: #f0d2a8; }
+.msg-chips button.flagchip.on { background: #9a4d00; border-color: #9a4d00; color: #fff; }
+.msg-flagall { margin: .2rem 0 .4rem; font-size: .83rem; }
+.msg-item.flag { box-shadow: inset 3px 0 0 #d97706; }
+.msg-item.flag.sev-alta { box-shadow: inset 3px 0 0 var(--accent); }
+.msg-flag-ic { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; flex: none; background: #fff1d6; color: #9a4d00; font-size: 15px; }
+.msg-item.flag.sev-alta .msg-flag-ic { background: #FDECEE; color: var(--accent); }
+.msg-bubble { position: relative; }
+.msg-bubble.flagged { outline: 2px solid #f0b45a; outline-offset: 1px; }
+.msg-flag-btn { position: absolute; top: 4px; right: 4px; border: 0; background: transparent; color: var(--muted); font-size: 12px; padding: 2px 5px; border-radius: 5px; opacity: 0; transition: opacity .15s; cursor: pointer; }
+.msg-bubble:hover .msg-flag-btn, .msg-flag-btn:focus { opacity: 1; }
+.msg-flag-btn:hover { background: #fff1d6; color: #9a4d00; }
+.msg-flag { margin-top: .5rem; padding: .45rem .6rem; border-radius: 8px; background: #fff7e6; color: #5c3b00; font-size: .82rem; line-height: 1.35; }
+.msg-flag.sev-alta { background: #FDECEE; color: #7d0c1d; }
+.msg-flag.done { background: #f1f3f2; color: var(--muted); }
+.msg-flag.mine { background: #f1f3f2; color: var(--muted); }
+.msg-flag-why { margin-top: .2rem; }
+.msg-flag-act { display: flex; gap: .4rem; margin-top: .4rem; }
+.msg-flag-act button { font-size: .8rem; padding: .2rem .6rem; }
+.ai-test { margin: .3rem 0 1rem; }
+.ai-test summary { cursor: pointer; color: var(--navy); font-size: .9rem; }
+.ai-test textarea { width: 100%; margin: .5rem 0; }
+.ai-res { padding: .5rem .7rem; border-radius: 8px; font-size: .88rem; }
+.ai-res.bad { background: #FDECEE; color: #7d0c1d; }
+.ai-res.ok { background: #E8F5EE; color: #1f5f3d; }

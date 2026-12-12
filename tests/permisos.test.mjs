@@ -19,7 +19,7 @@ create table storage.objects (id uuid primary key default gen_random_uuid(), buc
 alter table storage.objects enable row level security;
 grant usage on schema storage to authenticated, anon; grant select, insert, update, delete on storage.objects to authenticated, anon;
 `);
-for (const f of ["supabase/migrations/001_esquema.sql", "supabase/migrations/002_permisos.sql", "supabase/migrations/003_alertas.sql", "supabase/migrations/004_nota_trimestral_automatica.sql", "supabase/migrations/005_practicas_por_items.sql", "supabase/migrations/006_endurecer_permisos.sql", "supabase/migrations/007_search_path.sql", "supabase/migrations/008_report_cards.sql", "supabase/migrations/009_report_comments.sql", "supabase/migrations/010_reading_descriptor.sql", "supabase/migrations/011_planificacion.sql", "supabase/migrations/012_recuperatorio.sql", "supabase/migrations/013_practicas_dos_temas.sql", "supabase/migrations/014_familias.sql", "supabase/migrations/015_envio_informes.sql", "supabase/migrations/017_portal_familias.sql", "supabase/migrations/019_mensajes.sql", "supabase/migrations/021_comunicados_generales.sql", "supabase/migrations/022_modificaciones_dic.sql", "supabase/migrations/023_registro_detallado.sql", "supabase/migrations/024_registro_sin_link.sql", "supabase/migrations/025_super_admin.sql", "supabase/migrations/026_legajos.sql", "supabase/migrations/027_mensajes_tutores.sql", "supabase/migrations/028_seccion_mensajes.sql", "supabase/migrations/029_roles_personalizados.sql", "supabase/migrations/030_super_oculto.sql", "supabase/migrations/031_actos.sql", "supabase/migrations/032_actos_quien_reservo.sql", "supabase/migrations/033_eventos_escolares.sql", "supabase/migrations/034_planilla_elementos.sql", "supabase/migrations/035_niveles_cursos.sql", "supabase/migrations/036_tarjetas_castellano.sql", "supabase/migrations/037_indices_historial.sql", "supabase/migrations/038_castellano_evaluacion.sql", "supabase/migrations/039_planificacion_castellano.sql", "supabase/migrations/040_informe_mensual_castellano.sql", "supabase/migrations/041_jardin_solo_castellano.sql", "supabase/migrations/042_cursos_castellano.sql", "supabase/migrations/043_alcance_directivos.sql", "supabase/migrations/044_admin_por_nivel.sql", "supabase/migrations/045_restricciones_comunicacion.sql", "supabase/migrations/046_admisiones.sql", "supabase/migrations/047_alcance_comunicados.sql", "supabase/migrations/048_seccion_vacantes.sql", "supabase/migrations/049_permisos_rapidos.sql", "supabase/migrations/050_mail_sin_app.sql", "supabase/migrations/051_ajustes_velocidad.sql", "supabase/migrations/052_plan_comentarios.sql", "supabase/migrations/053_mensajes_sin_responder.sql", "datos/carga_alumnos_2027.sql"])
+for (const f of ["supabase/migrations/001_esquema.sql", "supabase/migrations/002_permisos.sql", "supabase/migrations/003_alertas.sql", "supabase/migrations/004_nota_trimestral_automatica.sql", "supabase/migrations/005_practicas_por_items.sql", "supabase/migrations/006_endurecer_permisos.sql", "supabase/migrations/007_search_path.sql", "supabase/migrations/008_report_cards.sql", "supabase/migrations/009_report_comments.sql", "supabase/migrations/010_reading_descriptor.sql", "supabase/migrations/011_planificacion.sql", "supabase/migrations/012_recuperatorio.sql", "supabase/migrations/013_practicas_dos_temas.sql", "supabase/migrations/014_familias.sql", "supabase/migrations/015_envio_informes.sql", "supabase/migrations/017_portal_familias.sql", "supabase/migrations/019_mensajes.sql", "supabase/migrations/021_comunicados_generales.sql", "supabase/migrations/022_modificaciones_dic.sql", "supabase/migrations/023_registro_detallado.sql", "supabase/migrations/024_registro_sin_link.sql", "supabase/migrations/025_super_admin.sql", "supabase/migrations/026_legajos.sql", "supabase/migrations/027_mensajes_tutores.sql", "supabase/migrations/028_seccion_mensajes.sql", "supabase/migrations/029_roles_personalizados.sql", "supabase/migrations/030_super_oculto.sql", "supabase/migrations/031_actos.sql", "supabase/migrations/032_actos_quien_reservo.sql", "supabase/migrations/033_eventos_escolares.sql", "supabase/migrations/034_planilla_elementos.sql", "supabase/migrations/035_niveles_cursos.sql", "supabase/migrations/036_tarjetas_castellano.sql", "supabase/migrations/037_indices_historial.sql", "supabase/migrations/038_castellano_evaluacion.sql", "supabase/migrations/039_planificacion_castellano.sql", "supabase/migrations/040_informe_mensual_castellano.sql", "supabase/migrations/041_jardin_solo_castellano.sql", "supabase/migrations/042_cursos_castellano.sql", "supabase/migrations/043_alcance_directivos.sql", "supabase/migrations/044_admin_por_nivel.sql", "supabase/migrations/045_restricciones_comunicacion.sql", "supabase/migrations/046_admisiones.sql", "supabase/migrations/047_alcance_comunicados.sql", "supabase/migrations/048_seccion_vacantes.sql", "supabase/migrations/049_permisos_rapidos.sql", "supabase/migrations/050_mail_sin_app.sql", "supabase/migrations/051_ajustes_velocidad.sql", "supabase/migrations/052_plan_comentarios.sql", "supabase/migrations/053_mensajes_sin_responder.sql", "supabase/migrations/054_mensajes_marcados.sql", "datos/carga_alumnos_2027.sql"])
   await db.exec(readFileSync(`${P}/${f}`, "utf8"));
 
 const U = { dir: "00000000-0000-0000-0000-000000000001", doc: "00000000-0000-0000-0000-000000000002",
@@ -1244,6 +1244,59 @@ ok((await vis(D5)).includes(U.dir), "y ve a todos los usuarios");
   ok((await list(FAM)).length === 0, "sin responder: una familia no ve nada");
   await msg(vieja, U.doc, new Date().toISOString());
   ok(!(await list(U.doc)).some((r) => r.id === vieja), "sin responder: al responder deja de estar pendiente");
+}
+
+// 054: mensajes marcados para revisar (IA y a mano)
+{
+  const FAM = "00000000-0000-0000-0000-0000000000e1", OTRO = "00000000-0000-0000-0000-0000000000e2";
+  await sys(`insert into auth.users values ($1, 'fam054@x.com'), ($2, 'doc054@x.com')`, [FAM, OTRO]);
+  await sys(`update profiles set role = 'familia', active = true, full_name = 'Padre 054' where id = $1`, [FAM]);
+  await sys(`update profiles set role = 'docente', active = true where id = $1`, [OTRO]);
+  const fam = (await sys(`insert into familias.families (name) values ('Gómez 054') returning id`))[0].id;
+  const conv = (await sys(`insert into familias.conversations (kind, subject, family_id, created_by) values ('direct', 'Reclamo', $1, $2) returning id`, [fam, U.doc]))[0].id;
+  await sys(`insert into familias.conv_staff (conversation_id, user_id) values ($1, $2)`, [conv, U.doc]);
+  const msg = async (author, body, status = "sent") => (await sys(`insert into familias.messages (conversation_id, author_id, body, status, send_at) values ($1, $2, $3, $4, now()) returning id`, [conv, author, body, status]))[0].id;
+  const queued = async (id) => (await sys(`select count(*)::int n from familias.moderation_queue where message_id = $1`, [id]))[0].n === 1;
+
+  const m0 = await msg(FAM, "Mensaje con la IA apagada");
+  ok(!(await queued(m0)), "marcados: con la IA apagada no se encola nada");
+  await sys(`update familias.settings set ai_moderation = true where id = 1`);
+  const m1 = await msg(FAM, "Son unos inútiles, ya van a ver");
+  const m2 = await msg(U.doc, "Borrador", "draft");
+  ok(await queued(m1), "marcados: con la IA prendida, el mensaje enviado entra en la cola");
+  ok(!(await queued(m2)), "marcados: los borradores no entran");
+  await sys(`update familias.messages set status = 'sent' where id = $1`, [m2]);
+  ok(await queued(m2), "marcados: el borrador entra cuando se envía");
+
+  ok((await as(U.dir, `select familias.claim_moderation(5)`)).error, "marcados: desde la app nadie toma la cola (solo la función)");
+  ok((await as(U.dir, `select count(*)::int n from familias.moderation_queue`)).rows?.[0]?.n === 0 || (await as(U.dir, `select 1 from familias.moderation_queue`)).error, "marcados: la cola no se ve desde la app");
+  const items = (await sys(`select familias.claim_moderation(10) r`))[0].r;
+  const it1 = items.find((x) => x.message_id === m1), it2 = items.find((x) => x.message_id === m2);
+  ok(it1?.from === "familia" && it2?.from === "colegio" && it1.body.includes("inútiles"), "marcados: a la IA va el texto y si es de una familia o del colegio");
+  ok(!JSON.stringify(items).includes("Padre 054") && !JSON.stringify(items).includes("Gómez"), "marcados: a la IA no van nombres");
+
+  await sys(`select familias.moderation_result($1, true, true, 'amenaza', 'alta', 'Amenaza velada al personal')`, [m1]);
+  await sys(`select familias.moderation_result($1, true, false)`, [m2]);
+  const seen = async (u) => (await as(u, `select count(*)::int n from familias.message_flags where message_id = $1`, [m1])).rows?.[0]?.n;
+  ok(await seen(U.dir) === 1, "marcados: Dirección ve lo que marcó la IA");
+  ok(await seen(U.doc) === 0, "marcados: la docente no ve las marcas de la IA");
+  ok((await sys(`select count(*)::int n from familias.message_flags where message_id = $1`, [m2]))[0].n === 0, "marcados: si la IA no encuentra nada, no se marca");
+
+  const mf = await as(U.doc, `select familias.flag_message($1, 'El tono me preocupa') r`, [m2]);
+  ok(!mf.error && mf.rows?.[0]?.r, "marcados: la docente de la conversación marca un mensaje a mano");
+  ok((await as(U.doc, `select count(*)::int n from familias.message_flags where source = 'manual'`)).rows?.[0]?.n === 1, "marcados: la docente ve la marca que hizo");
+  ok((await as(OTRO, `select familias.flag_message($1, 'x')`, [m2])).error, "marcados: un docente que no está en la conversación no puede marcar");
+  ok((await as(FAM, `select familias.flag_message($1, 'x')`, [m2])).error, "marcados: una familia no puede marcar");
+
+  const fid = (await sys(`select id from familias.message_flags where message_id = $1`, [m1]))[0].id;
+  ok((await as(U.doc, `select familias.review_flag($1, 'sin_problema')`, [fid])).error, "marcados: la docente no revisa marcas");
+  ok(!(await as(U.dir, `select familias.review_flag($1, 'seguimiento', 'Hablar con la familia')`, [fid])).error, "marcados: Dirección la revisa");
+  const lst = (await as(U.dir, `select * from familias.flagged_messages(true)`)).rows ?? [];
+  const row = lst.find((r) => r.id === fid);
+  ok(row?.status === "seguimiento" && row.reviewed_by_name && row.from_family === true && row.title === "Familia Gómez 054", "marcados: el panel de Dirección muestra estado, quién revisó y de qué familia es");
+  ok((await as(U.dir, `select count(*)::int n from familias.flagged_messages(false) where id = $1`, [fid])).rows?.[0]?.n === 0, "marcados: lo ya revisado sale de pendientes");
+  ok(((await as(U.doc, `select * from familias.flagged_messages(true)`)).rows ?? []).length === 0, "marcados: el panel es solo de Dirección");
+  await sys(`update familias.settings set ai_moderation = false where id = 1`);
 }
 
 console.log(fails ? `\n${fails} FALLAS` : "\nTodo OK");

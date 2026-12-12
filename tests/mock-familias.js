@@ -2,12 +2,12 @@
 // copia en JavaScript las reglas de la base (permisos, flujo de informes, importación). ?role=preceptoria
 (function () {
   const T = window.MOCK_DB;
-  const TABLES = ["settings", "days_off", "attendance", "attendance_days", "families", "guardians", "family_students", "monthly_reports", "email_queue", "invites", "conversations", "conv_staff", "messages", "conv_reads", "events", "student_guardians", "student_records", "student_health", "authorized_pickups", "document_types", "student_documents", "guardian_restrictions", "admission_settings", "admission_vacancies", "admission_applicants", "admission_guardians", "admission_evaluations", "admission_private", "admission_log"];
+  const TABLES = ["settings", "days_off", "attendance", "attendance_days", "families", "guardians", "family_students", "monthly_reports", "email_queue", "invites", "conversations", "conv_staff", "messages", "conv_reads", "message_flags", "events", "student_guardians", "student_records", "student_health", "authorized_pickups", "document_types", "student_documents", "guardian_restrictions", "admission_settings", "admission_vacancies", "admission_applicants", "admission_guardians", "admission_evaluations", "admission_private", "admission_log"];
   for (const t of TABLES) T["familias." + t] ??= [];
   const F = (t) => T["familias." + t];
-  F("settings").push({ id: 1, late_weight: 0.5, early_weight: 0.5, yearly_limit: 20, warn_pct: 80, mail_from_name: "Farmingdale College", mail_reply_to: null, auto_send: false, auto_send_day: 5, daily_limit: 280, invite_hourly_limit: 25, noapp_mail: false, school_contact: null, mail_enabled: new URLSearchParams(location.search).get("mail") !== "0" });
+  F("settings").push({ id: 1, late_weight: 0.5, early_weight: 0.5, yearly_limit: 20, warn_pct: 80, mail_from_name: "Farmingdale College", mail_reply_to: null, auto_send: false, auto_send_day: 5, daily_limit: 280, invite_hourly_limit: 25, noapp_mail: false, school_contact: null, ai_moderation: false, mail_enabled: new URLSearchParams(location.search).get("mail") !== "0" });
   const KEY = { settings: ["id"], days_off: ["date"], attendance: ["student_id", "date"], attendance_days: ["course_id", "date"],
-    families: ["id"], guardians: ["id"], family_students: ["family_id", "student_id"], monthly_reports: ["id"], email_queue: ["id"], invites: ["id"], conversations: ["id"], messages: ["id"], events: ["id"], conv_staff: ["conversation_id", "user_id"], conv_reads: ["conversation_id", "user_id"],
+    families: ["id"], guardians: ["id"], family_students: ["family_id", "student_id"], monthly_reports: ["id"], email_queue: ["id"], invites: ["id"], conversations: ["id"], messages: ["id"], events: ["id"], conv_staff: ["conversation_id", "user_id"], conv_reads: ["conversation_id", "user_id"], message_flags: ["id"],
     guardian_restrictions: ["id"], admission_settings: ["id"], admission_vacancies: ["cycle", "stage", "level"], admission_applicants: ["id"], admission_guardians: ["id"], admission_evaluations: ["id"], admission_private: ["applicant_id"], admission_log: ["id"], student_guardians: ["student_id", "guardian_id"], student_records: ["student_id"], student_health: ["student_id"], authorized_pickups: ["id"], document_types: ["key"], student_documents: ["id"] };
   const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const weekend = (s) => { const [y, m, d] = s.split("-").map(Number); return [0, 6].includes(new Date(y, m - 1, d).getDay()); };
@@ -135,6 +135,33 @@
   function msgRpc(f, args, ctx) {
     const role = ctx.me().role, now = new Date().toISOString(), conv = (id) => F("conversations").find((c) => c.id === id);
     const fail = (m) => ({ data: null, error: { message: m } });
+    // 054: mensajes marcados.
+    if (f === "flag_message") {
+      if (role === "familia") return fail("Solo el personal del colegio puede marcar mensajes.");
+      const m = F("messages").find((x) => x.id === args.p_msg);
+      if (!m) return fail("No encontramos ese mensaje.");
+      const prev = F("message_flags").find((x) => x.message_id === m.id && x.source === "manual" && x.flagged_by === ctx.uid);
+      if (prev) Object.assign(prev, { reason: args.p_reason, status: "pendiente" });
+      else F("message_flags").push({ id: crypto.randomUUID(), message_id: m.id, conversation_id: m.conversation_id, source: "manual", category: "otro", severity: "media",
+        reason: args.p_reason, flagged_by: ctx.uid, status: "pendiente", review_note: null, reviewed_by: null, reviewed_at: null, created_at: now });
+      return { data: prev?.id ?? F("message_flags").at(-1).id };
+    }
+    if (f === "review_flag") {
+      if (role !== "direccion") return fail("Solo Dirección revisa los mensajes marcados.");
+      const x = F("message_flags").find((y) => y.id === args.p_id); if (!x) return fail("No encontramos esa marca.");
+      Object.assign(x, { status: args.p_status, review_note: args.p_note || null, reviewed_by: args.p_status === "pendiente" ? null : ctx.uid, reviewed_at: args.p_status === "pendiente" ? null : now });
+      return { data: null };
+    }
+    if (f === "flagged_messages") {
+      if (role !== "direccion") return { data: [] };
+      const rows = F("message_flags").filter((x) => args.p_all || x.status === "pendiente").map((x) => {
+        const m = F("messages").find((y) => y.id === x.message_id) ?? {}, c = conv(x.conversation_id) ?? {};
+        return { ...x, subject: c.subject, title: c.kind === "announcement" ? "Comunicado" : !c.family_id ? "Mensaje interno" : "Familia " + (F("families").find((y) => y.id === c.family_id)?.name ?? ""),
+          student_name: T.students.find((s) => s.id === c.student_id)?.full_name ?? null, author_name: name(m.author_id), from_family: isFamUser(m.author_id),
+          body: (m.body ?? "").slice(0, 600), send_at: m.send_at, flagged_by_name: x.flagged_by ? name(x.flagged_by) : null, reviewed_by_name: x.reviewed_by ? name(x.reviewed_by) : null };
+      }).sort((a, b) => (a.status === "pendiente") === (b.status === "pendiente") ? (a.created_at < b.created_at ? 1 : -1) : a.status === "pendiente" ? -1 : 1);
+      return { data: rows };
+    }
     if (f === "unanswered") {
       // Igual que familias.unanswered() (053), pero con 24 h hábiles simplificadas: salta sábados y domingos.
       if (role === "familia") return { data: [] };
