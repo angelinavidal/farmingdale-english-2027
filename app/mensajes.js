@@ -242,6 +242,8 @@
     composeFor(pre = {}) { if (!isFamily()) run(() => composeStaff(null, pre)); },
     async inbox(el) {
       const list = await loadBox();
+      // La conversación abierta se marca como leída al mostrarla: que la lista no la muestre sin leer.
+      if (M.conv) list.forEach((c) => { if (c.id === M.conv) c.unread = 0; });
       const q = norm(M.q.trim());
       let shown = q ? list.filter((c) => norm(`${c.subject} ${c.title} ${c.student_name} ${c.last_body}`).includes(q)) : list;
       if (M.unreadOnly) shown = shown.filter((c) => c.unread);
