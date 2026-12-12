@@ -122,6 +122,7 @@ Deno.serve(async (req) => {
       const { data: ok } = await admin.schema("familias").rpc("cron_secret_ok", { p: cronSecret });
       if (!ok) return json({ error: "No autorizado" }, 401);
       if (!configured) return json({ error: "Falta cargar ANTHROPIC_API_KEY" }, 503);
+      if (body.action === "test") return json({ ok: true, result: await analyze({ body: String(body.text ?? "").slice(0, 4000), from: body.from === "colegio" ? "colegio" : "familia" }) });
       return json({ ok: true, ...(await processQueue(admin)) });
     }
 
