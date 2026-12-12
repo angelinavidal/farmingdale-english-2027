@@ -19,7 +19,14 @@
   window.fetch = function (input, init) {
     const url = String(input?.url ?? input ?? "");
     const track = /supabase\.co\/(rest|functions|storage)\//.test(url);
-    const p = orig.call(this, input, init);
+    // Si una lectura (GET) no llega a salir por un corte de conexión, se reintenta sola hasta 2 veces.
+    // Solo lecturas: repetirlas no cambia nada. Los envíos (POST, PATCH…) no se repiten.
+    const method = String(init?.method ?? input?.method ?? "GET").toUpperCase();
+    const retry = (tries) => orig.call(this, input, init).catch((e) => {
+      if (tries <= 0 || e?.name !== "TypeError" || init?.signal?.aborted) throw e;
+      return new Promise((r) => setTimeout(r, 700)).then(() => retry(tries - 1));
+    });
+    const p = track && (method === "GET" || method === "HEAD") ? retry(2) : orig.call(this, input, init);
     if (!track) return p;
     open++;
     if (!timer) timer = setTimeout(() => { timer = null; if (open) el().classList.add("on"); }, 150);

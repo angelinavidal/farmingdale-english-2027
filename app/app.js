@@ -80,6 +80,7 @@ function check({ data, error }) {
   return data;
 }
 function traducir(m) {
+  if (/Failed to fetch|NetworkError|Load failed|network/i.test(m)) return "No se pudo conectar con el servidor. Revisá que tengas internet y probá de nuevo.";
   if (/row-level security|permission denied/i.test(m)) return "No tenés permiso para hacer este cambio.";
   if (/score_check|check constraint/i.test(m)) return "Las notas deben estar entre 1 y 10.";
   if (/Invalid login/i.test(m)) return "Email o contraseña incorrectos.";
@@ -90,7 +91,7 @@ function traducir(m) {
   return m;
 }
 async function run(fn) {
-  try { return await fn(); } catch (e) { console.error(e); toast(e.message, true); }
+  try { return await fn(); } catch (e) { console.error(e); toast(traducir(String(e?.message ?? e)), true); }
 }
 // Trae todas las filas (Supabase devuelve como máximo 1000 por pedido).
 async function fetchAll(build) {
