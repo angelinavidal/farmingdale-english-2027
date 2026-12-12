@@ -317,23 +317,40 @@
     const rowOf = (el) => el.closest("tr[data-it]");
     const pick = async (tr, qty) => {
       const it = items.find((x) => x.id === tr.dataset.it);
-      check(await sb.from("act_requests").insert({ act_id: act.id, item: it.name, item_id: it.id, qty: qty || null, due_at: act.setup_at ?? null,
-        position: items.indexOf(it) }).select("id"));
+      return check(await sb.from("act_requests").insert({ act_id: act.id, item: it.name, item_id: it.id, qty: qty || null, due_at: act.setup_at ?? null,
+        position: items.indexOf(it) }).select("*"))?.[0];
     };
+    // Tildar o destildar actualiza solo ese renglón (sin volver a dibujar la página), así el
+    // cursor sigue donde estaba: al tildar pasa a la cantidad. Un renglón a la vez (sin dobles pedidos).
+    const setRow = (tr, r) => {
+      tr.dataset.rq = r?.id ?? ""; tr.className = r ? r.status : "off";
+      $("[data-pick]", tr).checked = !!r;
+      ["due_at", "status", "note"].forEach((k) => { const el = $(`[data-k=${k}]`, tr); if (el) el.disabled = !r; });
+      const due = $("[data-k=due_at]", tr), st = $("[data-k=status]", tr);
+      if (r) { if (due) due.value = localInput(r.due_at); if (st) st.value = r.status ?? "pendiente"; }
+      else { $("[data-k=qty]", tr).value = ""; if (due) due.value = ""; const n = $("[data-k=note]", tr); if (n) n.value = ""; }
+    };
+    const busy = new WeakSet();
+    const once = async (tr, fn) => { if (busy.has(tr)) return; busy.add(tr); try { await fn(); } finally { busy.delete(tr); $("[data-pick]", tr).checked = !!tr.dataset.rq; } };
     $("#rq-only").onchange = (e) => { A.onlySel = e.target.checked; openAct(act.id); };
-    $$("[data-pick]").forEach((c) => (c.onchange = () => run(async () => {
+    $$("[data-pick]").forEach((c) => (c.onchange = () => run(() => once(rowOf(c), async () => {
       const tr = rowOf(c), rid = tr.dataset.rq;
-      if (c.checked) await pick(tr, $("[data-k=qty]", tr).value.trim());
-      else {
+      if (c.checked) {
+        if (rid) return;
+        const r = await pick(tr, $("[data-k=qty]", tr).value.trim());
+        if (r) { reqs.push(r); setRow(tr, r); const q = $("[data-k=qty]", tr); q.focus(); q.select(); }
+      } else {
         const r = reqs.find((x) => x.id === rid);
         if (r && (r.status !== "pendiente" || r.note) && !confirm(`¿Destildar "${r.item}"? Tiene estado o nota cargados.`)) { c.checked = true; return; }
-        check(await sb.from("act_requests").delete().eq("id", rid));
+        if (rid) check(await sb.from("act_requests").delete().eq("id", rid));
+        reqs.splice(reqs.indexOf(r), r ? 1 : 0); setRow(tr, null);
+        if (A.onlySel) openAct(act.id);
       }
-      openAct(act.id);
-    })));
+    }))));
     $$("tr[data-it] [data-k]").forEach((i) => (i.onchange = () => run(async () => {
       const tr = rowOf(i), rid = tr.dataset.rq, k = i.dataset.k; let v = i.value;
-      if (!rid) { if (k === "qty" && v.trim()) { await pick(tr, v.trim()); openAct(act.id); } return; }   // cantidad en un elemento sin tildar: se tilda
+      // Cantidad en un elemento sin tildar: se tilda ese renglón (el cursor sigue al casillero siguiente).
+      if (!rid) { if (k === "qty" && v.trim()) await once(tr, async () => { if (tr.dataset.rq) return; const r = await pick(tr, v.trim()); if (r) { reqs.push(r); setRow(tr, r); $("[data-k=qty]", tr).value = v.trim(); } }); return; }
       if (k === "due_at") v = fromInput(v); else if (k !== "status") v = v.trim() || null;
       if (k === "item" && !v) { toast("El pedido necesita un nombre.", true); return openAct(act.id); }
       check(await sb.from("act_requests").update({ [k]: v }).eq("id", rid).select("id"));
