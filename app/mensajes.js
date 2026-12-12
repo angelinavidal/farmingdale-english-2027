@@ -241,6 +241,7 @@
     // Mensaje nuevo sobre la pantalla actual (ficha del alumno, Crear…), sin ir a Mensajes.
     composeFor(pre = {}) { if (!isFamily()) run(() => composeStaff(null, pre)); },
     async inbox(el) {
+      M.root = el;
       const list = await loadBox();
       // La conversación abierta se marca como leída al mostrarla: que la lista no la muestre sin leer.
       if (M.conv) list.forEach((c) => { if (c.id === M.conv) c.unread = 0; });
@@ -298,6 +299,16 @@
     },
     calendar: (el) => renderCalendar(el),
   };
+
+  // Llegó un mensaje nuevo (lo detecta el contador del menú): si Mensajes está a la vista y no estás
+  // escribiendo ni buscando, se vuelve a dibujar la lista sin perder dónde estabas.
+  window.addEventListener("msg-changed", () => {
+    const r = M.root;
+    if (!r?.isConnected || !r.offsetParent || !$(".msg-wrap", r)) return;
+    if ($("#msg-txt", r)?.value.trim() || $("#msg-tray", r)?.hidden === false || document.activeElement?.id === "msg-q") return;
+    const top = $(".msg-list", r)?.scrollTop ?? 0;
+    MSG.inbox(r).then(() => { const l = $(".msg-list", r); if (l) l.scrollTop = top; }).catch(() => {});
+  });
 
   const dayLabel = (t) => {
     const d = new Date(t), now = new Date(), y = new Date(now); y.setDate(now.getDate() - 1);
