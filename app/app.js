@@ -56,6 +56,8 @@ const fmt = (n) => (n === null || n === undefined || n === "" ? "" : Number(n).t
 const isLow = (n) => n !== null && n !== undefined && n !== "" && !Number.isNaN(Number(n)) && Number(n) <= 6;
 const grade = (n) => (isLow(n) ? `<span class="low">${fmt(n)}</span>` : fmt(n));
 // Recuperatorio: solo con nota original menor que 7. Para el promedio cuenta la del recuperatorio.
+// Dirección de app.js (para cargar otros scripts de la app desde la planificación).
+const APP_SRC = document.currentScript?.src || location.href;
 const REC_MAX = 7;
 const effScore = (r) => (r?.recovery_score ?? r?.score ?? null);
 // Celda de una nota: si hubo recuperatorio, la original se ve tachada y al lado la que cuenta.
@@ -628,10 +630,13 @@ async function enterPlan(dept = "en") {
   const mine = (pred) => [...new Set(S.access.filter((a) => (a.department ?? "en") === dept && pred(a)).map((a) => levelOf(a.course_id)).filter(Boolean))].sort((x, y) => x - y);
   const view = role === "direccion" || role === "consulta" ? all : mine(() => true);
   const edit = role === "direccion" ? all : role === "docente" ? mine((a) => a.can_edit) : [];
-  const boot = `<script>window.FD_ROLE=${JSON.stringify(role)};window.FD_GRADES=${JSON.stringify(view)};window.FD_EDIT=${JSON.stringify(edit)};</script>`;
+  const boot = `<script>window.FD_ROLE=${JSON.stringify(role)};window.FD_GRADES=${JSON.stringify(view)};window.FD_EDIT=${JSON.stringify(edit)};window.FD_DEPT=${JSON.stringify(dept)};window.FD_ME=${JSON.stringify(S.user?.id ?? null)};</script>`;
+  // Comentarios de Dirección sobre la hoja (052): una capa encima, sin tocar la planificación.
+  const notes = `<script src="${new URL("plan_notas.js", APP_SRC).href}"></script>`;
   // Se pasa antes que cualquier script de la aplicación.
   if (es) html = window.PLAN_ES(html).html;
-  f.srcdoc = html.replace(/<html([^>]*)>/i, (m, attrs) => `<html${attrs}>${boot}`);
+  html = html.replace(/<html([^>]*)>/i, (m, attrs) => `<html${attrs}>${boot}`);
+  f.srcdoc = /<\/body>/i.test(html) ? html.replace(/<\/body>/i, `${notes}</body>`) : html + notes;
 }
 // Antes de salir de Planificación, guarda lo que quedó pendiente.
 async function flushPlan() {
