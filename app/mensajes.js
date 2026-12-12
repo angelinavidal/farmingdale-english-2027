@@ -5,7 +5,7 @@
  * quien la escribió (y Dirección, que ve todo). Acá solo se arma la pantalla. */
 "use strict";
 (function () {
-  const M = { box: "inbox", unreadOnly: false, conv: null, q: "", onlyMine: false, calMonth: null, calCourse: "" };
+  const M = { box: "inbox", unreadOnly: false, lateOnly: false, wait: {}, conv: null, q: "", onlyMine: false, calMonth: null, calCourse: "" };
   const fa = () => sb.schema("familias");
   // Envíos con límite de tiempo: si la conexión o la sesión quedan colgadas, la pantalla no se queda tildada.
   // Al vencer se cancela el pedido, para que no salga más tarde por su cuenta.
@@ -242,12 +242,16 @@
     composeFor(pre = {}) { if (!isFamily()) run(() => composeStaff(null, pre)); },
     async inbox(el) {
       M.root = el;
-      const list = await loadBox();
+      // Conversaciones con familias que esperan respuesta del colegio (vencen a las 24 h hábiles).
+      const [list, waiting] = await Promise.all([loadBox(), isFamily() ? [] : fa().rpc("unanswered").then((r) => r.data ?? [], () => [])]);
+      M.wait = Object.fromEntries(waiting.map((w) => [w.id, w]));
+      const lateN = waiting.filter((w) => w.overdue).length;
       // La conversación abierta se marca como leída al mostrarla: que la lista no la muestre sin leer.
       if (M.conv) list.forEach((c) => { if (c.id === M.conv) c.unread = 0; });
       const q = norm(M.q.trim());
       let shown = q ? list.filter((c) => norm(`${c.subject} ${c.title} ${c.student_name} ${c.last_body}`).includes(q)) : list;
       if (M.unreadOnly) shown = shown.filter((c) => c.unread);
+      if (M.lateOnly) shown = shown.filter((c) => M.wait[c.id]).sort((a, b) => String(M.wait[a.id].waiting_since).localeCompare(String(M.wait[b.id].waiting_since)));
       if (M.conv && !list.some((c) => c.id === M.conv)) M.conv = null;
       const narrow = isFamily() || window.innerWidth < 800;
       const unreadN = M.box === "inbox" ? list.filter((c) => c.unread).length : 0;
@@ -257,8 +261,11 @@
         const g = groups ? groupOf(c.last_at) : "";
         const head = g && g !== last ? `<div class="msg-group">${g}</div>` : "";
         last = g;
-        const tag = M.box === "scheduled" ? `<span class="msg-tag info">Programado${c.pending_at ? " " + when(c.pending_at) : ""}</span>` : M.box === "drafts" ? `<span class="msg-tag warn">Borrador</span>` : "";
-        return `${head}<button class="msg-item ${c.id === M.conv ? "on" : ""} ${c.unread ? "unread" : ""}" data-conv="${c.id}">
+        const w = M.box === "inbox" ? M.wait[c.id] : null;
+        const late = w ? (w.overdue ? `<span class="msg-tag late" title="La familia escribió ${esc(full(w.waiting_since))} y nadie respondió">Sin responder · ${esc(waitTxt(w.waiting_since))}</span>`
+          : `<span class="msg-tag wait" title="Vence ${esc(full(w.due_at))}">Esperando respuesta</span>`) : "";
+        const tag = late + (M.box === "scheduled" ? `<span class="msg-tag info">Programado${c.pending_at ? " " + when(c.pending_at) : ""}</span>` : M.box === "drafts" ? `<span class="msg-tag warn">Borrador</span>` : "");
+        return `${head}<button class="msg-item ${c.id === M.conv ? "on" : ""} ${c.unread ? "unread" : ""} ${w?.overdue ? "late" : ""}" data-conv="${c.id}">
           ${avatar(c)}
           <span class="msg-item-main">
             <span class="msg-item-top"><span class="msg-who">${esc(c.title)}</span><span class="msg-when">${when(c.pending_at ?? c.last_at)}</span></span>
@@ -272,17 +279,18 @@
         <aside class="msg-side">
           <div class="msg-side-head"><h2>Mensajes</h2>${canWrite() ? `<button class="primary msg-new" id="msg-new">${ICON.plus}Nuevo mensaje</button>` : ""}</div>
           <label class="msg-search">${ICON.search}<input id="msg-q" placeholder="Buscar por ${isFamily() ? "asunto o persona" : "familia, alumno o asunto"}" value="${esc(M.q)}"></label>
-          <div class="msg-chips">${BOXES().map(([k, l]) => `<button data-box="${k}" class="${M.box === k && !(k === "inbox" && M.unreadOnly) ? "on" : ""}">${k === "inbox" ? "Todos" : l}</button>`
-              + (k === "inbox" ? `<button data-box="unread" class="${M.box === "inbox" && M.unreadOnly ? "on" : ""}">Sin leer${unreadN ? `<b>${unreadN}</b>` : ""}</button>` : "")).join("")}</div>
+          <div class="msg-chips">${BOXES().map(([k, l]) => `<button data-box="${k}" class="${M.box === k && !(k === "inbox" && (M.unreadOnly || M.lateOnly)) ? "on" : ""}">${k === "inbox" ? "Todos" : l}</button>`
+              + (k === "inbox" ? `<button data-box="unread" class="${M.box === "inbox" && M.unreadOnly ? "on" : ""}">Sin leer${unreadN ? `<b>${unreadN}</b>` : ""}</button>`
+                + (isFamily() ? "" : `<button data-box="late" class="late ${M.box === "inbox" && M.lateOnly ? "on" : ""}" title="Mensajes de familias que esperan respuesta del colegio">Sin responder${lateN ? `<b>${lateN}</b>` : ""}</button>`) : "")).join("")}</div>
           ${isDirRole() ? `<div class="msg-dir"><label class="msg-switch"><input type="checkbox" id="msg-mine" ${M.onlyMine ? "checked" : ""}><span></span>Solo donde me copiaron</label>
             <button class="link" id="msg-export-all" title="Descarga todos los mensajes en un archivo para Excel">Exportar todo</button></div>` : ""}
-          <div class="msg-list">${items || `<p class="msg-none">${q ? "No hay resultados para esa búsqueda." : M.unreadOnly ? "No tenés mensajes sin leer." : M.box === "inbox" ? "No hay mensajes ni comunicados." : M.box === "announcements" ? "No hay comunicados." : M.box === "scheduled" ? "No hay mensajes programados." : "No hay borradores."}</p>`}</div>
+          <div class="msg-list">${items || `<p class="msg-none">${q ? "No hay resultados para esa búsqueda." : M.lateOnly ? "Ninguna familia está esperando respuesta." : M.unreadOnly ? "No tenés mensajes sin leer." : M.box === "inbox" ? "No hay mensajes ni comunicados." : M.box === "announcements" ? "No hay comunicados." : M.box === "scheduled" ? "No hay mensajes programados." : "No hay borradores."}</p>`}</div>
         </aside>
         <section class="msg-main" id="msg-main">${M.conv ? `<p class="hint" style="padding:1rem">Cargando…</p>` : `<div class="msg-empty">${ICON.send}<b>Elegí una conversación</b>${canWrite() ? "o escribí un mensaje nuevo." : ""}</div>`}</section>
         ${narrow ? "" : `<aside class="msg-info" id="msg-info"></aside>`}
       </div></div>`;
       $$("[data-box]", el).forEach((b) => (b.onclick = () => {
-        M.unreadOnly = b.dataset.box === "unread"; M.box = M.unreadOnly ? "inbox" : b.dataset.box; M.conv = null; MSG.inbox(el);
+        const k = b.dataset.box; M.unreadOnly = k === "unread"; M.lateOnly = k === "late"; M.box = ["unread", "late"].includes(k) ? "inbox" : k; M.conv = null; MSG.inbox(el);
       }));
       $$("[data-conv]", el).forEach((b) => (b.onclick = () => { M.conv = b.dataset.conv; MSG.inbox(el); }));
       let t; $("#msg-q", el).oninput = (e) => { clearTimeout(t); t = setTimeout(() => { M.q = e.target.value; MSG.inbox(el).then(() => { const i = $("#msg-q", el); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }); }, 300); };
@@ -293,6 +301,8 @@
       else { const i = $("#msg-info", el); if (i) i.innerHTML = `<p class="msg-none">Elegí una conversación para ver sus detalles.</p>`; }
       window.dispatchEvent(new CustomEvent("msg-unread"));
     },
+    // Abre la bandeja filtrada en "Sin responder" (desde la campanita o el inicio).
+    showLate() { M.box = "inbox"; M.unreadOnly = false; M.lateOnly = true; M.conv = null; },
     async unread() {
       const list = check(await fa().rpc("inbox", { p_box: "inbox" })) ?? [], ann = check(await fa().rpc("inbox", { p_box: "announcements" })) ?? [];
       return [...list, ...ann].reduce((a, c) => a + (c.unread || 0), 0);
@@ -317,6 +327,8 @@
     const s = d.toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long", ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) });
     return s[0].toUpperCase() + s.slice(1);
   };
+  // Cuánto hace que la familia espera: "3 h", "2 días".
+  const waitTxt = (t) => { const h = Math.max(1, Math.round((Date.now() - new Date(t)) / 3600000)); return h < 48 ? `${h} h` : `${Math.round(h / 24)} días`; };
   const hhmm = (t) => new Date(t).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" });
 
   async function renderThread(root, el, conv) {
@@ -368,6 +380,9 @@
           </div></div></div>
       <div class="msg-body" id="msg-body">${bubbles}
         ${reads ? `<div class="msg-reads ${!fam && th.reads.readers?.length ? "click" : ""}" id="msg-reads">${reads}</div>` : ""}</div>
+      ${!fam && M.wait[th.id] ? `<div class="msg-waitbar ${M.wait[th.id].overdue ? "late" : ""}">${M.wait[th.id].overdue
+          ? `<b>Sin responder hace ${esc(waitTxt(M.wait[th.id].waiting_since))}.</b> La familia escribió ${esc(full(M.wait[th.id].waiting_since))} y venció el plazo de 24 h hábiles.`
+          : `<b>La familia espera respuesta.</b> Escribió ${esc(full(M.wait[th.id].waiting_since))}; el plazo de 24 h hábiles vence ${esc(full(M.wait[th.id].due_at))}.`}</div>` : ""}
       ${th.can_post ? `<div class="msg-reply"><div class="msg-box">
           <textarea id="msg-txt" rows="2" placeholder="${th.kind === "announcement" ? "Agregar un mensaje al comunicado…" : "Escribí una respuesta…"}"></textarea>
           <div class="att-tray" id="msg-tray" hidden></div>

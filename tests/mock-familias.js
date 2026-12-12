@@ -135,6 +135,22 @@
   function msgRpc(f, args, ctx) {
     const role = ctx.me().role, now = new Date().toISOString(), conv = (id) => F("conversations").find((c) => c.id === id);
     const fail = (m) => ({ data: null, error: { message: m } });
+    if (f === "unanswered") {
+      // Igual que familias.unanswered() (053), pero con 24 h hábiles simplificadas: salta sábados y domingos.
+      if (role === "familia") return { data: [] };
+      const due = (t) => { let d = new Date(t), left = 24 * 3600e3; while (left > 0) { const day = d.getDay(), eod = new Date(d); eod.setHours(24, 0, 0, 0);
+        if (day === 0 || day === 6) { d = eod; continue; } const step = Math.min(left, eod - d); d = new Date(+d + step); left -= step; } return d.toISOString(); };
+      const out = F("conversations").filter((c) => c.kind === "direct" && c.family_id && (role === "direccion" || amMember(ctx, c))).map((c) => {
+        const live = F("messages").filter((m) => m.conversation_id === c.id && m.status !== "draft" && m.send_at <= now).sort((a, b) => (a.send_at < b.send_at ? -1 : 1));
+        const lastStaff = live.filter((m) => !isFamUser(m.author_id)).at(-1)?.send_at ?? "";
+        const since = live.find((m) => isFamUser(m.author_id) && m.send_at > lastStaff)?.send_at;
+        if (!since) return null;
+        const d = due(since);
+        return { id: c.id, title: "Familia " + (F("families").find((x) => x.id === c.family_id)?.name ?? ""), subject: c.subject,
+          student_name: T.students.find((s) => s.id === c.student_id)?.full_name ?? null, waiting_since: since, due_at: d, overdue: d <= now, am_member: amMember(ctx, c) };
+      }).filter(Boolean).sort((a, b) => (a.waiting_since < b.waiting_since ? -1 : 1));
+      return { data: out };
+    }
     if (f === "inbox") {
       const box = args.p_box;
       const out = F("conversations").filter((c) => canSee(ctx, c) && (!args.p_only_mine || amMember(ctx, c))).map((c) => {

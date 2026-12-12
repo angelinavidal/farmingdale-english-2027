@@ -82,7 +82,7 @@
   function paintSide() {
     const favs = favorites().filter((k) => target(k));
     const item = (k, l) => { const lb = label(k, l);
-      return `<button class="sn-item ${active === k ? "on" : ""}" data-nav="${k}" title="${esc(lb)}">${ic(k.startsWith("f:") ? k.slice(2) : k)}<span class="sn-t">${esc(lb)}</span>${k === "mensajes" ? '<em class="sn-count" data-unread hidden></em>' : ""}</button>`; };
+      return `<button class="sn-item ${active === k ? "on" : ""}" data-nav="${k}" title="${esc(lb)}">${ic(k.startsWith("f:") ? k.slice(2) : k)}<span class="sn-t">${esc(lb)}</span>${k === "mensajes" ? '<em class="sn-count sn-late" data-late hidden title="Mensajes de familias sin responder hace más de 24 h hábiles"></em><em class="sn-count" data-unread hidden></em>' : ""}</button>`; };
     const favHtml = favs.length ? `<div class="sn-group">Favoritos</div>${favs.map((k) => item(k, labelOf(k))).join("")}` : "";
     const groups = favHtml + NAV.map(([g, items]) => {
       const its = items.filter(([k]) => target(k) && !favs.includes(k));
@@ -113,12 +113,14 @@
   function paintUnread(force) {
     alerts(force).then((a) => {
       // Si llegó algo nuevo (una conversación sin leer que no estaba), se avisa a Mensajes para que actualice la lista.
-      const keys = a.convs.map((c) => c.id + "|" + c.last_at);
+      const keys = [...a.convs.map((c) => c.id + "|" + c.last_at), ...a.overdue.map((c) => "late|" + c.id)];
       if (seen && keys.some((k) => !seen.has(k))) window.dispatchEvent(new CustomEvent("msg-changed"));
       seen = new Set(keys);
       $$("[data-unread]").forEach((el) => { el.textContent = a.unread; el.hidden = !a.unread; });
       $$(".nx-bell-n").forEach((b) => { b.textContent = a.total; b.hidden = !a.total; });
+      $$("[data-late]").forEach((el) => { el.textContent = a.overdue.length; el.hidden = !a.overdue.length; });
       const n = $("#nx-unread"); if (n) n.textContent = a.unread;
+      const l = $("#nx-late"); if (l) { l.textContent = a.overdue.length; l.closest("button")?.classList.toggle("late", a.overdue.length > 0); }
     });
   }
   // El número de sin leer se vuelve a contar al leer una conversación, al volver a esta pestaña
@@ -163,11 +165,13 @@
   let alertCache = null, alertAt = 0;
   async function alerts(force) {
     if (!force && alertCache && Date.now() - alertAt < 60000) return alertCache;
-    const out = { unread: 0, convs: [], late: 0, total: 0 };
+    const out = { unread: 0, convs: [], late: 0, total: 0, overdue: [] };
     try {
       if (target("mensajes")) {
         const fa = sb.schema("familias");
-        const [a, b] = await Promise.all([fa.rpc("inbox", { p_box: "inbox" }), fa.rpc("inbox", { p_box: "announcements" })]);
+        const [a, b, w] = await Promise.all([fa.rpc("inbox", { p_box: "inbox" }), fa.rpc("inbox", { p_box: "announcements" }),
+          S.profile?.role === "familia" ? { data: [] } : fa.rpc("unanswered")]);
+        out.overdue = (w.data ?? []).filter((x) => x.overdue);
         const rows = [...(a.data ?? []), ...(b.data ?? [])].filter((c) => c.unread).sort((x, y) => String(y.last_at ?? "").localeCompare(String(x.last_at ?? "")));
         out.unread = rows.reduce((n, c) => n + c.unread, 0); out.convs = rows.slice(0, 6);
       }
@@ -177,7 +181,7 @@
         out.late = r.count ?? 0;
       }
     } catch { /* sin conexión: se muestra lo que haya */ }
-    out.total = out.unread + out.late;
+    out.total = out.unread + out.late + out.overdue.length;
     alertCache = out; alertAt = Date.now();
     return out;
   }
@@ -241,13 +245,18 @@
   }
   async function paintBell(pop) {
     const a = await alerts(true), list = $(".nx-bell-list", pop);
+    const lateRow = (c) => `<button class="nx-pop-it late" data-bconv="${c.id}">${ic("mensajes")}<span><b>${esc(c.title)}</b><small>${esc(c.subject)} · sin responder desde ${ago(c.waiting_since)}</small></span><em>!</em></button>`;
     const rows = [
+      ...(a.overdue.length ? [`<div class="nx-pop-sub late">Familias esperando respuesta (más de 24 h hábiles)</div>`, ...a.overdue.slice(0, 5).map(lateRow),
+        ...(a.overdue.length > 5 ? [`<button class="nx-pop-it" data-blate>${ic("mensajes")}<span><b>Ver las ${a.overdue.length}</b><small>Mensajes › Sin responder</small></span></button>`] : [])] : []),
+      ...(a.overdue.length && a.convs.length ? [`<div class="nx-pop-sub">Sin leer</div>`] : []),
       ...a.convs.map((c) => `<button class="nx-pop-it" data-bconv="${c.id}">${ic("mensajes")}<span><b>${esc(c.title)}</b><small>${esc(c.subject)} · ${ago(c.last_at)}</small></span><em>${c.unread}</em></button>`),
       ...(a.late ? [`<button class="nx-pop-it" data-badm>${ic("admisiones")}<span><b>Consultas de admisión sin responder</b><small>Hace más de 7 días en Consulta</small></span><em>${a.late}</em></button>`] : []),
     ];
     list.innerHTML = rows.join("") || '<p class="nx-pop-empty">No tenés avisos nuevos.</p>';
     $$("[data-bconv]", list).forEach((b) => (b.onclick = () => { closePops(); navigate("mensajes", { conv: b.dataset.bconv }); }));
     $("[data-badm]", list)?.addEventListener("click", () => { closePops(); navigate("admisiones"); });
+    $("[data-blate]", list)?.addEventListener("click", () => { closePops(); window.MSG?.showLate(); navigate("mensajes"); });
     paintUnread();
   }
   const closePops = () => $$(".nx-pop.on").forEach((p) => p.classList.remove("on"));
@@ -346,11 +355,12 @@
       <div class="nx-hello"><div><h1>${hi}${first ? ", " + esc(first) : ""}</h1><p>${esc(day[0].toUpperCase() + day.slice(1))}${term ? " · " + term : ""}</p></div><div class="nx-actions">${actionsHtml("hub")}</div></div>
       <div class="nx-sect">Favoritos</div>${favs.length ? `<div class="nx-recent">${favs.map((k) => `<button data-nav="${k}">${ic(k.startsWith("f:") ? k.slice(2) : k)}<b>${esc(labelOf(k))}</b><svg viewBox="0 0 24 24" aria-hidden="true">${P.right}</svg></button>`).join("")}</div>` : '<p class="nx-hint">Tocá la ☆ al lado del título de cualquier sección para tenerla acá y arriba del menú.</p>'}
       ${rec.length ? `<div class="nx-sect">Seguir donde estabas</div><div class="nx-recent">${rec.map((k) => `<button data-nav="${k}">${ic(k.startsWith("f:") ? k.slice(2) : k)}<b>${esc(labelOf(k))}</b><svg viewBox="0 0 24 24" aria-hidden="true">${P.right}</svg></button>`).join("")}</div>` : ""}
-      ${target("mensajes") ? `<div class="nx-sect">Para atender</div><div class="nx-todo"><button data-nav="mensajes"><span class="nx-tile t2">${ic("mensajes")}</span><span><b>Mensajes sin leer</b><small>Familias y personal del colegio</small></span><em id="nx-unread">…</em></button></div>` : ""}
+      ${target("mensajes") ? `<div class="nx-sect">Para atender</div><div class="nx-todo"><button data-nav="mensajes"><span class="nx-tile t2">${ic("mensajes")}</span><span><b>Mensajes sin leer</b><small>Familias y personal del colegio</small></span><em id="nx-unread">…</em></button>${S.profile?.role === "familia" ? "" : `<button data-late-go><span class="nx-tile t5">${ic("mensajes")}</span><span><b>Familias esperando respuesta</b><small>Mensajes sin responder hace más de 24 h hábiles</small></span><em id="nx-late">…</em></button>`}</div>` : ""}
       <div class="nx-sect">Todas tus secciones</div><div class="nx-areas">${areas}</div>`;
     $$("[data-nav]", home).forEach((b) => (b.onclick = () => navigate(b.dataset.nav)));
+    $("[data-late-go]", home)?.addEventListener("click", () => { window.MSG?.showLate(); navigate("mensajes"); });
     bindActions($(".nx-actions", home));
-    alerts().then((a) => { const el = $("#nx-unread"); if (el) el.textContent = a.unread; });
+    paintUnread();
   }
   const baseHub = window.enterHub;
   window.enterHub = function () {
