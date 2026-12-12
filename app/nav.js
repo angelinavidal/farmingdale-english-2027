@@ -109,12 +109,20 @@
     $("#sn-mini", side).onclick = () => { localStorage.setItem("nx-mini", mini() ? "0" : "1"); document.body.classList.toggle("side-mini", mini()); paintSide(); };
     paintUnread();
   }
-  function paintUnread() {
-    alerts().then((a) => {
+  function paintUnread(force) {
+    alerts(force).then((a) => {
       $$("[data-unread]").forEach((el) => { el.textContent = a.unread; el.hidden = !a.unread; });
       $$(".nx-bell-n").forEach((b) => { b.textContent = a.total; b.hidden = !a.total; });
+      const n = $("#nx-unread"); if (n) n.textContent = a.unread;
     });
   }
+  // El número de sin leer se vuelve a contar al leer una conversación, al volver a esta pestaña
+  // y cada minuto (solo si la pestaña está a la vista).
+  let unreadT;
+  const recount = () => { clearTimeout(unreadT); unreadT = setTimeout(() => { if (S.user) paintUnread(true); }, 250); };
+  window.addEventListener("msg-unread", recount);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) recount(); });
+  setInterval(() => { if (!document.hidden) recount(); }, 60000);
   async function navigate(key, opts = {}) {
     const t = target(key); if (!t) return;
     await flushPlan();
