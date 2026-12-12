@@ -129,6 +129,8 @@
     if (tries > 0) setTimeout(() => whenReady(ready, run, tries - 1), 100);
   }
   const clickSel = (sel) => ({ ready: () => $(sel), run: (el) => el.click() });
+  // Para la ficha 360° (ficha.js).
+  window.NXNAV = { navigate: (k, o) => navigate(k, o), whenReady: (r, f) => whenReady(r, f), target: (k) => target(k) };
 
   // ---------- favoritos (por usuario, en este navegador) ----------
   const favKey = () => "nx-fav-" + (S.user?.id ?? "");
@@ -336,7 +338,7 @@
     try {
       const st = await fetchAll(() => sb.from("students").select("id, full_name, course_id").eq("active", true).order("full_name"));
       const cn = (id) => S.courses?.find((c) => c.id === id)?.name ?? id;
-      for (const s of st) out.push(["Alumnos", "fam", s.full_name, cn(s.course_id), () => openStudent(s)]);
+      for (const s of st) out.push(["Alumnos", "fam", s.full_name, cn(s.course_id) + (staff() ? " · Ficha" : ""), () => openStudent(s)]);
       if (staff() && target("f:fam")) {
         const fams = await fetchAll(() => sb.schema("familias").from("families").select("id, name").order("name"));
         for (const f of fams) out.push(["Familias", "admin", "Familia " + f.name, "Legajos", () => navigate("f:fam", { query: f.name })]);
@@ -345,6 +347,7 @@
     return out;
   }
   function openStudent(s) {
+    if (staff() && window.FICHA) return window.FICHA.open(s);
     if (staff() && target("f:fam")) return navigate("f:fam", { student: s.id });
     if (target("eval")) return navigate("eval", { then: { ready: () => !$("#view-app").hidden && S.students?.length && S.courses?.some((c) => c.id === s.course_id), run: () => openFicha(s.id, s.course_id, "general") } });
     if (target("f:fam")) return navigate("f:fam", { query: s.full_name });

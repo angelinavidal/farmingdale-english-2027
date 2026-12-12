@@ -291,7 +291,7 @@
           <span class="spacer"></span>${chip(st)} <span class="chip">${ACAD[rec.academic_status ?? "active"]}</span></div>
         ${st === "observed" ? `<p class="banner">Observación de Dirección: ${esc(rec.review_note)}</p>` : ""}
         ${limits.length ? `<p class="banner restr-banner">🔒 Comunicación con restricciones · ${limits.join(" · ")} <button class="link" data-sec="1">Ver</button></p>` : ""}
-        <div class="leg-head" style="margin-top:.8rem">${bar(m.pct)}<span class="spacer"></span><button data-att ${sectionOn("fam_asis") ? "" : "hidden"}>Ver asistencia</button> ${actions}</div></div>
+        <div class="leg-head" style="margin-top:.8rem">${bar(m.pct)}<span class="spacer"></span><button data-ficha="${s.id}" ${window.FICHA ? "" : "hidden"}>Ficha 360°</button> <button data-att ${sectionOn("fam_asis") ? "" : "hidden"}>Ver asistencia</button> ${actions}</div></div>
       <div class="leg-secs">${SECS.map((n, i) => `<button data-sec="${i}" class="${i === L.sec ? "on" : ""}">${n}${i < 5 ? (m.pending.some((p) => p.s === i) ? ' <i class="leg-dot">●</i>' : ' <i class="leg-ok">✓</i>') : ""}</button>`).join("")}</div>
       <div class="leg-layout"><div id="lg-body"></div><aside>
         <div class="panel"><h2>Responsables</h2>${gs.map((g) => `<p>${esc(g.last_name)}, ${esc(g.first_name)}<br>${role(g, "emergency") ? '<span class="chip alert" title="Emergencia">E</span>' : ""}${withUser.has(g.id) ? '<span class="chip ok" title="Con cuenta">U</span>' : ""}${role(g, "can_pick_up") ? '<span class="chip info" title="Puede retirar">R</span>' : ""}</p>`).join("") || '<p class="hint">Sin cargar</p>'}
@@ -299,6 +299,7 @@
         <div class="panel"><h2>Pendiente (${m.pending.length})</h2>${m.pending.length ? `<ul>${m.pending.map((p) => `<li><button class="link" data-sec="${p.s}">${esc(p.label)}</button></li>`).join("")}</ul>` : '<p class="hint">Nada pendiente.</p>'}</div>
       </aside></div>`;
     $("#lg-back").onclick = () => { F.famStudent = null; X().renderFam(); };
+    $("[data-ficha]")?.addEventListener("click", () => window.FICHA?.open(s));
     $("[data-att]").onclick = () => { F.tab = "asis"; F.view = "cal"; F.course = s.course_id; F.calWho = s.id; $$("[data-fam-tab]").forEach((x) => x.classList.toggle("active", x.dataset.famTab === "asis")); X().renderFam(); };
     $$("#fam-main [data-sec]").forEach((b) => (b.onclick = () => { L.sec = Number(b.dataset.sec); X().renderFam(); }));
     $$("[data-state]").forEach((b) => (b.onclick = () => run(async () => {
