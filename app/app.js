@@ -607,6 +607,7 @@ function planClient(dept) {
 async function enterPlan(dept = "en") {
   setDept(dept);
   show("plan");
+  fitPlanFrame(); setTimeout(fitPlanFrame, 60); setTimeout(fitPlanFrame, 400);   // después de que se dibuja la barra de arriba
   paintWho();
   $("#view-plan .brand-name").textContent = dept === "es" ? "Planificación" : "Curriculum & Planning";
   window.FD_SB = planClient(dept);
@@ -638,6 +639,14 @@ async function enterPlan(dept = "en") {
   html = html.replace(/<html([^>]*)>/i, (m, attrs) => `<html${attrs}>${boot}`);
   f.srcdoc = /<\/body>/i.test(html) ? html.replace(/<\/body>/i, `${notes}</body>`) : html + notes;
 }
+// La planificación ocupa justo el alto que queda visible (con o sin el aviso "Viendo como" arriba):
+// así su barra de comentarios y sus botones de abajo siempre se ven.
+function fitPlanFrame() {
+  const f = $("#plan-frame"); if (!f || $("#view-plan")?.hidden) return;
+  const top = f.getBoundingClientRect().top + window.scrollY;
+  f.style.setProperty("height", Math.max(320, window.innerHeight - top) + "px", "important");
+}
+addEventListener("resize", () => fitPlanFrame());
 // Antes de salir de Planificación, guarda lo que quedó pendiente.
 async function flushPlan() {
   try { await $("#plan-frame").contentWindow?.FD_FLUSH?.(); } catch { /* sin planificación abierta */ }
