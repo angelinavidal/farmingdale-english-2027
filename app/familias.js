@@ -858,7 +858,15 @@
     const [cfg, off] = await Promise.all([settings(), daysOff()]);
     const dir = isDir();
     const y = F.date.slice(0, 4);
+    const dis = dir ? "" : "disabled";
+    const tr = (n) => `<div class="row"><b style="min-width:8rem">${["", "1.er", "2.º", "3.er"][n]} trimestre</b><label>Desde <input type="date" id="cy-t${n}s" value="${cfg[`t${n}_start`] ?? ""}" ${dis}></label><label>Hasta <input type="date" id="cy-t${n}e" value="${cfg[`t${n}_end`] ?? ""}" ${dis}></label></div>`;
     box().innerHTML = `
+      <div class="panel"><h2>Ciclo lectivo y trimestres</h2>
+        <p class="hint">${dir ? "Solo Dirección puede cambiarlo." : "Lo define Dirección."} Con estas fechas Inicio muestra el trimestre en curso o el receso, y Evaluación abre en el trimestre actual. El año aparece en el menú, los boletines y las exportaciones.</p>
+        <div class="row"><label>Ciclo lectivo <input id="cy-year" type="number" min="2020" max="2100" value="${cfg.school_year ?? window.CAL?.year ?? ""}" style="max-width:7rem" ${dis}></label></div>
+        ${tr(1)}${tr(2)}${tr(3)}
+        ${dir ? `<button class="primary" id="cy-save">Guardar</button>` : ""}
+      </div>
       <div class="fam-grid two">
         <div class="panel"><h2>Días sin clase</h2>
           <p class="hint">Feriados, jornadas y vacaciones. No se carga asistencia y no cuentan como días de clase.</p>
@@ -889,6 +897,21 @@
       if (rows.length) check(await fa().from("days_off").upsert(rows));
       toast(`${rows.length} días sin clase agregados`); renderFam();
     });
+    $("#cy-save")?.addEventListener("click", () => run(async () => {
+      const year = Number($("#cy-year").value), row = { school_year: year };
+      if (!(year >= 2020 && year <= 2100)) return toast("Revisá el año del ciclo.", true);
+      for (const n of [1, 2, 3]) {
+        const a = $(`#cy-t${n}s`).value || null, b = $(`#cy-t${n}e`).value || null;
+        if (!a !== !b) return toast(`Completá las dos fechas del ${n}.º trimestre (o dejá las dos vacías).`, true);
+        if ((a && a.slice(0, 4) !== String(year)) || (b && b.slice(0, 4) !== String(year))) return toast(`Las fechas del ${n}.º trimestre tienen que ser del ${year}.`, true);
+        if (a && b < a) return toast(`En el ${n}.º trimestre la fecha final es anterior a la inicial.`, true);
+        if (n > 1 && a && row[`t${n - 1}_end`] && a <= row[`t${n - 1}_end`]) return toast(`El ${n}.º trimestre tiene que empezar después de que termine el anterior.`, true);
+        row[`t${n}_start`] = a; row[`t${n}_end`] = b;
+      }
+      check(await fa().from("settings").update(row).eq("id", 1));
+      await window.loadCalendar?.();
+      toast("Guardado"); renderFam();
+    }));
     $$("[data-deloff]").forEach((b) => (b.onclick = () => run(async () => { check(await fa().from("days_off").delete().eq("date", b.dataset.deloff)); renderFam(); })));
     $("#st-save")?.addEventListener("click", () => run(async () => {
       check(await fa().from("settings").update({ late_weight: Number($("#st-late").value), early_weight: Number($("#st-early").value),

@@ -93,7 +93,7 @@
     const roleTxt = S.isSuper ? "Super administrador" : S.customRole?.name ?? ROLE_LABEL[role()] ?? "";
     const ini = name.split(/[\s@.]+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
     side.innerHTML = `
-      <button class="sn-school" data-nav="hub" title="Inicio"><img src="img/escudo.png" alt=""><span class="sn-t"><b>Farmingdale College</b><small>Ciclo 2027</small></span></button>
+      <button class="sn-school" data-nav="hub" title="Inicio"><img src="img/escudo.png" alt=""><span class="sn-t"><b>Farmingdale College</b><small>Ciclo ${window.CAL?.year ?? ""}</small></span></button>
       <button class="sn-find" id="sn-find" title="Buscar (Ctrl K)">${ic("search")}<span class="sn-t">Buscar</span><kbd class="sn-t">Ctrl K</kbd></button>
       <nav class="sn-list">${groups}</nav>
       <!-- Achicar/agrandar: arriba de la línea del usuario, separado de "Salir". -->
@@ -365,10 +365,10 @@
     const hi = h < 13 ? "Buen día" : h < 20 ? "Buenas tardes" : "Buenas noches";
     const first = (S.profile?.full_name || "").split(" ")[0];
     const day = now.toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long" });
-    const term = ["", "Primer trimestre", "Segundo trimestre", "Tercer trimestre"][S.term] ?? "";
+    const term = window.CAL?.label(true) ?? "";
     const favs = favorites().filter((k) => target(k));
     home.innerHTML = `
-      <div class="nx-hello"><div><h1>${hi}${first ? ", " + esc(first) : ""}</h1><p>${esc(day[0].toUpperCase() + day.slice(1))}${term ? " · " + term : ""}</p></div><div class="nx-actions">${actionsHtml("hub")}</div></div>
+      <div class="nx-hello"><div><h1>${hi}${first ? ", " + esc(first) : ""}</h1><p>${esc(day[0].toUpperCase() + day.slice(1))}${term ? " · " + esc(term) : ""}</p></div><div class="nx-actions">${actionsHtml("hub")}</div></div>
       <div class="nx-sect">Favoritos</div>${favs.length ? `<div class="nx-recent">${favs.map((k) => `<button data-nav="${k}">${ic(k.startsWith("f:") ? k.slice(2) : k)}<b>${esc(labelOf(k))}</b><svg viewBox="0 0 24 24" aria-hidden="true">${P.right}</svg></button>`).join("")}</div>` : '<p class="nx-hint">Tocá la ☆ al lado del título de cualquier sección para tenerla acá y arriba del menú.</p>'}
       ${rec.length ? `<div class="nx-sect">Seguir donde estabas</div><div class="nx-recent">${rec.map((k) => `<button data-nav="${k}">${ic(k.startsWith("f:") ? k.slice(2) : k)}<b>${esc(labelOf(k))}</b><svg viewBox="0 0 24 24" aria-hidden="true">${P.right}</svg></button>`).join("")}</div>` : ""}
       ${target("mensajes") ? `<div class="nx-sect">Para atender</div><div class="nx-todo"><button data-nav="mensajes"><span class="nx-tile t2">${ic("mensajes")}</span><span><b>Mensajes sin leer</b><small>Familias y personal del colegio</small></span><em id="nx-unread">…</em></button>${S.profile?.role === "familia" ? "" : `<button data-late-go><span class="nx-tile t5">${ic("mensajes")}</span><span><b>Familias esperando respuesta</b><small>Mensajes sin responder hace más de 24 h hábiles</small></span><em id="nx-late">…</em></button>`}${S.profile?.role === "direccion" ? `<button data-flags-go><span class="nx-tile t5">${ic("mensajes")}</span><span><b>Mensajes marcados para revisar</b><small>Detectados por la IA o marcados por el personal</small></span><em id="nx-flags">…</em></button>` : ""}</div>` : ""}
