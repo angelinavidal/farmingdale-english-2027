@@ -170,6 +170,20 @@
     return m < 60 ? `hace ${Math.max(m, 1)} min` : m < 1440 ? `hace ${Math.round(m / 60)} h` : new Date(t).toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit" }); };
 
   // ---------- Crear ----------
+  // Niveles a cargo para eventos (se piden una vez; al llegar se vuelve a dibujar el botón Crear).
+  let levels, levelsFor;
+  function actLevels() {
+    const uid = S.user?.id;
+    if (!uid || role() !== "direccion") return [];
+    if (levelsFor !== uid) {
+      levelsFor = uid; levels = undefined;
+      sb.rpc("act_my_levels").then(({ data }) => {
+        levels = data ?? [];
+        if (levels.length) { paintActions(currentView()); if (currentView() === "hub" && $("#nx-home")) paintHome(); }
+      }, () => (levels = []));
+    }
+    return levels;
+  }
   function createItems() {
     const out = [];
     const write = ["direccion", "preceptoria", "docente"].includes(role());
@@ -177,10 +191,12 @@
       out.push(["mensajes", "Mensaje", "A una familia o al personal", () => navigate("mensajes", { then: clickSel("#msg-new") })]);
       out.push(["mensajes", "Comunicado", "A uno o más cursos", () => navigate("mensajes", { then: { ready: () => $("#msg-new"), run: (b) => { b.click(); whenReady(() => $('#cm-kind [data-k="ann"]'), (x) => x.click()); } } })]);
     }
-    if (target("f:asis")) out.push(["asis", "Asistencia de hoy", "Tomar la lista del curso", () => navigate("f:asis")]);
+    // La lista la toman Dirección y Preceptoría (la base solo les deja cargar a ellas).
+    if (target("f:asis") && staff()) out.push(["asis", "Asistencia de hoy", "Tomar la lista del curso", () => navigate("f:asis")]);
     if (target("eval") && ["direccion", "docente"].includes(role())) out.push(["eval", "Evaluación", "Cargar notas de una evaluación", () => navigate("eval", { then: { ready: () => [...$$("#view-app button")].find((b) => /Cargar evaluación/.test(b.textContent) && b.offsetParent), run: (b) => b.click() } })]);
     if (target("admisiones")) out.push(["admisiones", "Consulta de admisión", "Nueva familia interesada", () => navigate("admisiones", { then: clickSel("#ad-new") })]);
-    if (target("actos")) out.push(["actos", "Evento escolar", "Acto, reunión o salida", () => navigate("actos", { then: clickSel("#ac-new") })]);
+    // Eventos: solo un directivo con niveles a cargo (igual que el botón "+ Nuevo evento").
+    if (target("actos") && role() === "direccion" && actLevels()?.length) out.push(["actos", "Evento escolar", "Acto, reunión o salida", () => navigate("actos", { then: clickSel("#ac-new") })]);
     return out;
   }
 

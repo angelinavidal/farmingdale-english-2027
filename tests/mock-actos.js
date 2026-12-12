@@ -96,6 +96,7 @@
   function rpc(f, a, C) {
     const ok = (data) => ({ data: structuredClone(data), error: null });
     if (f === "act_access") return ok(access(C));
+    if (f === "act_my_levels") return ok(myLevels(C));
     if (f === "act_options") return ok(access(C) ? {
       staff: T.profiles.filter((p) => p.active && p.role && p.role !== "familia").map((p) => ({ id: p.id, name: p.full_name || p.email, role: p.role })).sort((x, y) => x.name.localeCompare(y.name)),
       courses: T.courses.map((c) => ({ id: c.id, name: c.name })), heads: T.act_heads, my_levels: myLevels(C), general: general(C) } : null);
