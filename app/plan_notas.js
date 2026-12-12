@@ -13,32 +13,32 @@
   const BUBBLES = '<svg viewBox="0 0 28 26" aria-hidden="true"><path d="M7 3h14a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4h-8l-6 5 1.5-5H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4z" fill="#fff"/></svg>';
   const css = `
   #fdn-layer{position:absolute;left:0;top:0;width:100%;pointer-events:none;z-index:900}
-  .fdn-pin{position:absolute;width:28px;height:26px;margin:-24px 0 0 -4px;border:0;background:none;padding:0;cursor:pointer;pointer-events:auto;color:#713218;filter:drop-shadow(0 1px 2px rgba(0,0,0,.18));transition:transform .12s}
+  .fdn-pin{position:absolute;width:38px;height:35px;margin:-33px 0 0 -5px;border:0;background:none;padding:0;cursor:pointer;pointer-events:auto;color:#713218;filter:drop-shadow(0 1px 2px rgba(0,0,0,.18));transition:transform .12s}
   .fdn-pin:hover{transform:scale(1.12)}
-  .fdn-pin svg{width:28px;height:26px;stroke:currentColor;stroke-width:1.9;stroke-linejoin:round;stroke-linecap:round}
+  .fdn-pin svg{width:38px;height:35px;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
   .fdn-pin.done{color:#9A9A93;opacity:.55}
-  .fdn-pin i{position:absolute;right:-5px;top:-6px;min-width:15px;height:15px;border-radius:8px;background:#713218;color:#fff;font:600 9.5px/15px Inter,system-ui,sans-serif;font-style:normal;text-align:center;padding:0 3px}
+  .fdn-pin i{position:absolute;right:-6px;top:-7px;min-width:18px;height:18px;border-radius:9px;background:#713218;color:#fff;font:600 11px/18px Inter,system-ui,sans-serif;font-style:normal;text-align:center;padding:0 3px}
   .fdn-pop, .fdn-pop *{box-sizing:border-box;letter-spacing:normal;text-transform:none}
   .fdn-pop button, .fdn-bar button, .fdn-pin{margin:0;min-height:0;box-shadow:none}
-  .fdn-pop{position:absolute;width:300px;background:#fff;border:1px solid #E4E4DF;border-radius:12px;box-shadow:0 12px 32px rgba(28,28,26,.16);pointer-events:auto;font:13.5px/1.45 Inter,system-ui,sans-serif;color:#1C1C1A;z-index:2}
+  .fdn-pop{position:absolute;width:380px;max-width:calc(100vw - 24px);background:#fff;border:1px solid #E4E4DF;border-radius:12px;box-shadow:0 12px 32px rgba(28,28,26,.16);pointer-events:auto;font:15px/1.5 Inter,system-ui,sans-serif;color:#1C1C1A;z-index:2}
   .fdn-pop .fdn-h{display:flex;align-items:center;gap:.4rem;padding:.6rem .8rem;border-bottom:1px solid #F1F1EE;font-weight:600;font-size:12.5px;color:#0B3B37}
   .fdn-pop .fdn-h span{flex:1}
   .fdn-pop .fdn-h button{border:0;background:none;font-size:18px;line-height:1;color:#9A9A93;cursor:pointer;padding:0 .2rem}
-  .fdn-list{max-height:260px;overflow:auto;padding:.3rem .8rem}
+  .fdn-list{max-height:340px;overflow:auto;padding:.3rem .8rem}
   .fdn-msg{padding:.5rem 0;border-top:1px solid #F4F4F1}.fdn-msg:first-child{border-top:0}
-  .fdn-msg b{font-weight:600;font-size:12.5px}.fdn-msg small{color:#9A9A93;font-size:11.5px;margin-left:.3rem}
+  .fdn-msg b{font-weight:600;font-size:13.5px}.fdn-msg small{color:#9A9A93;font-size:11.5px;margin-left:.3rem}
   .fdn-msg p{margin:.2rem 0 0;white-space:pre-wrap}
   .fdn-form{padding:.6rem .8rem .7rem;border-top:1px solid #F1F1EE}
-  .fdn-form textarea{width:100%;box-sizing:border-box;min-height:64px;border:1px solid #E4E4DF;border-radius:8px;padding:.45rem .55rem;font:inherit;resize:vertical;outline:none}
+  .fdn-form textarea{width:100%;box-sizing:border-box;min-height:110px;font-size:15px;border:1px solid #E4E4DF;border-radius:8px;padding:.45rem .55rem;font:inherit;resize:vertical;outline:none}
   .fdn-form textarea:focus{border-color:#713218;box-shadow:0 0 0 3px rgba(113,50,24,.14)}
   .fdn-acts{display:flex;gap:.35rem;align-items:center;margin-top:.45rem}
   .fdn-acts .sp{flex:1}
-  .fdn-btn{border:1px solid #E4E4DF;background:#fff;border-radius:8px;padding:.3rem .65rem;font:500 12.5px Inter,system-ui,sans-serif;cursor:pointer;color:#1C1C1A}
+  .fdn-btn{border:1px solid #E4E4DF;background:#fff;border-radius:8px;padding:.3rem .65rem;font:500 14px Inter,system-ui,sans-serif;cursor:pointer;color:#1C1C1A}
   .fdn-btn.p{background:#713218;border-color:#713218;color:#fff}
   .fdn-btn.l{border:0;background:none;color:#6E6E68;padding:.3rem .3rem}
-  .fdn-bar{position:fixed;right:16px;bottom:16px;z-index:950;display:flex;gap:.4rem;align-items:center;font:500 13px Inter,system-ui,sans-serif}
+  .fdn-bar{position:fixed;right:18px;bottom:18px;z-index:950;display:flex;gap:.4rem;align-items:center;font:500 14.5px Inter,system-ui,sans-serif}
   .fdn-bar button{display:inline-flex;align-items:center;gap:.4rem;border:1px solid #E4E4DF;background:#fff;color:#1C1C1A;border-radius:99px;padding:.42rem .8rem;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.08);font:inherit}
-  .fdn-bar button svg{width:18px;height:16px;stroke:#713218;stroke-width:2;stroke-linejoin:round}
+  .fdn-bar button svg{width:22px;height:20px;stroke:#713218;stroke-width:2;stroke-linejoin:round}
   .fdn-bar button.on{background:#713218;color:#fff;border-color:#713218}.fdn-bar button.on svg{stroke:#fff}
   .fdn-bar .soft{color:#6E6E68}
   body.fdn-placing, body.fdn-placing *{cursor:crosshair!important}
@@ -94,7 +94,9 @@
   function popHtml(id) {
     const r = id === "new" ? null : rows.find((x) => x.id === id);
     const pos = r ?? draft; if (!pos) return "";
-    const left = `calc(${Math.min(pos.x, 70)}% + 26px)`, top = Math.max(0, pos.y - 30);
+    const left = `calc(${Math.min(pos.x, 62)}% + 34px)`;
+    const bottomVis = window.scrollY + window.innerHeight - 16, h = 300;
+    const top = Math.max(window.scrollY + 8, Math.min(pos.y - 34, bottomVis - h));   // siempre a la vista
     const msgs = r ? [r, ...replies(r.id)] : [];
     const mine = (m) => m.created_by === window.FD_ME;
     return `<div class="fdn-pop" style="left:${left};top:${top}px" data-pop>
