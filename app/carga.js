@@ -38,6 +38,7 @@
     });
     const first = track && (method === "GET" || method === "HEAD") ? retry(2) : orig.call(this, input, init);
     if (!track) return first;
+    const quiet = (window.NX_QUIET | 0) > 0;   // consultas de fondo (avisos): sin barra
     // Si el permiso de la sesión (dura 1 hora) venció antes de renovarse solo —pasa al volver de una
     // compu suspendida o de una pestaña en segundo plano—, se renueva en el momento y se repite el pedido.
     // La base rechazó el pedido sin hacer nada, así que repetirlo es seguro.
@@ -51,6 +52,7 @@
       h.set("Authorization", "Bearer " + tok);
       return orig.call(this, input, { ...init, headers: h });
     });
+    if (quiet) return p;
     open++;
     if (!timer) timer = setTimeout(() => { timer = null; if (open) el().classList.add("on"); }, 150);
     p.then(done, done);

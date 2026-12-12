@@ -245,7 +245,7 @@
       // Conversaciones con familias que esperan respuesta del colegio (vencen a las 24 h hábiles).
       const [list, waiting, flags] = await Promise.all([loadBox(), isFamily() ? [] : fa().rpc("unanswered").then((r) => r.data ?? [], () => []),
         isDirRole() ? fa().rpc("flagged_messages", { p_all: M.flagsAll }).then((r) => r.data ?? [], () => []) : []]);
-      M.flags = flags;
+      M.flags = flags; M.list = list;
       const flagN = flags.filter((f) => f.status === "pendiente").length;
       M.wait = Object.fromEntries(waiting.map((w) => [w.id, w]));
       const lateN = waiting.filter((w) => w.overdue).length;
@@ -297,7 +297,7 @@
       $$("[data-box]", el).forEach((b) => (b.onclick = () => {
         const k = b.dataset.box; M.unreadOnly = k === "unread"; M.lateOnly = k === "late"; M.flagsOnly = k === "flags"; M.box = ["unread", "late", "flags"].includes(k) ? "inbox" : k; M.conv = null; MSG.inbox(el);
       }));
-      $$("[data-conv]", el).forEach((b) => (b.onclick = () => { M.conv = b.dataset.conv; MSG.inbox(el); }));
+      $$("[data-conv]", el).forEach((b) => (b.onclick = () => openConv(el, b.dataset.conv)));
       let t; $("#msg-q", el).oninput = (e) => { clearTimeout(t); t = setTimeout(() => { M.q = e.target.value; MSG.inbox(el).then(() => { const i = $("#msg-q", el); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }); }, 300); };
       $("#msg-new", el)?.addEventListener("click", () => (isFamily() ? composeFamily(el) : composeStaff(el)));
       $("#msg-flagall", el)?.addEventListener("change", (e) => { M.flagsAll = e.target.checked; MSG.inbox(el); });
@@ -305,7 +305,7 @@
       $("#msg-export-all", el)?.addEventListener("click", () => run(() => exportCsv(null)));
       if (M.conv) await renderThread(el, $("#msg-main", el), list.find((c) => c.id === M.conv));
       else { const i = $("#msg-info", el); if (i) i.innerHTML = `<p class="msg-none">Elegí una conversación para ver sus detalles.</p>`; }
-      window.dispatchEvent(new CustomEvent("msg-unread"));
+      window.dispatchEvent(new CustomEvent("msg-unread", { detail: { conv: M.conv } }));
     },
     // Abre la bandeja filtrada en "Sin responder" (desde la campanita o el inicio).
     showLate() { M.box = "inbox"; M.unreadOnly = false; M.lateOnly = true; M.flagsOnly = false; M.conv = null; },
@@ -366,10 +366,32 @@
   const waitTxt = (t) => { const h = Math.max(1, Math.round((Date.now() - new Date(t)) / 3600000)); return h < 48 ? `${h} h` : `${Math.round(h / 24)} días`; };
   const hhmm = (t) => new Date(t).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" });
 
+  // Abrir una conversación: solo se carga esa conversación (la lista no se vuelve a pedir ni a dibujar).
+  async function openConv(el, id) {
+    const main = $("#msg-main", el);
+    if (!main || el.querySelector(".msg-wrap.narrow")) { M.conv = id; return MSG.inbox(el); }   // en pantalla angosta la lista se oculta: se dibuja todo
+    M.conv = id;
+    $$("[data-conv]", el).forEach((x) => x.classList.toggle("on", x.dataset.conv === id));
+    $(".msg-wrap", el)?.classList.add("has-conv");
+    const c = (M.list ?? []).find((x) => x.id === id);
+    if (c?.unread) {
+      c.unread = 0;
+      $$(`.msg-item[data-conv="${id}"]`, el).forEach((x) => { x.classList.remove("unread"); x.querySelector(".msg-unread")?.remove(); });
+      const left = M.list.filter((x) => x.unread).length, chip = $('[data-box="unread"] b', el);
+      if (chip) { if (left) chip.textContent = left; else chip.remove(); }
+    }
+    // "Cargando…" solo si tarda (así no parpadea cuando responde rápido).
+    const t = setTimeout(() => { if (M.conv === id) main.innerHTML = `<p class="hint" style="padding:1rem">Cargando…</p>`; }, 250);
+    try { await run(() => renderThread(el, main, c)); } finally { clearTimeout(t); }
+    window.dispatchEvent(new CustomEvent("msg-unread", { detail: { conv: id } }));
+  }
+
   async function renderThread(root, el, conv) {
-    const th = check(await fa().rpc("thread", { p_conv: M.conv }));
+    const convId = M.conv;
+    const th = check(await fa().rpc("thread", { p_conv: convId }));
+    if (M.conv !== convId) return;   // mientras cargaba, se eligió otra conversación
     th.audience_label = deptNames(th.audience_label);
-    await fa().rpc("mark_read", { p_conv: M.conv });
+    await fa().rpc("mark_read", { p_conv: convId });
     // Marcas de esta conversación: Dirección ve todas; el resto del personal, solo las que hizo.
     const flagsOf = {};
     if (!isFamily()) ((await fa().from("message_flags").select("*").eq("conversation_id", th.id)).data ?? [])
