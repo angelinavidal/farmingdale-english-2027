@@ -1,0 +1,334 @@
+<!doctype html><html lang="es-AR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Cambridge Exams · Farmingdale College</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f8;color:#172839;font:15px/1.5 system-ui,sans-serif}aside{background:#102638;color:#fff;padding:28px 22px}aside strong{display:block;letter-spacing:.08em}small{color:#607485}aside small{color:#b0c5d2}nav{display:grid;gap:7px;margin-top:32px}button,select,input,textarea{font:inherit}button,select,input,textarea{border:1px solid #cbd6dd;border-radius:8px;padding:9px 12px;background:white;color:inherit}button{cursor:pointer;font-weight:650}nav button{text-align:left;background:transparent;color:#e3edf1;border-color:transparent}nav button.active{background:#25485a;border-color:#4a7081}main{padding:30px;max-width:1450px;width:100%;min-width:0}header,.bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}header{margin-bottom:22px}h1,h2,h3,p{margin:0 0 12px}h1{font-size:clamp(30px,5vw,52px);line-height:1.08;letter-spacing:-.045em}h2{font-size:21px}.hero{background:linear-gradient(110deg,#15344a,#18665f);color:white;padding:30px;border-radius:18px;margin-bottom:20px}.hero p{margin:12px 0 0;color:#d9efed}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:14px;margin-bottom:20px}.card{padding:19px;background:white;border:1px solid #dde5e9;border-radius:14px;margin-bottom:14px}.grid .card{margin:0}.metric{font-size:30px;font-weight:750;display:block}.primary{background:#17675e;color:white;border-color:#17675e}.table{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left}td,th{padding:11px;border-bottom:1px solid #e5ebef}th{white-space:nowrap;color:#4b6270}.badge{display:inline-block;background:#e7f3ef;color:#235a50;border-radius:20px;padding:3px 10px;font-size:13px}dialog{width:min(740px,94vw);max-height:90vh;border:0;border-radius:16px;padding:24px;color:inherit}dialog::backdrop{background:#102638aa}label{display:grid;gap:4px;font-weight:600}textarea{width:100%;min-height:72px}.muted{color:#506675}.actions{display:flex;gap:8px;flex-wrap:wrap}footer{color:#526a76;font-size:13px;margin-top:20px}@media(min-width:850px){body{display:grid;grid-template-columns:236px 1fr;min-height:100vh}aside{position:sticky;top:0;height:100vh}}@media(max-width:849px){nav{display:flex;flex-wrap:wrap;margin-top:12px}main{padding:18px}}
+</style>
+<style>
+/* Dentro de Student Assessment & Progress: colores de la app y sin el encabezado del colegio. */
+body{background:#f4f6f2;color:#1c2430}aside{background:#fff;color:#1c2430;border-right:1px solid #e2e8e4;padding:20px 16px}aside small{color:#5b6b78}nav button{color:#1c2430}nav button:hover{background:#eef5f3}nav button.active{background:#e6f2ef;border-color:#b9dcd5;color:#0F766E}
+.hero{background:linear-gradient(110deg,#0F766E,#18665f)}.primary{background:#0F766E;border-color:#0F766E}
+@media(min-width:850px){aside{height:auto;min-height:100vh}}
+#saving{font-size:13px;color:#5b6b78}#saving.err{color:#b42318;font-weight:600}
+/* Consulta: solo lectura */
+.ro [data-act=duplicate],.ro [data-act="student:new"],.ro [data-act="paper:new"],.ro [data-act^="paper:"],.ro [data-act=agenda],.ro [data-act="message:new"],.ro [data-act^=import],.ro [data-act=backup],.ro #modal [type=submit],.ro [data-act=addscore],.ro [data-act=removeScore],.ro [data-act^=removePaper]{display:none!important}
+</style>
+<aside><strong>CAMBRIDGE EXAMS</strong><small>Coordinación de Inglés</small><nav id="nav"></nav></aside><main><header><strong>Cohorte</strong><div class="actions"><span id="saving" role="status"></span><select id="year" aria-label="Cohorte"></select><button data-act="duplicate">Nueva cohorte</button><button data-act="backup">Cargar respaldo</button><button onclick="saveBackup()">Descargar respaldo</button></div></header><div id="view"><p class="muted">Cargando…</p></div><footer>Los datos se guardan en el sistema y los ven Dirección y las docentes de Inglés. Los materiales oficiales de Cambridge son de uso interno del colegio.</footer></main><dialog id="modal"></dialog><script>
+// Puente con la app (lo arma app.js: base de datos, archivos y alumnos de Junior 3 a 6).
+const FD = window.parent.CAMB;
+async function openFile(path, name) {
+ try {
+  const url = await FD.url(path);
+  const a = document.createElement('a');
+  a.href = url; a.target = '_blank'; a.rel = 'noopener'; if (name) a.download = name;
+  document.body.append(a); a.click(); a.remove();
+ } catch (e) {
+  alert('No se pudo abrir el archivo: ' + (e?.message || 'no está disponible.'));
+ }
+}
+document.addEventListener('click', event => {
+ const link = event.target.closest('a[data-file]');
+ if (!link) return;
+ event.preventDefault();
+ openFile(link.dataset.file);
+});
+
+'use strict';
+
+const levelSlugs = ['starters', 'movers', 'flyers'];
+const skillSlugs = {'Listening': 'listening', 'Reading & Writing': 'reading-writing', 'Speaking': 'speaking'};
+
+function officialPapers(level, mock, skill) {
+  if (!skillSlugs[skill]) return [];
+  const folder = 'oficial/';
+  if (level === 3) {
+    if (mock !== 0) return [];
+    return [{title: 'Cambridge · muestra oficial gratuita', url: folder + 'key-' + skillSlugs[skill] + '.zip', official: true}];
+  }
+  const volumes = [mock + 1];
+  return volumes.flatMap(volume => {
+    const prefix = levelSlugs[level] + '-v' + volume + '-';
+    const materials = [{title: 'Cambridge · Vol. ' + volume + ' · PDF', url: folder + prefix + skillSlugs[skill] + '.pdf', official: true}];
+    if (skill === 'Listening') {
+      const extension = volume === 1 ? 'mp3' : 'zip';
+      materials.push({title: 'Cambridge · Vol. ' + volume + ' · Audio', url: folder + prefix + 'audio.' + extension, official: true});
+    }
+    return materials;
+  });
+}
+
+const mockSkills = ['Listening', 'Reading & Writing', 'Speaking'];
+
+function papersFor(cohort, level) {
+  return (cohort.papers || []).filter(paper => paper.level === level);
+}
+
+function paperSection(level) {
+  const papers = papersFor(current(), level);
+  const groups = mockExams.map((name, mock) => {
+    const rows = mockSkills.map(skill => {
+      const entries = [...officialPapers(level, mock, skill), ...papers.filter(paper => paper.mock === mock && paper.skill === skill)];
+      const links = entries.map(paper => {
+        const open = paper.url
+          ? (paper.official
+            ? '<a data-file="' + esc(paper.url) + '" href="#">Abrir material</a>'
+            : '<a href="' + esc(paper.url) + '" target="_blank" rel="noopener noreferrer">Abrir enlace</a>')
+          : button('Descargar', 'downloadPaper:' + paper.id);
+        return '<li><strong>' + esc(paper.title) + '</strong> · ' + open + ' ' +
+          (paper.official ? '' : button('Editar', 'paper:' + paper.id)) + '</li>';
+      });
+      return [skill, links.length ? '<ul>' + links.join('') + '</ul>' : '<span class="muted">Sin material cargado</span>'];
+    });
+    return '<h3>' + name + '</h3>' + table(['Habilidad', 'Material'], rows);
+  });
+  return card('Papers para los mocks',
+    '<p class="muted">Adjuntá un archivo o guardá un enlace por habilidad. Los archivos quedan guardados en el sistema para todo el equipo.</p>' +
+    button('Agregar material', 'paper:new', 'primary') + '<p id="paper-status" role="status"></p>' + groups.join(''));
+}
+
+// Archivos de los mocks: en el bucket privado "cambridge", carpeta papers/<id>/.
+const paperPath = paper => 'papers/' + paper.id + '/' + paper.filename.replace(/[^\w.\-]+/g, '_');
+
+function editPaper(id) {
+  const cohort = current();
+  const existing = (cohort.papers || []).find(paper => paper.id === id);
+  if (id !== 'new' && !existing) return;
+  const level = names.indexOf(page);
+  if (level < 0) return;
+  const title = existing ? 'Editar material' : 'Agregar material';
+  $('modal').innerHTML = '<form id="paper-editor"><div class="bar"><h2>' + title +
+    '</h2><button type="button" data-act="close">Cerrar</button></div><div class="grid">' +
+    select('Mock', 'mock', mockExams.map((name, i) => [i, name]), existing?.mock ?? 0) +
+    '<div id="paper-skill"></div>' +
+    field('Título', 'title', existing?.title, 'text', 'required') +
+    '</div>' + field('Enlace al material', 'url', existing?.url, 'url', 'placeholder="https://"') +
+    '<label>Archivo<input type="file" name="file"></label>' +
+    (existing?.filename ? '<p>Archivo actual · ' + esc(existing.filename) + '</p>' : '') +
+    '<p>Podés cargar el paper, el audio, el material de Speaking o la clave como entradas separadas.</p>' +
+    '<p role="alert" id="paper-error"></p><div class="actions"><button class="primary" type="submit">Guardar</button>' +
+    (existing ? '<button type="button" data-act="removePaper:' + existing.id + '">Eliminar material</button>' : '') +
+    '</div></form>';
+  const form = $('paper-editor');
+  const updateSkills = () => {
+    const options = mockSkills;
+    const selected = $('paper-skill').querySelector('select')?.value || existing?.skill;
+    $('paper-skill').innerHTML = select('Habilidad', 'skill', options.map(skill => [skill, skill]), selected);
+  };
+  updateSkills();
+  form.elements.mock.onchange = updateSkills;
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const values = new FormData(form);
+    const url = values.get('url').trim();
+    const file = values.get('file');
+    const error = $('paper-error');
+    if (url && !/^https?:[/][/]/i.test(url)) { error.textContent = 'Ingresá un enlace http o https.'; return; }
+    if ((url && file.name) || (!url && !file.name && !existing?.filename)) {
+      error.textContent = 'Adjuntá un archivo o ingresá un enlace.';
+      return;
+    }
+    const paper = {
+      id: existing?.id || crypto.randomUUID(), level, mock: Number(values.get('mock')),
+      skill: values.get('skill'), title: values.get('title').trim(), url,
+      filename: url ? '' : file.name || existing?.filename
+    };
+    if (!paper.title) { error.textContent = 'Ingresá un título.'; return; }
+    const submit = form.querySelector('[type=submit]');
+    submit.disabled = true;
+    try {
+      if (file.name) await FD.upload(paperPath(paper), file);
+      if (existing?.filename && (url || (file.name && file.name !== existing.filename))) FD.remove(paperPath(existing)).catch(() => {});
+      cohort.papers = [...(cohort.papers || []).filter(item => item.id !== paper.id), paper];
+      save();
+      $('modal').close();
+    } catch {
+      error.textContent = 'No se pudo guardar el material. Revisá el espacio disponible o probá con un enlace.';
+    } finally {
+      submit.disabled = false;
+    }
+  };
+  $('modal').showModal();
+}
+
+async function downloadPaper(id) {
+  const paper = (current().papers || []).find(item => item.id === id);
+  if (!paper) return;
+  try {
+    await openFile(paperPath(paper), paper.filename);
+  } catch {
+    if ($('paper-status')) $('paper-status').textContent = 'El archivo no está disponible.';
+  }
+}
+
+async function removePaper(id) {
+  const cohort = current();
+  const paper = (cohort.papers || []).find(item => item.id === id);
+  if (!paper || !confirm('¿Eliminar este material del mock?')) return;
+  try {
+    if (paper.filename) await FD.remove(paperPath(paper));
+    cohort.papers = cohort.papers.filter(item => item.id !== id);
+    save();
+    $('modal').close();
+  } catch {
+    $('paper-error').textContent = 'No se pudo eliminar el material.';
+  }
+}
+
+'use strict';
+const names=['Pre A1 Starters','A1 Movers','A2 Flyers','A2 Key for Schools'];
+const grades=['3.º','4.º','5.º','6.º'];
+const skills=['Listening','Speaking','Reading & Writing','Reading','Writing'];
+const mockExams=['1.er Mock','2.º Mock'];
+const exams=[...mockExams,'Examen oficial'];
+const requirements='Uniforme, DNI físico vigente, útiles en bolsa zip-lock y puntualidad estricta. Sin DNI vigente no se puede rendir.';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let data={}, stamps={}, year='', page='Inicio', filter='';
+const blankCohort=()=>({speaking:'',written:'',mocks:['',''],slots:['','','',''],note:'',students:[],messages:[],papers:[]});
+// Respaldos del archivo viejo (tres mocks: 1.º, Speaking, 2.º) → formato actual.
+function normalize(cohort){
+ cohort = {...blankCohort(), ...cohort};
+ if (cohort.mocks.length !== 3) return cohort;
+ const [first, oral, second] = cohort.mocks;
+ cohort.mocks = [oral ? [first, 'Speaking: '+oral].filter(Boolean).join(' · ') : first, second];
+ for (const paper of cohort.papers || []) paper.mock = paper.mock === 2 ? 1 : 0;
+ for (const student of cohort.students) {
+  const attendance = student.attendance || {};
+  const oralAttendance = attendance[1];
+  if (oralAttendance && (oralAttendance.state !== 'Pendiente' || oralAttendance.makeup)) {
+   const note = ['Speaking del 1.er Mock', oralAttendance.state, oralAttendance.makeup].filter(Boolean).join(' · ');
+   student.notes = [student.notes, note].filter(Boolean).join('\n');
+  }
+  student.attendance = {0: attendance[0], 1: attendance[2], 2: attendance[3]};
+  for (const result of student.results || []) if (result.exam === 'Oral Mock') result.exam = mockExams[0];
+ }
+ return cohort;
+}
+const current=()=>data[year];
+function showSaving(text, err=false){const el=$('saving');if(el){el.textContent=text;el.classList.toggle('err',err)}}
+async function load(keepYear){
+ const r=await FD.load();
+ data=Object.fromEntries(Object.entries(r.data).map(([y,c])=>[y,normalize(c)])); stamps=r.stamps;
+ if(!Object.keys(data).length){data[String(new Date().getFullYear())]=blankCohort()}
+ const years=Object.keys(data).sort();
+ if(!keepYear||!data[year])year=years.includes(String(FD.year))?String(FD.year):years[years.length-1];
+ document.body.classList.toggle('ro',!FD.canEdit);
+ render();
+}
+// Guarda la cohorte que cambió (una a la vez, en orden). Si otra persona guardó antes, avisa y recarga.
+let queue=Promise.resolve();
+function save(){
+ render();
+ if(!FD.canEdit)return;
+ const y=year, snapshot=JSON.parse(JSON.stringify(data[y]));
+ queue=queue.then(async()=>{
+  showSaving('Guardando…');
+  try{stamps[y]=await FD.save(y,snapshot,stamps[y]);showSaving('Cambios guardados')}
+  catch(e){
+   if(e.conflict){alert('Otra persona guardó cambios en la cohorte '+y+' mientras la tenías abierta. Se cargan sus cambios: volvé a hacer lo último que hiciste.');await load(true);showSaving('')}
+   else showSaving('No se pudo guardar: '+(e.message||'sin conexión')+'. Volvé a intentar.',true);
+  }
+ });
+}
+// Trae a los alumnos de Junior 3 a 6 del sistema (los que ya están no se repiten).
+async function importStudents(level){
+ const c=current(), list=await FD.students(level+3);
+ const known=new Set(c.students.map(s=>s.sid||s.name.toLowerCase()));
+ const fresh=list.filter(s=>!known.has(s.id)&&!known.has(s.name.toLowerCase()));
+ if(!fresh.length){alert('Todos los alumnos de Junior '+(level+3)+' ya están en la lista.');return}
+ if(!confirm('Se agregan '+fresh.length+' alumnos de Junior '+(level+3)+' con inscripción "Pendiente". ¿Continuar?'))return;
+ for(const s of fresh)c.students.push({id:crypto.randomUUID(),sid:s.id,name:s.name,course:s.course,level:String(level),registration:'Pendiente',email:'',speaking:'',written:'',support:'',notes:'',results:[],attendance:{}});
+ save();
+}
+// Respaldo del archivo anterior (Cambridge_datos.json): suma las cohortes que no existan.
+function importBackup(){
+ const input=document.createElement('input');input.type='file';input.accept='.json,application/json';
+ input.onchange=async()=>{
+  try{
+   const raw=JSON.parse(await input.files[0].text());
+   const years=Object.keys(raw).filter(y=>/^\d{4}$/.test(y));
+   if(!years.length)throw new Error('formato');
+   const msg=years.map(y=>y+(data[y]?.students?.length||data[y]?.messages?.length?' (reemplaza la del sistema)':'')).join(', ');
+   if(!confirm('Cargar las cohortes '+msg+' desde el respaldo?'))return;
+   for(const y of years){data[y]=normalize(raw[y]);year=y;save()}
+  }catch{alert('El archivo no es un respaldo de Cambridge Exams.')}
+ };
+ input.click();
+}
+const button=(label,act,cls='')=>'<button class="'+cls+'" data-act="'+act+'">'+label+'</button>';
+const field=(label,name,val='',type='text',attrs='')=>'<label>'+label+'<input type="'+type+'" name="'+name+'" value="'+esc(val)+'" '+attrs+'></label>';
+const area=(label,name,val='')=>'<label>'+label+'<textarea name="'+name+'">'+esc(val)+'</textarea></label>';
+const select=(label,name,opts,val)=>'<label>'+label+'<select name="'+name+'">'+opts.map(([k,v])=>'<option value="'+esc(k)+'" '+(String(k)===String(val)?'selected':'')+'>'+esc(v)+'</option>').join('')+'</select></label>';
+function table(headers,rows){return '<div class="table"><table><thead><tr>'+headers.map(h=>'<th scope="col">'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'}
+function hero(title,sub){return '<section class="hero"><small style="color:#bde5dc">COHORTE '+esc(year)+'</small><h1>'+title+'</h1><p>'+sub+'</p></section>'}
+function card(title,body){return '<section class="card"><h2>'+title+'</h2>'+body+'</section>'}
+function criteria(){return card('Criterios internos','<p>60% o más por habilidad. Entre 60% y 69%, recomendar acompañamiento. Por debajo del 60% en alguna habilidad, recomendar examen interno.</p><p>YLE: referencia de 10–11 escudos sobre 15, con un mínimo de 3 por habilidad.</p><p class="muted">Los resultados orientan la revisión. La decisión y el seguimiento corresponden al equipo docente.</p>')}
+function agenda(level){const c=current();return card('Agenda oficial','<p><b>Speaking</b> · '+esc(c.speaking||'A definir')+'</p><p><b>Escritos</b> · '+esc(c.written||'A definir')+'</p>'+table(['Nivel','Turno interno de escritos'],names.map((n,i)=>[n,esc(c.slots[i]||'A definir')]).filter((_,i)=>level<0||i===level))+(c.note?'<p class="muted" style="margin-top:12px">'+esc(c.note)+'</p>':'')+'<p style="margin-top:12px"><b>Requisitos</b> · '+requirements+'</p>'+button('Editar agenda','agenda'))}
+function status(s){const values=(s.results||[]).filter(r=>r.exam!=='Examen oficial'&&r.unit==='%').map(r=>+r.score);return values.some(n=>n<60)?'Revisar examen interno':values.some(n=>n<70)?'Revisar acompañamiento':values.length?'Resultados cargados':'Sin resultados'}
+function roster(list){return list.length?table(['Alumno','Curso','Inscripción','Speaking','Escritos','Seguimiento',''],list.map(s=>[esc(s.name),esc(s.course),'<span class="badge">'+esc(s.registration)+'</span>',esc(s.speaking||'—'),esc(s.written||'—'),esc(s.support||status(s)),button('Abrir ficha','student:'+s.id)])):'<p class="muted">Todavía no hay alumnos en esta vista.</p>'}
+function render(){
+ const c=current(), idx=names.indexOf(page);
+ $('year').innerHTML=Object.keys(data).sort().map(y=>'<option '+(y===year?'selected':'')+'>'+esc(y)+'</option>').join('');
+ $('nav').innerHTML=['Inicio',...names,'Acompañamiento','Comunicaciones','Reportes'].map(p=>button(p,'page:'+p,p===page?'active':'')).join('');
+ let html;
+ if(page==='Inicio')html=hero('Cambridge Exams '+year,'Farmingdale College · Panel de coordinación')+'<div class="grid">'+names.map((n,i)=>'<section class="card"><small>'+grades[i]+' grado</small><span class="metric">'+c.students.filter(s=>+s.level===i).length+'</span>'+button(n,'page:'+n)+'</section>').join('')+'</div>'+agenda(-1)+criteria();
+ if(idx>=0)html=hero(page,grades[idx]+' grado · Inscripciones, evaluaciones y horarios')+card('Alumnos','<div class="bar"><input id="search" aria-label="Buscar alumno o curso" placeholder="Buscar alumno o curso" value="'+esc(filter)+'">'+button('Agregar alumno','student:new','primary')+button('Traer alumnos de Junior '+(idx+3),'import:'+idx)+'</div><div id="roster">'+roster(c.students.filter(s=>+s.level===idx&&matches(s)))+'</div>')+card('Mock exams',table(['Instancia','Fecha','Habilidades'],c.mocks.map((m,i)=>[mockExams[i],esc(m||'A definir'),'Listening · Reading &amp; Writing · Speaking']))+'<p class="muted">Los ausentes del primer mock recuperan después del receso.</p>')+paperSection(idx)+agenda(idx)+criteria();
+ if(page==='Acompañamiento')html=hero(page,'Revisión pedagógica, adecuaciones y próximos pasos')+card('Alumnos para revisar',roster(c.students.filter(s=>s.support||status(s).startsWith('Revisar'))))+criteria();
+ if(page==='Comunicaciones')html=hero(page,'Familias y equipo docente')+card('Comunicaciones guardadas',button('Nueva comunicación','message:new','primary')+(c.messages.length?table(['Destinatarios','Asunto','Estado',''],c.messages.map(m=>[esc(m.audience),esc(m.subject),esc(m.sent?'Envío registrado':'Borrador'),button('Abrir','message:'+m.id)])):'<p class="muted">Todavía no hay comunicaciones guardadas.</p>'));
+ if(page==='Reportes')html=hero(page,'Resúmenes por alumno, curso y habilidad')+card('Filtros', '<div class="grid">'+select('Alumno','studentFilter',[['','Todos'],...c.students.map(s=>[s.id,s.name])],'')+select('Curso','courseFilter',[['','Todos'],...[...new Set(c.students.map(s=>s.course))].sort().map(x=>[x,x])],'')+select('Habilidad','skillFilter',[['','Todas'],...skills.map(x=>[x,x])],'')+select('Instancia','examFilter',[['','Todas'],...exams.map(x=>[x,x])],'')+'</div>'+button('Descargar CSV','csv')+'<div id="report"></div>');
+ $('view').innerHTML=html;
+ if(page==='Reportes')report();
+}
+function matches(s){return (s.name+' '+s.course).toLowerCase().includes(filter.toLowerCase())}
+function modal(title,body,submit){
+ $('modal').innerHTML='<form id="editor"><div class="bar"><h2>'+title+'</h2><button type="button" data-act="close">Cerrar</button></div>'+body+'<p></p><button class="primary" type="submit">Guardar</button></form>';
+ $('modal').querySelector('form').onsubmit=e=>{e.preventDefault();submit(new FormData(e.target));$('modal').close();save()};
+ if(!$('modal').open)$('modal').showModal();
+}
+function student(id){
+ const c=current(), s=c.students.find(x=>x.id===id)||{level:Math.max(0,names.indexOf(page)),results:[],attendance:{}};
+ modal(id==='new'?'Agregar alumno':esc(s.name),
+ '<div class="grid">'+field('Nombre y apellido','name',s.name,'text','required')+field('Curso y división','course',s.course,'text','required placeholder="Ej. 4.º A"')+select('Nivel','level',names.map((n,i)=>[i,n]),s.level)+select('Inscripción','registration',['Pendiente','Inscripto','No inscripto','Examen interno'].map(x=>[x,x]),s.registration)+field('Correo de familia','email',s.email,'email')+field('Speaking individual','speaking',s.speaking,'datetime-local')+field('Citación a escritos','written',s.written,'datetime-local')+select('Seguimiento','support',[['','Sin marca'],['Acompañamiento','Acompañamiento'],['Adecuaciones','Adecuaciones'],['Acompañamiento y adecuaciones','Acompañamiento y adecuaciones']],s.support)+'</div>'+area('Acuerdos docentes, responsable y próximo paso','notes',s.notes)+
+ '<h3>Asistencia y recuperatorios</h3>'+exams.map((x,i)=>'<div class="grid">'+select(x,'attendance'+i,['Pendiente','Presente','Ausente','Recuperado','No corresponde'].map(a=>[a,a]),s.attendance?.[i]?.state)+field('Fecha de recuperatorio','makeup'+i,s.attendance?.[i]?.makeup,'date')+'</div>').join('')+
+ '<h3>Resultados por habilidad</h3><div id="scores"></div><button type="button" data-act="addscore">Agregar resultado</button>',
+ f=>{const row=Object.fromEntries(f);const saved={id:s.id||crypto.randomUUID(),results:[],attendance:{}};for(const k of ['name','course','level','registration','email','speaking','written','support','notes'])saved[k]=row[k];exams.forEach((_,i)=>saved.attendance[i]={state:row['attendance'+i],makeup:row['makeup'+i]});$('scores').querySelectorAll('.score').forEach(el=>{const [exam,skill,unit,score]=[...el.querySelectorAll('select,input')].map(k=>k.value);if(score!=='')saved.results.push({exam,skill,unit,score:Number(score)})});if(s.id)c.students[c.students.indexOf(s)]=saved;else c.students.push(saved)});
+ s.results.forEach(scoreRow);
+}
+function scoreRow(r={}){const el=document.createElement('div');el.className='score grid';el.innerHTML=select('Instancia','',exams.map(x=>[x,x]),r.exam)+select('Habilidad','',skills.map(x=>[x,x]),r.skill)+select('Unidad','',[['%','Porcentaje'],['escudos','Escudos'],['puntos','Puntos']],r.unit)+field('Resultado','',r.score,'number','min="0" step="any" required')+'<button type="button" data-act="removeScore">Quitar resultado</button>';const unit=el.querySelectorAll('select')[2], score=el.querySelector('input');const bounds=()=>{score.max=unit.value==='%'?100:unit.value==='escudos'?5:''};unit.onchange=bounds;bounds();$('scores').append(el)}
+function message(id){
+ const c=current(), m=c.messages.find(x=>x.id===id)||{};
+ modal(id==='new'?'Nueva comunicación':'Editar comunicación',select('Audiencia','audience',[['Familias','Familias'],['Equipo docente','Equipo docente']],m.audience)+field('Destinatarios separados por coma','to',m.to)+field('Asunto','subject',m.subject,'text','required')+area('Mensaje','body',m.body||('Hola,\n\nLes compartimos la información sobre Cambridge Exams '+year+'.\n\n'+requirements+'\n\nSaludos,\nAngelina / Equipo Directivo'))+select('Estado','sent',[['','Borrador'],['sí','Envío registrado']],m.sent)+'<p class="muted">Se abre tu aplicación de correo. Registrá el envío después de confirmarlo allí.</p><button type="button" data-act="mail">Abrir en correo</button>',f=>{const saved={...Object.fromEntries(f),id:m.id||crypto.randomUUID()};if(m.id)c.messages[c.messages.indexOf(m)]=saved;else c.messages.push(saved)});
+}
+function reportRows(){const f=n=>$('view').querySelector('[name='+n+']').value;return current().students.filter(s=>(!f('studentFilter')||s.id===f('studentFilter'))&&(!f('courseFilter')||s.course===f('courseFilter'))).flatMap(s=>s.results.filter(r=>(!f('skillFilter')||r.skill===f('skillFilter'))&&(!f('examFilter')||r.exam===f('examFilter'))).map(r=>[s.name,s.course,r.exam,r.skill,r.score,r.unit]));}
+const headers=['Alumno','Curso','Instancia','Habilidad','Resultado','Unidad'];
+function report(){const rows=reportRows(), groups=new Map();for(const [,course,exam,skill,score,unit] of rows){const key=JSON.stringify([course,exam,skill,unit]);const scores=groups.get(key)||[];scores.push(score);groups.set(key,scores)}
+ $('report').innerHTML=rows.length?'<h3>Resumen por curso y habilidad</h3>'+table(['Curso','Instancia','Habilidad','Unidad','Registros','Promedio'],[...groups].map(([k,v])=>[...JSON.parse(k).map(esc),v.length,(v.reduce((a,b)=>a+b,0)/v.length).toFixed(1)]))+'<h3>Resultados por alumno</h3>'+table(headers,rows.map(r=>r.map(esc))):'<p class="muted">No hay resultados para estos filtros.</p>';
+}
+document.addEventListener('input',e=>{if(e.target.id==='search'){filter=e.target.value;$('roster').innerHTML=roster(current().students.filter(s=>+s.level===names.indexOf(page)&&matches(s)))}});
+document.addEventListener('change',e=>{if(e.target.id==='year'){year=e.target.value;filter='';render()}else if(page==='Reportes'&&e.target.closest('#view'))report()});
+document.addEventListener('click',e=>{
+ const act=e.target.closest('[data-act]')?.dataset.act;if(!act)return;e.preventDefault();const [kind,arg]=act.split(':');const c=current();
+ if(kind==='page'){page=arg;filter='';render()}
+ if(kind==='student')student(arg);
+ if(kind==='message')message(arg);
+ if(kind==='paper')editPaper(arg);
+ if(kind==='downloadPaper')downloadPaper(arg);
+ if(kind==='removePaper')removePaper(arg);
+ if(kind==='close')$('modal').close();
+ if(kind==='addscore')scoreRow();
+ if(kind==='removeScore')e.target.closest('.score').remove();
+ if(kind==='mail'){const f=new FormData($('editor'));window.parent.location.href='mailto:'+encodeURIComponent(f.get('to')).replace(/%2C/g,',')+'?subject='+encodeURIComponent(f.get('subject'))+'&body='+encodeURIComponent(f.get('body'))}
+ if(kind==='import')importStudents(+arg);
+ if(kind==='backup')importBackup();
+ if(kind==='duplicate')modal('Nueva cohorte',field('Año','year','','number','required min="2026" max="2100"'),f=>{const y=f.get('year');if(!data[y])data[y]=blankCohort();year=y;page='Inicio'});
+ if(kind==='agenda')modal('Editar agenda',field('Speaking','speaking',c.speaking)+field('Escritos','written',c.written)+names.map((n,i)=>field(n,'slot'+i,c.slots[i])).join('')+mockExams.map((n,i)=>field(n,'mock'+i,c.mocks[i])).join('')+area('Observaciones de horarios','note',c.note),f=>{for(const k of ['speaking','written','note'])c[k]=f.get(k);c.slots=names.map((_,i)=>f.get('slot'+i));c.mocks=mockExams.map((_,i)=>f.get('mock'+i))});
+ if(kind==='csv'){const csv=[headers,...reportRows()].map(r=>r.map(v=>'"'+String(v).replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"').join(',')).join('\r\n');const url=URL.createObjectURL(new Blob(['\ufeff',csv],{type:'text/csv'}));const a=document.createElement('a');a.href=url;a.download='cambridge-'+year+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+});
+load().catch(e=>{$('view').innerHTML='<p>No se pudo cargar Cambridge Exams: '+esc(e?.message||e)+'</p>'});
+
+
+function saveBackup() {
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+ a.download='Cambridge_datos.json'; a.click();
+ setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+</script></html>

@@ -32,6 +32,10 @@
     ],
     course_access: [{ user_id: "u-docente", course_id: "J1A", can_edit: true }, { user_id: "u-docente", course_id: "J1B", can_edit: true }, { user_id: "u-consulta", course_id: "J1A", can_edit: false }],
     assessments: [], assessment_scores: [], term_grades: [], audit_log: [], alert_reviews: [], assessment_items: [], item_scores: [], report_marks: [], report_comments: [], concept_marks: [],
+    // 058: Cambridge Exams (una fila por cohorte, como la migración).
+    cambridge_cohorts: [{ year: "2026", updated_at: "2026-11-06T13:00:00.000Z", data: { speaking: "Viernes 6/11 · desde las 8:00 · en el colegio", written: "Sábado 7/11 · en el colegio",
+      mocks: ["8/6 · Speaking: desde el 17/6", "24/9 (3.º a 5.º) · 25/9 (6.º)"], slots: ["8:10–9:30", "9:30–11:15", "11:00–12:50", "12:20–14:40"], note: "", students: [], messages: [], papers: [] } },
+      { year: "2027", updated_at: "2026-11-06T13:00:00.000Z", data: { speaking: "", written: "", mocks: ["", ""], slots: ["", "", "", ""], note: "", students: [], messages: [], papers: [] } }],
     "planificacion.units": [], "planificacion.week_plans": [], "planificacion.comments": [], "planificacion.timetables": [], "planificacion.print_jobs": [],
     report_descriptors: [
       ["ow1","oral_work",1,"Speaks clearly and organizes ideas effectively, demonstrating communication skills that are **in accordance with grade-level expectations.**"],
@@ -97,7 +101,7 @@
     for (const st of T.students) for (const d of T.report_descriptors) for (const term of [1, 2])
       T.report_marks.push({ student_id: st.id, descriptor_id: d.id, term, mark: pick(), ...meta });
   }
-  const PK = { assessment_scores: ["assessment_id", "student_id"], term_grades: ["student_id", "subject_id", "term"], course_access: ["user_id", "course_id", "department"], report_comments: ["student_id", "term", "department"], concept_marks: ["student_id", "subject_id", "term"], alert_reviews: ["student_id", "subject_id", "term"], item_scores: ["item_id", "student_id"], report_marks: ["student_id", "descriptor_id", "term"], report_comments: ["student_id", "term"], "planificacion.units": ["id"], "planificacion.comments": ["id"], "planificacion.timetables": ["grade"] };
+  const PK = { assessment_scores: ["assessment_id", "student_id"], term_grades: ["student_id", "subject_id", "term"], course_access: ["user_id", "course_id", "department"], report_comments: ["student_id", "term", "department"], concept_marks: ["student_id", "subject_id", "term"], alert_reviews: ["student_id", "subject_id", "term"], item_scores: ["item_id", "student_id"], report_marks: ["student_id", "descriptor_id", "term"], report_comments: ["student_id", "term"], "planificacion.units": ["id"], "planificacion.comments": ["id"], "planificacion.timetables": ["grade"], cambridge_cohorts: ["year"] };
   const me = () => T.profiles.find((p) => p.id === uid);
   const canView = (c) => me().role === "direccion" || T.course_access.some((a) => a.user_id === uid && a.course_id === c);
   const canEdit = (c) => me().role === "direccion" || (me().role === "docente" && T.course_access.some((a) => a.user_id === uid && a.course_id === c && a.can_edit));
@@ -155,6 +159,7 @@
     if (table === "planificacion.print_jobs" && ["impresion", "direccion"].includes(me().role)) return true;
     if (table.startsWith("planificacion.")) return viewGrade(gradeOf(table, r));
     if (["subjects", "report_descriptors", "app_sections", "custom_roles"].includes(table)) return true;
+    if (table === "cambridge_cohorts") return ["direccion", "docente", "consulta"].includes(me().role);
     if (me().role === "familia" && table !== "profiles" && table !== "course_access") return !!window.MOCK_FAM?.famVisible(table, r, CTX);
     if (me().role === "preceptoria" && ["courses", "students"].includes(table)) return true;
     if (table === "profiles") return r.id === uid || me().role === "direccion";
@@ -164,6 +169,7 @@
   }
   function writable(table, r) {
     if (table === "app_sections" || table === "custom_roles") return isSuper;
+    if (table === "cambridge_cohorts") return ["direccion", "docente"].includes(me().role);
     if (table === "planificacion.print_jobs") return ["impresion", "direccion"].includes(me().role);
     if (table.startsWith("planificacion.")) return editGrade(gradeOf(table, r));
     if (["students", "profiles", "course_access", "alert_reviews", "report_descriptors"].includes(table)) return me().role === "direccion";
