@@ -10,7 +10,7 @@ Sistema de notas de Inglés para Junior 1 a Junior 6 (A y B): evaluaciones cotid
 
 | Qué | Dónde |
 |---|---|
-| Página | https://angelinavidal.github.io/farmingdale-english-2027/ |
+| Página | https://app.nexogestor.com.ar/ |
 | Código | https://github.com/angelinavidal/farmingdale-english-2027 (público, solo código) |
 | Base de datos | Supabase, organización **Farmingdale**, proyecto `farmingdale-english-2027` (São Paulo, plan gratuito) |
 | Matrícula | 331 alumnos cargados en Supabase. Sin notas al inicio. |

@@ -28,7 +28,7 @@ const json = (body: unknown, status = 200) =>
 const PROVIDER = (Deno.env.get("MAIL_PROVIDER") ?? "").toLowerCase();
 const API_KEY = Deno.env.get("MAIL_API_KEY") ?? "";
 const FROM_EMAIL = Deno.env.get("MAIL_FROM_EMAIL") ?? "";
-const APP_URL = (Deno.env.get("APP_URL") ?? "https://angelinavidal.github.io/farmingdale-english-2027").replace(/\/$/, "");
+const APP_URL = (Deno.env.get("APP_URL") ?? "https://app.nexogestor.com.ar").replace(/\/$/, "");
 const configured = ["brevo", "resend"].includes(PROVIDER) && !!API_KEY && !!FROM_EMAIL;
 
 // ---------- armado del mail ----------
