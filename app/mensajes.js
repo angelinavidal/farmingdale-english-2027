@@ -414,7 +414,6 @@
         : fam ? th.staff.map((n) => person(n))
         : [...(th.internal ? [] : [person("Familia " + th.family_name) + (th.guardians?.length ? `<span class="msg-person muted">solo ${esc(th.guardians.join(", "))}</span>` : "")]), ...th.staff.map((n) => person(n))]),
       th.student_name ? `<span class="msg-person stu">Alumno: ${esc(th.student_name)}</span>` : "",
-      isDirRole() && !th.am_member ? `<span class="msg-person sup">Supervisión: no te copiaron</span>` : "",
     ].join("");
     let lastDay = "";
     const bubbles = th.messages.map((m) => {

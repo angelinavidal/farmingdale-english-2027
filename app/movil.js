@@ -548,7 +548,7 @@
     }).join("");
     const reads = readsOf(th);
     const body = $("#th-body"), atBottom = body.scrollHeight - body.scrollTop - body.clientHeight < 80;
-    body.innerHTML = `<div class="mv-info">${esc(head)}${th.student_name ? `<br>Alumno: <b>${esc(th.student_name)}</b>` : ""}${isDir() && !th.am_member ? "<br><i>Supervisión: no te copiaron</i>" : ""}</div>
+    body.innerHTML = `<div class="mv-info">${esc(head)}${th.student_name ? `<br>Alumno: <b>${esc(th.student_name)}</b>` : ""}</div>
       ${bubbles}${reads ? `<div class="mv-info" ${!isFamily() && th.reads.readers?.length ? "data-reads" : ""}>${esc(reads)}</div>` : ""}`;
     if (scroll || atBottom) body.scrollTop = body.scrollHeight;
     bindAtts(body);
