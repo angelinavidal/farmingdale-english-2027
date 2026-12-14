@@ -184,7 +184,7 @@
     if (!email) return (m.textContent = "Escribí tu email arriba y volvé a tocar “Olvidé mi contraseña”.");
     if (!email.includes("@")) return (m.textContent = "Tu usuario no tiene email: pedile al colegio una contraseña provisoria nueva.");
     btn.disabled = true; btn.textContent = "Enviando…";
-    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname.replace(/mensajes\.html$/, "") });
+    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname.replace(/mensajes(\.html)?$/, "") });
     m.className = "mv-err" + (error ? "" : " ok");
     m.textContent = error ? traducir(error.message)
       : "Listo. Si el email está registrado te va a llegar un enlace para elegir una contraseña nueva (puede tardar unos minutos). Usá el del último mail.";

@@ -8,7 +8,7 @@
   const phone = /iPhone|iPod|Android.+Mobile|Windows Phone|Mobile.+Firefox|Opera Mini/i.test(ua)
     || (matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 600);
   window.FD_IS_PHONE = phone;
-  const inMobile = /\/mensajes\.html$/.test(location.pathname);
+  const inMobile = /\/mensajes(\.html)?$/.test(location.pathname);
   // "Ver como" (Dirección abre la sesión de otro usuario) es de la app completa: no se toca.
   if (/ver-como=/.test(location.hash)) return;
   // Desde Mensajes en el celular se puede abrir otra sección de la app completa (?seccion=...).
