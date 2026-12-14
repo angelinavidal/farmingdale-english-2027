@@ -90,7 +90,7 @@ button.mv-link:disabled { text-decoration: none; color: var(--muted); }
 .mv-list { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: calc(96px + var(--bot)); background: #fff; border-top: 1px solid var(--line); }
 .mv-item { display: flex; gap: .75rem; align-items: center; width: 100%; text-align: left; border: 0; background: #fff; padding: .8rem .9rem; border-bottom: 1px solid var(--line); cursor: pointer; }
 .mv-item:active { background: var(--hl); }
-.mv-av { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 700; flex: none; font-size: 1rem; }
+.mv-av { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; color: #0B1F1D; font-weight: 700; flex: none; font-size: 1rem; }
 .mv-item-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .12rem; }
 .mv-row { display: flex; gap: .5rem; align-items: baseline; }
 .mv-row .who { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

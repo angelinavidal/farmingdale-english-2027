@@ -37,7 +37,7 @@
   };
   const full = (t) => new Date(t).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" });
   const initials = (n) => String(n ?? "?").split(/[\s,–-]+/).filter((x) => /\p{L}/u.test(x)).slice(0, 2).map((x) => x[0]).join("").toUpperCase();
-  const COLORS = ["#2F8079"];   // un solo color para todas las iniciales (verde medio de Nexo)
+  const COLORS = ["#E9EDEB"];   // un solo color para todas las iniciales (gris neutro; letras en tinta, ver styles.css)
   const color = (s) => COLORS[[...String(s)].reduce((a, c) => a + c.charCodeAt(0), 0) % COLORS.length];
   const lastMonth = () => { const d = new Date(); return iso(new Date(d.getFullYear(), d.getMonth() - 1, 1)); };
   const ROLE_ES = { direccion: "Dirección", preceptoria: "Preceptoría", docente: "Docente", consulta: "Consulta" };
