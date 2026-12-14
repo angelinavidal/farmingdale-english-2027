@@ -662,7 +662,6 @@ button.chip.linkchip { border: 0; cursor: pointer; font-weight: 600; }
 .msg-person { display: inline-flex; align-items: center; gap: .3rem; background: #eef1ec; border-radius: 99px; padding: .12rem .55rem; font-size: .8rem; }
 .msg-person i { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: .58rem; font-weight: 700; color: #0B1F1D; margin-left: -.35rem; }
 .msg-person.stu { background: #fff1d6; color: #7a4d00; }
-.msg-person.sup { background: #f6e9eb; color: #7a1f2b; }
 .msg-person.ann { background: #e8eff7; color: #2f5d8a; }
 .msg-person.muted { background: none; color: var(--muted); padding-left: 0; }
 .msg-head-tools { display: flex; gap: .4rem; flex-wrap: wrap; justify-content: flex-end; }
