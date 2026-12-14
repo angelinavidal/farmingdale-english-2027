@@ -1,9 +1,10 @@
-# Publica la carpeta app/ en GitHub Pages en cada push a main.
-name: Publicar app
+# La dirección vieja (github.io) redirige a app.nexogestor.com.ar, que se publica en Cloudflare (cloudflare.yml).
+# Se conservan las imágenes porque los mails ya preparados pueden apuntar ahí.
+name: Redirigir dirección vieja
 on:
   push:
     branches: [main]
-    paths: ["app/**", ".github/workflows/pages.yml"]
+    paths: [".github/workflows/pages.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,11 +21,20 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - name: Armar la redirección
+        run: |
+          mkdir sitio && cp -r app/img sitio/img
+          cat > sitio/index.html <<'HTML'
+          <!doctype html><html lang="es"><meta charset="utf-8"><title>Nexo</title>
+          <script>location.replace("https://app.nexogestor.com.ar/" + location.pathname.replace(/^\/farmingdale-english-2027\/?/, "") + location.search + location.hash);</script>
+          <noscript><meta http-equiv="refresh" content="0; url=https://app.nexogestor.com.ar/"></noscript>
+          <p>Nos mudamos a <a href="https://app.nexogestor.com.ar/">app.nexogestor.com.ar</a></p></html>
+          HTML
+          cp sitio/index.html sitio/404.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: app
-      # GitHub a veces tarda en registrar el paquete recién subido: se espera antes de publicar.
+          path: sitio
       - run: sleep 20
       - id: deployment
         uses: actions/deploy-pages@v4
