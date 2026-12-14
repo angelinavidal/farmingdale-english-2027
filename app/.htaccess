@@ -1,0 +1,21 @@
+# Nexo Gestor en Donweb (app.nexogestor.com.ar)
+AddDefaultCharset UTF-8
+AddType application/manifest+json .webmanifest
+DirectoryIndex index.html
+Options -Indexes
+
+# El navegador consulta siempre si hay una versión nueva: cada publicación se ve enseguida.
+<IfModule mod_headers.c>
+  <FilesMatch "\.(html|js|css|webmanifest)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>
+<IfModule mod_expires.c>
+  ExpiresActive On
+  ExpiresByType text/html "access plus 0 seconds"
+  ExpiresByType text/css "access plus 0 seconds"
+  ExpiresByType application/javascript "access plus 0 seconds"
+  ExpiresByType text/javascript "access plus 0 seconds"
+  ExpiresByType application/manifest+json "access plus 0 seconds"
+  ExpiresByType image/png "access plus 7 days"
+</IfModule>
