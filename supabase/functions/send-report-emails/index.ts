@@ -125,25 +125,45 @@ async function sendMail(to: string, toName: string, subject: string, html: strin
   return String(body?.messageId ?? body?.id ?? "");
 }
 
+// Marco común de los mails: el mismo de las plantillas de Auth (supabase/templates).
+function layout(school: string, inner: string, note: string) {
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+  <body style="margin:0;padding:0;background:#F6F6F3;font-family:Arial,Helvetica,sans-serif;color:#0B1F1D">
+  <div style="max-width:600px;margin:0 auto;padding:20px 12px">
+   <div style="background:#ffffff;border:1px solid #E3E6E3;border-radius:14px;overflow:hidden">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-bottom:3px solid #F59E0B"><tr>
+     <td style="padding:16px 22px"><img src="${APP_URL}/img/nexo-isotipo.png" alt="" width="34" style="vertical-align:middle">
+      <span style="font-size:22px;font-weight:700;color:#0F766E;vertical-align:middle;letter-spacing:-.02em">&nbsp;nexo</span>
+      <span style="font-size:14px;color:#4B5A57;vertical-align:middle">&nbsp;&nbsp;|&nbsp;&nbsp;${esc(school)}</span></td>
+     <td style="padding:12px 22px;text-align:right"><img src="${APP_URL}/img/escudo.png" alt="" width="38" style="vertical-align:middle"></td></tr></table>
+    <div style="padding:24px 22px 18px">${inner}</div>
+    <div style="padding:14px 22px 18px;border-top:1px solid #E3E6E3;background:#FAFAF7;font-size:12px;color:#4B5A57;line-height:1.5">${note}<br>
+     <a href="${APP_URL}/" style="color:#0F766E;text-decoration:none">app.nexogestor.com.ar</a> · Nexo, gestión escolar</div>
+   </div></div></body></html>`;
+}
+const H1 = "margin:0 0 14px;font-size:20px;line-height:1.3;color:#0B3B37";
+const BTN = "display:inline-block;background:#0F766E;color:#ffffff;text-decoration:none;font-weight:700;border-radius:9px;padding:12px 22px;font-size:14px";
+
 // Aviso corto de mensaje o evento nuevo (019): no lleva el contenido, solo el asunto y el enlace a la app.
 function buildNotice(n: Any, cfg: Any) {
   const what = n.kind === "message" ? "Tenés un mensaje nuevo del colegio" : n.kind === "event" ? "Hay un evento nuevo en el calendario" : "Recordatorio del calendario";
   const subject = n.kind === "message" ? `Nuevo mensaje: ${n.subject}` : n.subject;
-  const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"></head><body style="margin:0;background:#f4f6f2;font-family:Arial,Helvetica,sans-serif;color:#1c2430">
-  <div style="max-width:560px;margin:0 auto;padding:20px 12px"><div style="background:#fff;border:1px solid #dfe5dd;border-radius:10px;padding:22px 24px">
-   <img src="${APP_URL}/img/escudo.png" alt="" width="40" style="display:block;margin-bottom:10px">
-   <p style="font-size:15px;margin:0 0 6px">Hola${n.name ? " " + esc(String(n.name).split(" ")[0]) : ""}:</p>
-   <p style="font-size:15px;margin:0 0 14px">${what}:</p>
-   <p style="font-size:17px;font-weight:700;margin:0 0 4px">${esc(n.subject)}</p>
-   ${n.detail ? `<p style="font-size:14px;color:#6b7686;margin:0 0 14px">${esc(n.detail)}</p>` : ""}
-   <a href="${APP_URL}/" style="display:inline-block;background:#1f4d36;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:700;margin-top:8px">Abrir la app</a>
-  </div><p style="font-size:12px;color:#6b7686;text-align:center;margin:14px 8px">${esc(cfg.from_name || "Farmingdale College")} · No respondas este mail: escribí desde la app.</p></div></body></html>`;
+  const school = cfg.from_name || "Farmingdale College";
+  const html = layout(school, `
+   <h1 style="${H1}">${what}</h1>
+   <p style="font-size:15px;line-height:1.55;margin:0 0 14px">Hola${n.name ? " " + esc(String(n.name).split(" ")[0]) : ""}:</p>
+   <div style="border:1px solid #E3E6E3;border-left:4px solid #0F766E;border-radius:10px;padding:14px 16px;margin:0 0 20px;background:#FCFCFB">
+    <div style="font-weight:700;font-size:16px">${esc(n.subject)}</div>
+    ${n.detail ? `<div style="font-size:14px;color:#4B5A57;margin-top:6px">${esc(n.detail)}</div>` : ""}
+   </div>
+   <p style="margin:0"><a href="${APP_URL}/" style="${BTN}">Abrir la app</a></p>`,
+   "No respondas este mail: escribí desde la app.");
   return { subject, html };
 }
 
 // Mail a quien todavía no usa la app (050): el mensaje completo y la guía para empezar.
 const ROLE_ES: Any = { direccion: "Dirección", preceptoria: "Preceptoría", docente: "Docente" };
-const fmtWhen = (ts: string) => new Date(ts).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).replace(",", "") + " h";
+const fmtWhen = (ts: string) => new Date(ts).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).replace(",", "") + " h";
 function buildNoapp(n: Any, link: string | null, cfg: Any) {
   const school = cfg.from_name || "Farmingdale College";
   const ann = n.kind === "announcement";
@@ -155,14 +175,8 @@ function buildNoapp(n: Any, link: string | null, cfg: Any) {
   const STEP = (num: number, title: string, body: string) => `<tr><td style="vertical-align:top;width:40px;padding:0 0 18px"><div style="width:28px;height:28px;border-radius:14px;background:#0F766E;color:#fff;font-weight:700;font-size:14px;line-height:28px;text-align:center">${num}</div></td>
     <td style="vertical-align:top;padding:0 0 18px;font-size:14.5px;line-height:1.55"><b style="display:block;font-size:15px">${title}</b>${body}</td></tr>`;
   const btn = (href: string, label: string, solid = true) => `<a href="${href}" style="display:inline-block;margin:8px 0 4px;${solid ? "background:#0F766E;color:#ffffff" : "background:#ffffff;color:#0F766E;border:1px solid #0F766E"};text-decoration:none;font-weight:700;border-radius:9px;padding:10px 18px;font-size:14px">${label}</a>`;
-  const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
-  <body style="margin:0;background:#F6F6F3;font-family:Arial,Helvetica,sans-serif;color:#1C1C1A">
-  <div style="max-width:600px;margin:0 auto;padding:20px 12px">
-   <div style="background:#ffffff;border:1px solid #E6E6E1;border-radius:14px;overflow:hidden">
-    <table role="presentation" width="100%" style="border-bottom:1px solid #EFEFEB"><tr>
-     <td style="padding:16px 22px;width:50px"><img src="${APP_URL}/img/escudo.png" alt="" width="40" style="display:block"></td>
-     <td style="padding:16px 0"><b style="font-size:15px">${esc(school)}</b><br><span style="font-size:12px;color:#6E6E68">Mensajes del colegio</span></td></tr></table>
-    <div style="padding:22px 22px 6px">
+  const html = layout(school, `
+     <h1 style="${H1}">${ann ? "Comunicado del colegio" : "Mensaje del colegio"}</h1>
      <p style="${P}">Hola${first ? " " + first : ""}:</p>
      <p style="${P}">El colegio ${about}. Como todavía no usás la app del colegio, te lo mandamos también por mail:</p>
      <div style="border:1px solid #E6E6E1;border-left:4px solid #0F766E;border-radius:10px;padding:14px 16px;margin:0 0 18px;background:#FCFCFB">
@@ -185,12 +199,7 @@ function buildNoapp(n: Any, link: string | null, cfg: Any) {
       ${STEP(3, "Entrá y respondé", `Abrí el ícono <b>Farmingdale</b> de tu pantalla de inicio, entrá con tu mail y tu contraseña, y vas a ver este mensaje en <b>Mensajes</b>.`)}
      </table>
      <p style="font-size:13px;color:#6E6E68;margin:0 0 16px">Desde la app también vas a recibir comunicados, informes y la agenda de eventos. Cuando la empieces a usar, los mensajes te llegan directo ahí y dejamos de mandarte estos mails.</p>
-    </div>
-    <div style="padding:14px 22px 18px;border-top:1px solid #EFEFEB;font-size:12px;color:#9A9A93;line-height:1.5">
-     ${cfg.school_contact ? `¿Dudas o problemas para entrar? ${esc(cfg.school_contact)}<br>` : ""}
-     Te llega este mail porque figurás como responsable${n.children ? " de " + esc(n.children) : ""} en ${esc(school)} y todavía no entraste a la app.
-    </div>
-   </div></div></body></html>`;
+`, `${cfg.school_contact ? `¿Dudas o problemas para entrar? ${esc(cfg.school_contact)}<br>` : ""}Te llega este mail porque figurás como responsable${n.children ? " de " + esc(n.children) : ""} en ${esc(school)} y todavía no entraste a la app.`);
   const subject = ann ? `Comunicado del colegio: ${n.subject}` : `Mensaje del colegio${n.student ? " sobre " + String(n.student).split(",").slice(-1)[0].trim().split(" ")[0] : ""}: ${n.subject}`;
   return { subject, html };
 }
