@@ -51,7 +51,7 @@
   };
   const canWrite = () => ["direccion", "preceptoria", "docente", "familia"].includes(role());
   const ROLE_ES = { direccion: "Dirección", preceptoria: "Preceptoría", docente: "Docente", consulta: "Consulta", familia: "Familia" };
-  const COLORS = ["#2f5d8a", "#1f7a4d", "#7a1f2b", "#9a7438", "#5b4a8a", "#2b6f8f"];
+  const COLORS = ["#2F8079"];   // un solo color para todas las iniciales (verde medio de Nexo)
   const color = (s) => COLORS[[...String(s)].reduce((a, c) => a + c.charCodeAt(0), 0) % COLORS.length];
   const initials = (n) => String(n ?? "?").split(/[\s,–-]+/).filter((x) => /\p{L}/u.test(x)).slice(0, 2).map((x) => x[0]).join("").toUpperCase();
   const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -304,7 +304,7 @@
       const av = c.kind === "announcement" ? "📣" : c.internal ? "🏫" : esc(initials(String(c.title).replace(/^Familia /, "")));
       const tag = S.box === "scheduled" ? `<span class="mv-tag info">Programado</span>` : S.box === "drafts" ? `<span class="mv-tag warn">Borrador</span>` : "";
       return `<button class="mv-item ${c.unread ? "unread" : ""}" data-conv="${c.id}">
-        <span class="mv-av" style="background:${c.kind === "announcement" ? "#e8eff7" : color(c.title)}">${av}</span>
+        <span class="mv-av" style="${c.kind === "announcement" ? "background:#FEF3C7;color:#92400E" : c.internal ? "background:#F3F5F3;color:#4B5A57" : "background:" + color(c.title)}">${av}</span>
         <span class="mv-item-main">
           <span class="mv-row"><span class="who">${esc(c.title)}</span><span class="when">${when(c.pending_at ?? c.last_at)}</span></span>
           <span class="mv-subj">${esc(c.subject)}${c.has_attachments ? " 📎" : ""}</span>
