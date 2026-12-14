@@ -1,0 +1,41 @@
+# Publica la carpeta app/ en Donweb (app.nexogestor.com.ar) en cada push a main, por FTP cifrado.
+# Secretos del repositorio: FTP_SERVER, FTP_USERNAME, FTP_PASSWORD.
+# La cuenta FTP tiene que abrir directamente en la carpeta del subdominio
+# (si no, agregar la variable FTP_DIR con la ruta).
+name: Publicar en Donweb
+on:
+  push:
+    branches: [main]
+    paths: ["app/**", ".github/workflows/donweb.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: donweb
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      FTP_SERVER: ${{ secrets.FTP_SERVER }}
+      FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+      LFTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+      FTP_DIR: ${{ vars.FTP_DIR || '.' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Subir app/ por FTPS
+        run: |
+          if [ -z "$FTP_SERVER" ] || [ -z "$FTP_USERNAME" ] || [ -z "$LFTP_PASSWORD" ]; then
+            echo "::warning::Faltan los secretos FTP_SERVER, FTP_USERNAME o FTP_PASSWORD: no se publicó en Donweb."
+            exit 0
+          fi
+          sudo apt-get update -qq && sudo apt-get install -y -qq lftp
+          lftp -c "
+            set cmd:fail-exit true;
+            set ftp:ssl-force true;
+            set ftp:ssl-protect-data true;
+            set net:max-retries 3;
+            set net:timeout 20;
+            open --env-password -u \"$FTP_USERNAME\" \"ftp://$FTP_SERVER\";
+            mirror --reverse --parallel=4 --verbose app \"$FTP_DIR\";
+          "
