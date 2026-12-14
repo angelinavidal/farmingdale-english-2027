@@ -10,7 +10,7 @@
   const parse = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
   const monthName = (s) => { const t = parse(s.slice(0, 7) + "-01").toLocaleDateString("es-AR", { month: "long", year: "numeric" }); return t[0].toUpperCase() + t.slice(1); };
   const num = (n) => Number(n ?? 0).toLocaleString("es-AR", { maximumFractionDigits: 2 });
-  const COLORS = ["#2F8079"];   // un solo color para todas las iniciales (verde medio de Nexo)
+  const COLORS = ["#E9EDEB"];   // un solo color para todas las iniciales (gris neutro; letras en tinta, ver styles.css)
   const initials = (n) => n.split(/[ ,]+/).filter(Boolean).slice(0, 2).map((x) => x[0]).join("").toUpperCase();
   const ST = { absent: "Ausente", late: "Llegó tarde", early_leave: "Se retiró antes" };
 
