@@ -243,7 +243,6 @@ input.pts.bad { border-color: var(--accent); background: #fff0f2; }
 .login-card form, .login-card .msg { text-align: left; }
 .login-card.narrow { max-width: 460px; padding: 1.8rem 1.8rem 1.4rem; }
 .login-logo { display: block; width: 100%; max-width: 400px; height: auto; margin: 0 auto .8rem; }
-.login-sub { margin: 0 0 1.2rem; color: var(--muted); font-size: .9rem; letter-spacing: .02em; }
 .center-card { background:
   radial-gradient(circle at 15% 10%, rgba(15,118,110,.10), transparent 45%),
   radial-gradient(circle at 85% 90%, rgba(245,158,11,.10), transparent 40%), var(--bg); }
@@ -920,7 +919,7 @@ button.chip.linkchip { border: 0; cursor: pointer; font-weight: 600; }
 .nexo-login img { width: 78px; height: auto; }
 .nexo-login span { font-family: "Space Grotesk", Inter, sans-serif; font-weight: 600; font-size: 3.4rem; letter-spacing: -.03em; line-height: 1; color: var(--navy); }
 .nexo-tag { margin: 0 0 1rem; font-size: .72rem; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; color: var(--muted); }
-.nexo-for { display: flex; align-items: center; justify-content: center; gap: .5rem; margin: 0 0 .3rem; font-weight: 600; color: var(--text); }
+.nexo-for { display: flex; align-items: center; justify-content: center; gap: .5rem; margin: 0 0 1.2rem; font-weight: 600; color: var(--text); }
 .nexo-for img { width: 30px; height: auto; }
 /* Documentos del colegio: escudo, serifa y dorado de Farmingdale */
 .rc-title { font-family: "Source Serif 4", Georgia, serif; color: var(--doc); }
