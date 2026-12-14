@@ -11,11 +11,14 @@
 //       { action: "test", report_id }     → manda ese informe al email de quien lo pide (prueba, sin cola)
 //
 // Configuración (Supabase → Edge Functions → Secrets):
-//   MAIL_PROVIDER    "brevo" o "resend"
-//   MAIL_API_KEY     clave de la API del proveedor
+//   MAIL_PROVIDER    "smtp" (casilla del hosting), "brevo" o "resend"
+//   MAIL_API_KEY     clave de la API del proveedor (brevo y resend)
+//   MAIL_SMTP_HOST, MAIL_SMTP_PASSWORD   para smtp (puerto 465; MAIL_SMTP_USER si no es el remitente)
+//   MAIL_MAX_PER_RUN (opcional) máximo por tanda; con smtp es 4 (el hosting limita los envíos por hora)
 //   MAIL_FROM_EMAIL  remitente verificado en el proveedor (ej. informes@colegio.edu.ar)
 //   APP_URL          (opcional) dirección de la app, para el escudo del mail
 import { createClient } from "jsr:@supabase/supabase-js@2.45.4";
+import nodemailer from "npm:nodemailer@6.9.16";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -29,7 +32,13 @@ const PROVIDER = (Deno.env.get("MAIL_PROVIDER") ?? "").toLowerCase();
 const API_KEY = Deno.env.get("MAIL_API_KEY") ?? "";
 const FROM_EMAIL = Deno.env.get("MAIL_FROM_EMAIL") ?? "";
 const APP_URL = (Deno.env.get("APP_URL") ?? "https://app.nexogestor.com.ar").replace(/\/$/, "");
-const configured = ["brevo", "resend"].includes(PROVIDER) && !!API_KEY && !!FROM_EMAIL;
+const SMTP_HOST = Deno.env.get("MAIL_SMTP_HOST") ?? "";
+const SMTP_PORT = Number(Deno.env.get("MAIL_SMTP_PORT") ?? 465);
+const SMTP_USER = Deno.env.get("MAIL_SMTP_USER") || FROM_EMAIL;
+const SMTP_PASSWORD = Deno.env.get("MAIL_SMTP_PASSWORD") ?? "";
+const MAX_PER_RUN = Number(Deno.env.get("MAIL_MAX_PER_RUN") ?? (PROVIDER === "smtp" ? 4 : 1000));
+const configured = !!FROM_EMAIL && (PROVIDER === "smtp" ? !!SMTP_HOST && !!SMTP_PASSWORD
+  : ["brevo", "resend"].includes(PROVIDER) && !!API_KEY);
 
 // ---------- armado del mail ----------
 type Any = Record<string, any>;
@@ -91,6 +100,13 @@ function buildEmail(report: Any, toName: string, cfg: Any) {
 
 async function sendMail(to: string, toName: string, subject: string, html: string, cfg: Any): Promise<string> {
   const fromName = cfg.from_name || "Farmingdale College";
+  if (PROVIDER === "smtp") {
+    const transport = nodemailer.createTransport({ host: SMTP_HOST, port: SMTP_PORT, secure: SMTP_PORT === 465,
+      auth: { user: SMTP_USER, pass: SMTP_PASSWORD }, connectionTimeout: 15000, socketTimeout: 30000 });
+    const info = await transport.sendMail({ from: { name: fromName, address: FROM_EMAIL },
+      to: toName ? { name: toName, address: to } : to, ...(cfg.reply_to ? { replyTo: cfg.reply_to } : {}), subject, html });
+    return String(info.messageId ?? "");
+  }
   let r: Response;
   if (PROVIDER === "brevo") {
     r = await fetch("https://api.brevo.com/v3/smtp/email", {
@@ -195,8 +211,9 @@ async function processQueue(admin: ReturnType<typeof createClient>) {
   const fam = admin.schema("familias");
   const started = Date.now();
   let sent = 0, failed = 0, room = 0;
-  while (Date.now() - started < 100_000) {
-    const { data, error } = await fam.rpc("claim_emails", { p_limit: 20 });
+  const left = () => Math.max(0, MAX_PER_RUN - sent - failed);
+  while (left() > 0 && Date.now() - started < 100_000) {
+    const { data, error } = await fam.rpc("claim_emails", { p_limit: Math.min(20, left()) });
     if (error) throw new Error(error.message);
     room = data.room;
     const emails: Any[] = data.emails ?? [];
@@ -215,8 +232,8 @@ async function processQueue(admin: ReturnType<typeof createClient>) {
     }
   }
   // Después, los avisos de mensajes y eventos (comparten el límite diario).
-  while (Date.now() - started < 120_000) {
-    const { data, error } = await fam.rpc("claim_notifications", { p_limit: 20 });
+  while (left() > 0 && Date.now() - started < 120_000) {
+    const { data, error } = await fam.rpc("claim_notifications", { p_limit: Math.min(20, left()) });
     if (error) throw new Error(error.message);
     room = data.room;
     const list: Any[] = data.notifications ?? [];
@@ -235,8 +252,8 @@ async function processQueue(admin: ReturnType<typeof createClient>) {
     }
   }
   // Por último, los mails a quienes todavía no usan la app (050).
-  while (Date.now() - started < 135_000) {
-    const { data, error } = await fam.rpc("claim_noapp_mails", { p_limit: 20 });
+  while (left() > 0 && Date.now() - started < 135_000) {
+    const { data, error } = await fam.rpc("claim_noapp_mails", { p_limit: Math.min(20, left()) });
     if (error) throw new Error(error.message);
     room = data.room;
     const list: Any[] = data.mails ?? [];
@@ -285,7 +302,7 @@ Deno.serve(async (req) => {
     if (!me?.active || !["direccion", "preceptoria"].includes(me.role)) return json({ error: "Solo Dirección o Preceptoría" }, 403);
 
     if (body.action === "status") return json({ configured, provider: PROVIDER || null, from_email: FROM_EMAIL || null });
-    if (!configured) return json({ error: "Falta configurar el proveedor de mail (MAIL_PROVIDER, MAIL_API_KEY y MAIL_FROM_EMAIL en Supabase → Edge Functions → Secrets)." }, 503);
+    if (!configured) return json({ error: "Falta configurar el proveedor de mail (MAIL_PROVIDER, MAIL_FROM_EMAIL y la clave en Supabase → Edge Functions → Secrets)." }, 503);
 
     if (body.action === "process") return json({ ok: true, ...(await processQueue(admin)) });
 
