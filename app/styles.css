@@ -1347,7 +1347,7 @@ td.idx { color: #9A9A93; }
 .msg-item.flag.sev-alta .msg-flag-ic { background: #FDECEE; color: var(--accent); }
 .msg-bubble { position: relative; }
 .msg-bubble.flagged { outline: 2px solid #f0b45a; outline-offset: 1px; }
-.msg-flag-btn { border: 0; background: transparent; color: var(--muted); font-size: 11px; padding: 1px 6px; margin-left: 6px; border-radius: 5px; cursor: pointer; }
+.msg-flag-btn { border: 1px solid #E8B36A; background: #fff; color: #9a4d00; font-size: 12px; font-weight: 600; padding: 3px 10px; margin-left: 8px; border-radius: 999px; cursor: pointer; white-space: nowrap; }
 .msg-flag-btn:hover { background: #fff1d6; color: #9a4d00; }
 .msg-flag { margin-top: .5rem; padding: .45rem .6rem; border-radius: 8px; background: #fff7e6; color: #5c3b00; font-size: .82rem; line-height: 1.35; }
 .msg-flag.sev-alta { background: #FDECEE; color: #7d0c1d; }

@@ -435,7 +435,7 @@
           ${m.body ? `<div class="msg-text">${esc(m.body).replace(/\n/g, "<br>")}</div>` : ""}
           ${(m.attachments ?? []).length ? `<div class="msg-atts">${m.attachments.map(attHTML).join("")}</div>` : ""}
           <div class="msg-time">${m.status === "scheduled" ? `<span class="msg-tag info">Programado · ${full(m.send_at)}</span>` : m.status === "draft" ? `<span class="msg-tag warn">Borrador</span>` : hhmm(m.send_at)}
-            ${!fam && m.status === "sent" && !flagsOf[m.id]?.some((f) => f.source === "manual" && f.flagged_by === S.user?.id) ? `<button class="msg-flag-btn" data-flagmsg="${m.id}" title="Marcar para que Dirección lo revise">⚑ Marcar</button>` : ""}</div>
+            ${!fam && m.status === "sent" && !flagsOf[m.id]?.some((f) => f.source === "manual" && f.flagged_by === S.user?.id) ? `<button class="msg-flag-btn" data-flagmsg="${m.id}" title="Marcar para que Dirección lo revise">⚑ Marcar para Dirección</button>` : ""}</div>
           ${flagBand(flagsOf[m.id] ?? [])}
           ${m.mine && m.status !== "sent" ? `<div class="msg-pend-bar"><button data-pub="${m.id}">Enviar ahora</button><button class="danger" data-del="${m.id}">Borrar</button></div>` : ""}
         </div></div>`;

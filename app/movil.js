@@ -547,7 +547,7 @@
         ${m.body ? `<div class="tx">${esc(m.body)}</div>` : ""}
         ${(m.attachments ?? []).map(attHTML).join("")}
         <div class="tm">${m.status === "scheduled" ? `<span class="mv-tag info">Programado · ${full(m.send_at)}</span>` : m.status === "draft" ? `<span class="mv-tag warn">Borrador</span>` : hhmm(m.send_at)}
-          ${isStaffUser() && m.status === "sent" ? (th.marked?.includes(m.id) ? `<span class="mv-flagged">⚑ Marcado</span>` : `<button class="mv-flag" data-flag="${m.id}">⚑ Marcar</button>`) : ""}</div>
+          ${isStaffUser() && m.status === "sent" ? (th.marked?.includes(m.id) ? `<span class="mv-flagged">⚑ Marcado</span>` : `<button class="mv-flag" data-flag="${m.id}">⚑ Marcar para Dirección</button>`) : ""}</div>
         ${m.mine && m.status !== "sent" ? `<div class="acts"><button data-pub="${m.id}">Enviar ahora</button><button class="del" data-del="${m.id}">Borrar</button></div>` : ""}
       </div>`;
     }).join("");
