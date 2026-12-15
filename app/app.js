@@ -785,6 +785,13 @@ window.CAMB = {
     if (error) throw new Error(error.message);
   },
   async remove(path) { await sb.storage.from("cambridge").remove([path]); },
+  canMessage: () => !!window.MSG?.composeFor && ["direccion", "docente"].includes(S.profile?.role) && sectionOn("mensajes"),
+  // Abre el "Mensaje nuevo" de la app, parado en un curso del grado.
+  compose({ grade, subject, body, onSent }) {
+    const course = S.courses.find((c) => (c.stage ?? "primaria") === "primaria" && c.level === grade
+      && (S.profile.role !== "docente" || S.access.some((a) => a.course_id === c.id)));
+    window.MSG.composeFor({ course: course?.id, subject, body, onSent });
+  },
   // Alumnos activos de Junior <grado> (A y B) que el usuario puede ver.
   async students(grade) {
     const courses = S.courses.filter((c) => (c.stage ?? "primaria") === "primaria" && c.level === grade);
@@ -796,7 +803,7 @@ window.CAMB = {
 };
 async function renderCambridge() {
   const html = await (await fetch(new URL("cambridge.html", APP_SRC).href + "?v=" + Date.now())).text();
-  main().innerHTML = `<iframe id="camb-frame" title="Cambridge Exams" style="display:block;width:100%;border:0;border-radius:12px;background:#f4f6f2"></iframe>`;
+  main().innerHTML = `<iframe id="camb-frame" title="Cambridge Exams" style="display:block;width:100%;border:0;background:transparent"></iframe>`;
   const f = $("#camb-frame");
   const fit = () => { if (!f.isConnected) return removeEventListener("resize", fit); f.style.height = Math.max(480, innerHeight - f.getBoundingClientRect().top - 12) + "px"; };
   fit(); addEventListener("resize", fit);

@@ -1,15 +1,38 @@
 <!doctype html><html lang="es-AR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Cambridge Exams · Farmingdale College</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f4f6f8;color:#172839;font:15px/1.5 system-ui,sans-serif}aside{background:#102638;color:#fff;padding:28px 22px}aside strong{display:block;letter-spacing:.08em}small{color:#607485}aside small{color:#b0c5d2}nav{display:grid;gap:7px;margin-top:32px}button,select,input,textarea{font:inherit}button,select,input,textarea{border:1px solid #cbd6dd;border-radius:8px;padding:9px 12px;background:white;color:inherit}button{cursor:pointer;font-weight:650}nav button{text-align:left;background:transparent;color:#e3edf1;border-color:transparent}nav button.active{background:#25485a;border-color:#4a7081}main{padding:30px;max-width:1450px;width:100%;min-width:0}header,.bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}header{margin-bottom:22px}h1,h2,h3,p{margin:0 0 12px}h1{font-size:clamp(30px,5vw,52px);line-height:1.08;letter-spacing:-.045em}h2{font-size:21px}.hero{background:linear-gradient(110deg,#15344a,#18665f);color:white;padding:30px;border-radius:18px;margin-bottom:20px}.hero p{margin:12px 0 0;color:#d9efed}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:14px;margin-bottom:20px}.card{padding:19px;background:white;border:1px solid #dde5e9;border-radius:14px;margin-bottom:14px}.grid .card{margin:0}.metric{font-size:30px;font-weight:750;display:block}.primary{background:#17675e;color:white;border-color:#17675e}.table{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left}td,th{padding:11px;border-bottom:1px solid #e5ebef}th{white-space:nowrap;color:#4b6270}.badge{display:inline-block;background:#e7f3ef;color:#235a50;border-radius:20px;padding:3px 10px;font-size:13px}dialog{width:min(740px,94vw);max-height:90vh;border:0;border-radius:16px;padding:24px;color:inherit}dialog::backdrop{background:#102638aa}label{display:grid;gap:4px;font-weight:600}textarea{width:100%;min-height:72px}.muted{color:#506675}.actions{display:flex;gap:8px;flex-wrap:wrap}footer{color:#526a76;font-size:13px;margin-top:20px}@media(min-width:850px){body{display:grid;grid-template-columns:236px 1fr;min-height:100vh}aside{position:sticky;top:0;height:100vh}}@media(max-width:849px){nav{display:flex;flex-wrap:wrap;margin-top:12px}main{padding:18px}}
-</style>
-<style>
-/* Dentro de Student Assessment & Progress: colores de la app y sin el encabezado del colegio. */
-body{background:#f4f6f2;color:#1c2430}aside{background:#fff;color:#1c2430;border-right:1px solid #e2e8e4;padding:20px 16px}aside small{color:#5b6b78}nav button{color:#1c2430}nav button:hover{background:#eef5f3}nav button.active{background:#e6f2ef;border-color:#b9dcd5;color:#0F766E}
-.hero{background:linear-gradient(110deg,#0F766E,#18665f)}.primary{background:#0F766E;border-color:#0F766E}
-@media(min-width:850px){aside{height:auto;min-height:100vh}}
-#saving{font-size:13px;color:#5b6b78}#saving.err{color:#b42318;font-weight:600}
+/* Mismo estilo que el resto de la app (ver styles.css). */
+:root{--navy:#0F766E;--navy-2:#0B5A54;--line:#dfe5dd;--text:#1c2430;--muted:#6b7686;--hl:#ECFDF5}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:transparent;color:var(--text);font:15px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+aside{border-bottom:1px solid var(--line);margin-bottom:16px}aside strong,aside small{display:none}
+nav{display:flex;gap:4px;overflow-x:auto}nav button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;color:var(--muted);font-size:13.5px;font-weight:500;padding:8px 10px;white-space:nowrap}
+nav button:hover{color:var(--text)}nav button.active{color:var(--text);border-bottom-color:var(--text);font-weight:600}
+main{width:100%;min-width:0;padding:0 2px 8px}
+button,select,input,textarea{font:inherit;border:1px solid var(--line);border-radius:8px;padding:.45rem .9rem;background:#fff;color:inherit}
+button{cursor:pointer}button:hover{border-color:#CFCFC9}select,input,textarea{padding:.45rem .65rem}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--navy);box-shadow:0 0 0 3px rgba(15,118,110,.12)}
+.primary,.primary:hover{background:var(--navy);border-color:var(--navy);color:#fff}
+header,.bar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}header{margin-bottom:16px}header strong{display:none}
+header .actions{width:100%;align-items:center}header .actions button{font-size:13.5px}#year{margin-right:auto;font-weight:600}
+h1,h2,h3,p{margin:0 0 10px}h1{font-size:1.5rem;font-weight:600;letter-spacing:-.02em;line-height:1.25;margin:0}
+h2{font-size:14px;font-weight:600}h3{font-size:14px;font-weight:600;margin-top:14px}
+.hero{margin-bottom:14px}.hero small{display:block;font-size:12px;font-weight:600;letter-spacing:.05em;color:#9A9A93}.hero p{margin:2px 0 0;color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:12px;margin-bottom:14px}
+.card{padding:16px;background:#fff;border:1px solid var(--line);border-radius:10px;margin-bottom:12px}.grid .card{margin:0}
+.card small{color:var(--muted)}.metric{font-size:1.35rem;font-weight:600;display:block;margin:2px 0 8px}
+.table{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left;font-size:13.5px}td,th{padding:8px 10px;border-bottom:1px solid var(--line)}
+th{white-space:nowrap;color:var(--muted);font-size:12px;font-weight:600;background:#FAFAF9}tbody tr:last-child td{border-bottom:0}
+.badge{display:inline-block;background:var(--hl);color:var(--navy);border-radius:99px;padding:1px 10px;font-size:12px;font-weight:600}
+dialog{width:min(740px,94vw);max-height:90vh;border:1px solid var(--line);border-radius:12px;padding:20px 22px;color:inherit;box-shadow:0 20px 50px rgba(0,0,0,.18)}
+dialog::backdrop{background:rgba(15,25,20,.45)}dialog h2{font-size:1.15rem;margin:0}dialog .bar{margin-bottom:14px}
+dialog form>label{margin-bottom:10px}
+label{display:grid;gap:4px;font-size:13px;font-weight:500;color:var(--muted)}label input,label select,label textarea{color:var(--text);font-size:15px;font-weight:400}
+textarea{width:100%;min-height:96px}.muted{color:var(--muted)}.actions{display:flex;gap:8px;flex-wrap:wrap}ul{margin:0;padding-left:18px}
+.pre{white-space:pre-wrap}footer{color:var(--muted);font-size:12.5px;margin-top:16px}
+#saving{font-size:13px;color:var(--muted)}#saving.err{color:#b42318;font-weight:600}
 /* Consulta: solo lectura */
-.ro [data-act=duplicate],.ro [data-act="student:new"],.ro [data-act="paper:new"],.ro [data-act^="paper:"],.ro [data-act=agenda],.ro [data-act="message:new"],.ro [data-act^=import],.ro [data-act=backup],.ro #modal [type=submit],.ro [data-act=addscore],.ro [data-act=removeScore],.ro [data-act^=removePaper]{display:none!important}
+.ro [data-act=duplicate],.ro [data-act="student:new"],.ro [data-act="paper:new"],.ro [data-act^="paper:"],.ro [data-act=agenda],.ro [data-act="message:new"],.ro [data-act=compose],.ro [data-act^=import],.ro [data-act=backup],.ro #modal [type=submit],.ro [data-act=addscore],.ro [data-act=removeScore],.ro [data-act^=removePaper]{display:none!important}
 </style>
 <aside><strong>CAMBRIDGE EXAMS</strong><small>Coordinación de Inglés</small><nav id="nav"></nav></aside><main><header><strong>Cohorte</strong><div class="actions"><span id="saving" role="status"></span><select id="year" aria-label="Cohorte"></select><button data-act="duplicate">Nueva cohorte</button><button data-act="backup">Cargar respaldo</button><button onclick="saveBackup()">Descargar respaldo</button></div></header><div id="view"><p class="muted">Cargando…</p></div><footer>Los datos se guardan en el sistema y los ven Dirección y las docentes de Inglés. Los materiales oficiales de Cambridge son de uso interno del colegio.</footer></main><dialog id="modal"></dialog><script>
 // Puente con la app (lo arma app.js: base de datos, archivos y alumnos de Junior 3 a 6).
@@ -258,7 +281,7 @@ const field=(label,name,val='',type='text',attrs='')=>'<label>'+label+'<input ty
 const area=(label,name,val='')=>'<label>'+label+'<textarea name="'+name+'">'+esc(val)+'</textarea></label>';
 const select=(label,name,opts,val)=>'<label>'+label+'<select name="'+name+'">'+opts.map(([k,v])=>'<option value="'+esc(k)+'" '+(String(k)===String(val)?'selected':'')+'>'+esc(v)+'</option>').join('')+'</select></label>';
 function table(headers,rows){return '<div class="table"><table><thead><tr>'+headers.map(h=>'<th scope="col">'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'}
-function hero(title,sub){return '<section class="hero"><small style="color:#bde5dc">COHORTE '+esc(year)+'</small><h1>'+title+'</h1><p>'+sub+'</p></section>'}
+function hero(title,sub){return '<section class="hero"><small>COHORTE '+esc(year)+'</small><h1>'+title+'</h1><p>'+sub+'</p></section>'}
 function card(title,body){return '<section class="card"><h2>'+title+'</h2>'+body+'</section>'}
 function criteria(){return card('Criterios internos','<p>60% o más por habilidad. Entre 60% y 69%, recomendar acompañamiento. Por debajo del 60% en alguna habilidad, recomendar examen interno.</p><p>YLE: referencia de 10–11 escudos sobre 15, con un mínimo de 3 por habilidad.</p><p class="muted">Los resultados orientan la revisión. La decisión y el seguimiento corresponden al equipo docente.</p>')}
 function agenda(level){const c=current();return card('Agenda oficial','<p><b>Speaking</b> · '+esc(c.speaking||'A definir')+'</p><p><b>Escritos</b> · '+esc(c.written||'A definir')+'</p>'+table(['Nivel','Turno interno de escritos'],names.map((n,i)=>[n,esc(c.slots[i]||'A definir')]).filter((_,i)=>level<0||i===level))+(c.note?'<p class="muted" style="margin-top:12px">'+esc(c.note)+'</p>':'')+'<p style="margin-top:12px"><b>Requisitos</b> · '+requirements+'</p>'+button('Editar agenda','agenda'))}
@@ -272,7 +295,7 @@ function render(){
  if(page==='Inicio')html=hero('Cambridge Exams '+year,'Farmingdale College · Panel de coordinación')+'<div class="grid">'+names.map((n,i)=>'<section class="card"><small>'+grades[i]+' grado</small><span class="metric">'+c.students.filter(s=>+s.level===i).length+'</span>'+button(n,'page:'+n)+'</section>').join('')+'</div>'+agenda(-1)+criteria();
  if(idx>=0)html=hero(page,grades[idx]+' grado · Inscripciones, evaluaciones y horarios')+card('Alumnos','<div class="bar"><input id="search" aria-label="Buscar alumno o curso" placeholder="Buscar alumno o curso" value="'+esc(filter)+'">'+button('Agregar alumno','student:new','primary')+button('Traer alumnos de Junior '+(idx+3),'import:'+idx)+'</div><div id="roster">'+roster(c.students.filter(s=>+s.level===idx&&matches(s)))+'</div>')+card('Mock exams',table(['Instancia','Fecha','Habilidades'],c.mocks.map((m,i)=>[mockExams[i],esc(m||'A definir'),'Listening · Reading &amp; Writing · Speaking']))+'<p class="muted">Los ausentes del primer mock recuperan después del receso.</p>')+paperSection(idx)+agenda(idx)+criteria();
  if(page==='Acompañamiento')html=hero(page,'Revisión pedagógica, adecuaciones y próximos pasos')+card('Alumnos para revisar',roster(c.students.filter(s=>s.support||status(s).startsWith('Revisar'))))+criteria();
- if(page==='Comunicaciones')html=hero(page,'Familias y equipo docente')+card('Comunicaciones guardadas',button('Nueva comunicación','message:new','primary')+(c.messages.length?table(['Destinatarios','Asunto','Estado',''],c.messages.map(m=>[esc(m.audience),esc(m.subject),esc(m.sent?'Envío registrado':'Borrador'),button('Abrir','message:'+m.id)])):'<p class="muted">Todavía no hay comunicaciones guardadas.</p>'));
+ if(page==='Comunicaciones')html=hero(page,'Familias y equipo docente')+card('Comunicaciones guardadas','<div class="actions" style="margin-bottom:10px">'+(FD.canMessage()?button('Nueva comunicación','compose','primary'):'')+button('Borrador para mi correo','message:new')+'</div>'+(c.messages.length?table(['Destinatarios','Asunto','Estado',''],c.messages.map(m=>[esc(m.audience),esc(m.subject),esc(m.app?m.sent:m.sent?'Envío registrado':'Borrador'),button('Abrir','message:'+m.id)])):'<p class="muted">Todavía no hay comunicaciones guardadas.</p>'));
  if(page==='Reportes')html=hero(page,'Resúmenes por alumno, curso y habilidad')+card('Filtros', '<div class="grid">'+select('Alumno','studentFilter',[['','Todos'],...c.students.map(s=>[s.id,s.name])],'')+select('Curso','courseFilter',[['','Todos'],...[...new Set(c.students.map(s=>s.course))].sort().map(x=>[x,x])],'')+select('Habilidad','skillFilter',[['','Todas'],...skills.map(x=>[x,x])],'')+select('Instancia','examFilter',[['','Todas'],...exams.map(x=>[x,x])],'')+'</div>'+button('Descargar CSV','csv')+'<div id="report"></div>');
  $('view').innerHTML=html;
  if(page==='Reportes')report();
@@ -293,8 +316,15 @@ function student(id){
  s.results.forEach(scoreRow);
 }
 function scoreRow(r={}){const el=document.createElement('div');el.className='score grid';el.innerHTML=select('Instancia','',exams.map(x=>[x,x]),r.exam)+select('Habilidad','',skills.map(x=>[x,x]),r.skill)+select('Unidad','',[['%','Porcentaje'],['escudos','Escudos'],['puntos','Puntos']],r.unit)+field('Resultado','',r.score,'number','min="0" step="any" required')+'<button type="button" data-act="removeScore">Quitar resultado</button>';const unit=el.querySelectorAll('select')[2], score=el.querySelector('input');const bounds=()=>{score.max=unit.value==='%'?100:unit.value==='escudos'?5:''};unit.onchange=bounds;bounds();$('scores').append(el)}
+// Mensaje nuevo de la app: curso, alumno y padre o madre. Lo enviado queda anotado en la cohorte.
+function compose(){
+ const level=names.indexOf(page), y=year;
+ FD.compose({grade:level<0?3:level+3,subject:'Cambridge Exams '+year,body:'Hola,\n\nLes compartimos la información sobre Cambridge Exams '+year+'.\n\n'+requirements+'\n\nSaludos,',
+  onSent:r=>{if(!data[y])return;data[y].messages.push({id:crypto.randomUUID(),app:true,audience:r.audience,to:r.to,subject:r.subject,body:r.body,sent:r.state,date:new Date().toISOString()});const keep=year;year=y;save();year=keep;render()}});
+}
 function message(id){
  const c=current(), m=c.messages.find(x=>x.id===id)||{};
+ if(m.app){$('modal').innerHTML='<div class="bar"><h2>'+esc(m.subject)+'</h2><button type="button" data-act="close">Cerrar</button></div><p class="muted">'+esc(m.sent)+' · '+esc(new Date(m.date).toLocaleString('es-AR'))+'<br>'+esc(m.audience)+': '+esc(m.to)+'</p><p class="pre">'+esc(m.body)+'</p><p class="muted">Las respuestas llegan a Mensajes.</p>';$('modal').showModal();return}
  modal(id==='new'?'Nueva comunicación':'Editar comunicación',select('Audiencia','audience',[['Familias','Familias'],['Equipo docente','Equipo docente']],m.audience)+field('Destinatarios separados por coma','to',m.to)+field('Asunto','subject',m.subject,'text','required')+area('Mensaje','body',m.body||('Hola,\n\nLes compartimos la información sobre Cambridge Exams '+year+'.\n\n'+requirements+'\n\nSaludos,\nAngelina / Equipo Directivo'))+select('Estado','sent',[['','Borrador'],['sí','Envío registrado']],m.sent)+'<p class="muted">Se abre tu aplicación de correo. Registrá el envío después de confirmarlo allí.</p><button type="button" data-act="mail">Abrir en correo</button>',f=>{const saved={...Object.fromEntries(f),id:m.id||crypto.randomUUID()};if(m.id)c.messages[c.messages.indexOf(m)]=saved;else c.messages.push(saved)});
 }
 function reportRows(){const f=n=>$('view').querySelector('[name='+n+']').value;return current().students.filter(s=>(!f('studentFilter')||s.id===f('studentFilter'))&&(!f('courseFilter')||s.course===f('courseFilter'))).flatMap(s=>s.results.filter(r=>(!f('skillFilter')||r.skill===f('skillFilter'))&&(!f('examFilter')||r.exam===f('examFilter'))).map(r=>[s.name,s.course,r.exam,r.skill,r.score,r.unit]));}
@@ -309,6 +339,7 @@ document.addEventListener('click',e=>{
  if(kind==='page'){page=arg;filter='';render()}
  if(kind==='student')student(arg);
  if(kind==='message')message(arg);
+ if(kind==='compose')compose();
  if(kind==='paper')editPaper(arg);
  if(kind==='downloadPaper')downloadPaper(arg);
  if(kind==='removePaper')removePaper(arg);
