@@ -182,7 +182,7 @@
         const [a, b, w] = await Promise.all([fa.rpc("inbox", { p_box: "inbox" }), fa.rpc("inbox", { p_box: "announcements" }),
           S.profile?.role === "familia" ? { data: [] } : fa.rpc("unanswered")]);
         out.overdue = (w.data ?? []).filter((x) => x.overdue);
-        if (S.profile?.role === "direccion") out.flags = (await fa.rpc("flagged_messages", { p_all: false })).data ?? [];
+        if (S.profile?.role === "direccion") out.flags = ((await fa.rpc("flagged_messages", { p_all: false })).data ?? []).filter((f) => f.status === "pendiente");
         const rows = [...(a.data ?? []), ...(b.data ?? [])].filter((c) => c.unread).sort((x, y) => String(y.last_at ?? "").localeCompare(String(x.last_at ?? "")));
         out.unread = rows.reduce((n, c) => n + c.unread, 0); out.convs = rows;
       }

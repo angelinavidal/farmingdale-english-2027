@@ -213,3 +213,16 @@ button.mv-link:disabled { text-decoration: none; color: var(--muted); }
 .mv-login .nexo-login span { font-family: "Space Grotesk", -apple-system, sans-serif; font-weight: 600; font-size: 2.8rem; letter-spacing: -.03em; line-height: 1; color: var(--navy); }
 .mv-login .nexo-for { display: flex; align-items: center; justify-content: center; gap: .45rem; margin: .5rem 0 0; font-weight: 600; font-size: .95rem; }
 .mv-login .nexo-for img { width: 24px; max-width: none; }
+
+/* Marcar para Dirección y agregar destinatario (059) */
+.mv-flag { border: 1px solid var(--line); background: #fff; color: var(--muted); border-radius: 999px; padding: .2rem .6rem; font-size: .75rem; cursor: pointer; }
+.mv-flagged { color: #9a4d00; font-weight: 600; }
+.mv-add { margin-top: .4rem; border: 1px dashed #C9C9C4; background: #fff; color: var(--navy); border-radius: 999px; padding: .35rem .8rem; font-weight: 600; cursor: pointer; }
+.mv-hint { font-size: .85rem; color: var(--muted); margin: 0 0 .7rem; }
+.mv-why { width: 100%; box-sizing: border-box; border: 1px solid var(--line); border-radius: 12px; padding: .6rem; font: inherit; }
+.mv-primary { width: 100%; margin-top: .8rem; border: 0; background: var(--navy); color: #fff; border-radius: 12px; padding: .8rem; font-weight: 700; cursor: pointer; }
+.mv-pick { display: flex; flex-direction: column; gap: .2rem; }
+.mv-pick label { display: flex; gap: .6rem; align-items: center; padding: .55rem .2rem; border-bottom: 1px solid var(--line); }
+.mv-pick small { display: block; color: var(--muted); }
+.mv-pick input { width: 1.15rem; height: 1.15rem; flex: none; margin: 0; }
+.mv-pick span { flex: 1; text-align: left; }

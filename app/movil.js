@@ -42,6 +42,7 @@
   const role = () => S.profile?.role;
   const isFamily = () => role() === "familia";
   const isDir = () => role() === "direccion";
+  const isStaffUser = () => ["direccion", "preceptoria", "docente"].includes(role());
   const isStaffRole = () => ["direccion", "preceptoria"].includes(role());
   // Para un directivo de nivel (047), "todo" es su nivel: lo hace cumplir la base.
   const allLabel = () => {
@@ -505,6 +506,9 @@
     }
     const th = check(await fa().rpc("thread", { p_conv: id }));
     th.audience_label = deptNames(th.audience_label);
+    // Los mensajes que ya marqué para Dirección.
+    th.marked = isFamily() ? [] : ((await fa().from("message_flags").select("message_id, source, flagged_by").eq("conversation_id", id)).data ?? [])
+      .filter((f) => f.source === "manual" && f.flagged_by === S.user?.id).map((f) => f.message_id);
     if (S.conv !== id) return;   // el usuario ya se fue de esta conversación
     await fa().rpc("mark_read", { p_conv: id });
     const c = S.list.find((x) => x.id === id); if (c) c.unread = 0;
@@ -542,22 +546,49 @@
         ${m.mine ? "" : `<div class="au">${esc(m.author ?? "")}</div>`}
         ${m.body ? `<div class="tx">${esc(m.body)}</div>` : ""}
         ${(m.attachments ?? []).map(attHTML).join("")}
-        <div class="tm">${m.status === "scheduled" ? `<span class="mv-tag info">Programado · ${full(m.send_at)}</span>` : m.status === "draft" ? `<span class="mv-tag warn">Borrador</span>` : hhmm(m.send_at)}</div>
+        <div class="tm">${m.status === "scheduled" ? `<span class="mv-tag info">Programado · ${full(m.send_at)}</span>` : m.status === "draft" ? `<span class="mv-tag warn">Borrador</span>` : hhmm(m.send_at)}
+          ${isStaffUser() && m.status === "sent" ? (th.marked?.includes(m.id) ? `<span class="mv-flagged">⚑ Marcado</span>` : `<button class="mv-flag" data-flag="${m.id}">⚑ Marcar</button>`) : ""}</div>
         ${m.mine && m.status !== "sent" ? `<div class="acts"><button data-pub="${m.id}">Enviar ahora</button><button class="del" data-del="${m.id}">Borrar</button></div>` : ""}
       </div>`;
     }).join("");
     const reads = readsOf(th);
     const body = $("#th-body"), atBottom = body.scrollHeight - body.scrollTop - body.clientHeight < 80;
-    body.innerHTML = `<div class="mv-info">${esc(head)}${th.student_name ? `<br>Alumno: <b>${esc(th.student_name)}</b>` : ""}</div>
+    body.innerHTML = `<div class="mv-info">${esc(head)}${th.student_name ? `<br>Alumno: <b>${esc(th.student_name)}</b>` : ""}${isStaffUser() && th.kind !== "announcement" ? `<br><button class="mv-add" data-addstaff>+ Agregar destinatario</button>` : ""}</div>
       ${bubbles}${reads ? `<div class="mv-info" ${!isFamily() && th.reads.readers?.length ? "data-reads" : ""}>${esc(reads)}</div>` : ""}`;
     if (scroll || atBottom) body.scrollTop = body.scrollHeight;
     bindAtts(body);
+    $$("[data-flag]", body).forEach((b) => (b.onclick = () => flagSheet(b.dataset.flag)));
+    $("[data-addstaff]", body)?.addEventListener("click", () => run(() => addStaffSheet(th)));
     $("[data-reads]", body)?.addEventListener("click", () => sheet("Quién lo leyó", `<div class="mv-report"><ul>${th.reads.readers.map((r) => `<li>${esc(r.name)} · ${full(r.at)}</li>`).join("")}</ul><p>${th.reads.read} de ${th.reads.total}.</p></div>`));
     $$("[data-pub]", body).forEach((b) => (b.onclick = () => run(async () => { check(await fa().rpc("publish_message", { p_msg: b.dataset.pub })); toast("Enviado"); openThread(true); })));
     $$("[data-del]", body).forEach((b) => (b.onclick = () => run(async () => {
       if (!confirm("¿Borrar este mensaje?")) return;
       check(await fa().rpc("delete_message", { p_msg: b.dataset.del })); toast("Borrado"); S.list = []; history.back();
     })));
+  }
+  // Marcar un mensaje para que Dirección intervenga.
+  function flagSheet(msg) {
+    const sh = sheet("Marcar para Dirección", `<p class="mv-hint">Dirección va a ver este mensaje en Mensajes › Marcados. La familia no se entera.</p>
+      <textarea class="mv-why" rows="3" maxlength="500" placeholder="¿Por qué lo marcás?"></textarea><button class="mv-primary" data-ok>Marcar</button>`);
+    $("[data-ok]", sh.el).onclick = () => run(async () => {
+      const why = $(".mv-why", sh.el).value.trim(); if (!why) return toast("Contá brevemente por qué lo marcás.", true);
+      check(await fa().rpc("flag_message", { p_msg: msg, p_reason: why }));
+      sh.close(); toast("Marcado. Dirección lo va a revisar."); S.thread = null; openThread(true);
+    });
+  }
+  async function addStaffSheet(th) {
+    const list = (check(await fa().rpc("staff_directory")) ?? []).filter((p) => !th.staff_ids.includes(p.user_id) && p.role !== "consulta");
+    if (!list.length) return toast("No queda nadie para agregar.");
+    const rol = { direccion: "Dirección", preceptoria: "Preceptoría", docente: "Docente" };
+    const sh = sheet("Agregar destinatario", `<p class="mv-hint">Quien agregues va a ver toda la conversación, desde el primer mensaje.</p>
+      <div class="mv-pick">${list.map((p) => `<label><input type="checkbox" value="${p.user_id}"><span>${esc(p.name)}<small>${esc(rol[p.role] ?? p.role)}${p.courses ? " · " + esc(p.courses) : ""}</small></span></label>`).join("")}</div>
+      <button class="mv-primary" data-ok>Agregar</button>`);
+    $("[data-ok]", sh.el).onclick = () => run(async () => {
+      const ids = $$(".mv-pick input:checked", sh.el).map((x) => x.value);
+      if (!ids.length) return toast("Elegí al menos una persona.", true);
+      check(await fa().rpc("add_staff", { p_conv: th.id, p_staff: ids }));
+      sh.close(); toast("Agregado: ya puede ver toda la conversación."); S.thread = null; openThread(true);
+    });
   }
   function paintFoot(th) {
     const foot = $("#th-foot");
