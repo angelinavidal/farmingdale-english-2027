@@ -127,7 +127,7 @@
   const childFields = (last = "") => `<div class="adm-child leg-fields">
     ${input("first_name", "Nombre *", "", { max: 80 })}${input("last_name", "Apellido *", last, { max: 80 })}
     ${select("grade", "Sala / grado al que ingresa *", [["", "Elegí…"], ...gradeOptions()], "")}${input("dni", "DNI", "", { max: 12 })}
-    ${input("birth_date", "Fecha de nacimiento", "", { type: "date" })}</div>`;
+    ${input("birth_date", "Fecha de nacimiento", "", { type: "date" })}${input("prev_school", "Colegio del que viene", "", { max: 120 })}</div>`;
   const adultFields = (relation) => `<fieldset class="adm-adult"><legend>${relation}</legend><div class="leg-fields">
     ${input("first_name", "Nombre", "", { max: 80 })}${input("last_name", "Apellido", "", { max: 80 })}
     ${select("relation", "Vínculo", ["Madre", "Padre", "Tutor/a"].map((x) => [x, x]), relation)}${input("phone", "Teléfono", "", { max: 40 })}
@@ -240,7 +240,7 @@
           ${select("grade", "Sala / grado", gradeOptions(), `${a.stage}-${a.level}`)}${input("dni", "DNI", a.dni, { max: 12 })}
           ${input("birth_date", "Fecha de nacimiento", a.birth_date, { type: "date" })}${input("nationality", "Nacionalidad", a.nationality, { max: 60 })}
           ${input("address", "Domicilio familiar", a.address)}${input("city", "Localidad", a.city, { max: 80 })}
-          ${input("prev_school", "Colegio de origen", a.prev_school, { max: 120 })}${input("english_level", "Nivel de inglés que trae", a.english_level, { max: 60 })}
+          ${input("prev_school", "Colegio del que viene", a.prev_school, { max: 120 })}${input("english_level", "Nivel de inglés que trae", a.english_level, { max: 60 })}
           ${select("priority", "Prioridad", Object.entries(PRI), a.priority)}${input("notes", "Comentario", a.notes, { max: 2000 })}</div>
           <label class="check"><input type="checkbox" data-f="consent" ${a.consent ? "checked" : ""}> Consentimiento de la familia para usar los datos</label>
           <button class="primary" id="ad-savedata">Guardar</button></div>
