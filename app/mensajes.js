@@ -594,7 +594,10 @@
     const mine = role() === "docente" ? S.courses.filter((c) => S.access.some((a) => a.course_id === c.id && a.can_edit)) : S.courses;
     return `<div id="${id}">${isStaffRole() ? `<div class="msg-aud-mode"><label class="check"><input type="radio" name="${id}-all" value="all" checked> ${esc(allLabel())}</label>
       <label class="check"><input type="radio" name="${id}-all" value="some"> Algunos cursos:</label></div>` : `<p class="hint">Tus cursos:</p>`}
-      <div class="msg-courses">${mine.map((c) => `<label class="check"><input type="checkbox" value="${c.id}" ${isStaffRole() ? "disabled" : ""}> ${esc(c.name)}</label>`).join("")}</div></div>`;
+      <div class="msg-courses aud-pick" ${isStaffRole() ? "hidden" : ""}>${[["jardin", "Jardín"], ["primaria", "Primaria · Junior"], ["secundaria", "Secundaria · Senior"]]
+        .map(([k, l]) => [k, l, mine.filter((c) => (c.stage ?? "primaria") === k)]).filter(([, , cs]) => cs.length)
+        .map(([k, l, cs]) => `<div class="aud-group"><div class="aud-gh"><b>${l}</b><button type="button" class="link" data-audlevel="${k}">Todo el nivel</button></div>
+          <div class="aud-pills">${cs.map((c) => `<label class="aud-pill"><input type="checkbox" value="${c.id}" ${isStaffRole() ? "disabled" : ""}><span>${esc(c.name)}</span></label>`).join("")}</div></div>`).join("")}</div></div>`;
   }
   function readCourses(m, id) {
     const box = $("#" + id, m);
@@ -604,7 +607,15 @@
     return all ? null : list;
   }
   function bindCourses(m, id) {
-    $$(`input[name="${id}-all"]`, m).forEach((r) => (r.onchange = () => $$(`#${id} .msg-courses input`, m).forEach((x) => (x.disabled = r.value === "all" && r.checked))));
+    $$(`input[name="${id}-all"]`, m).forEach((r) => (r.onchange = () => {
+      const all = r.value === "all" && r.checked;
+      $$(`#${id} .msg-courses input`, m).forEach((x) => (x.disabled = all));
+      $(`#${id} .msg-courses`, m).hidden = all;   // con "Todo el colegio" la lista no hace falta
+    }));
+    $$(`#${id} [data-audlevel]`, m).forEach((b) => (b.onclick = () => {
+      const g = $$("input", b.closest(".aud-group")), every = g.every((i) => i.checked);
+      g.forEach((i) => (i.checked = !every));
+    }));
   }
 
   // Tutores elegidos de una familia: null = todos (toda la familia).
