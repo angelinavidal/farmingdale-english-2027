@@ -755,6 +755,8 @@
       if (sched) $("#cm-when", m).focus();
     };
     $("[data-close]", m).onclick = () => m.remove();
+    if (pre.subject) $("#cm-subj", m).value = pre.subject;
+    if (pre.body) $("#cm-body", m).value = pre.body;
     paintChips();
     ["#cm-subj", "#cm-body"].forEach((x) => $(x, m).addEventListener("input", (e) => e.target.classList.remove("bad")));
     $("#cm-body", m).addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $("#cm-send", m).click(); } });
@@ -777,6 +779,9 @@
         else if (!sel.fams.size) id = check(await sendRpc("start_conversation", { p_subject: subject, p_body: body, p_staff: staffIds, p_attachments: atts, p_send_at: sendAt, p_draft: draft }));
         else for (const [famId, f] of sel.fams)
           id = check(await sendRpc("start_conversation", { p_subject: subject, p_body: body, p_family: famId, p_student: f.student_id, p_staff: staffIds, p_attachments: atts, p_send_at: sendAt, p_draft: draft, p_guardians: guardIds(f) }));
+        pre.onSent?.({ subject, body, state: draft ? "Borrador en Mensajes" : sendAt ? "Programado en Mensajes" : "Enviado por la app",
+          audience: aud !== null || kind() === "ann" ? "Comunicado a cursos" : sel.fams.size ? "Familias" : "Equipo docente",
+          to: kind() === "ann" ? (aud ? aud.join(", ") : "Todos los cursos") : [...[...sel.fams.values()].map((f) => f.label), ...sel.staff.values()].join("; ") });
         m.remove();
         toast(draft ? "Borrador guardado" : sendAt ? "Mensaje programado" : sel.fams.size > 1 ? `Enviado a ${sel.fams.size} familias` : "Enviado");
         if (root) { M.box = draft ? "drafts" : sendAt ? "scheduled" : "inbox"; M.conv = sel.fams.size > 1 ? null : id; MSG.inbox(root); }
