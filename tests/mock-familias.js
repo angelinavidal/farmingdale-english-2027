@@ -324,6 +324,19 @@
         return { stage, level, capacity: v.capacity, leaving: v.leaving, continuing, reserved, admitted, free: v.capacity - continuing - reserved - admitted, waitlist: mine.filter((a) => a.resolution === "waitlist").length };
       }), error: null };
     }
+    if (f === "admission_new" || f === "admission_add_sibling") {
+      const apps = F("admission_applicants"), gs = F("admission_guardians"), now = new Date().toISOString();
+      const add = (child, extra) => { const id = crypto.randomUUID(); apps.push({ step: "inquiry", step_since: now.slice(0, 10), priority: "none", documents: [], resolution: null, created_at: now, ...extra, ...child, id }); return id; };
+      if (f === "admission_new") {
+        const group = args.p_children.length > 1 ? crypto.randomUUID() : null; let first;
+        for (const c of args.p_children) { const id = add(c, { ...args.p_common, cycle: args.p_cycle, family_group: group }); first ??= id; for (const g of args.p_adults) gs.push({ ...g, id: crypto.randomUUID(), applicant_id: id }); }
+        return { data: first, error: null };
+      }
+      const a = apps.find((x) => x.id === args.p_id); a.family_group ??= crypto.randomUUID();
+      const id = add(args.p_child, { cycle: a.cycle, family_group: a.family_group, address: a.address, city: a.city, consent: a.consent });
+      for (const g of gs.filter((x) => x.applicant_id === a.id)) gs.push({ ...g, id: crypto.randomUUID(), applicant_id: id });
+      return { data: id, error: null };
+    }
     if (f === "admission_enroll") {
       const a = F("admission_applicants").find((x) => x.id === args.p_id);
       const id = crypto.randomUUID();

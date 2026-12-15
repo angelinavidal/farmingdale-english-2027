@@ -88,6 +88,7 @@
   const late = (a) => (a.next_date && a.next_date < day()) || (a.step === "inquiry" && days(a.step_since) > 7) || (a.offered_until && a.step === "resolution" && a.resolution === "admitted" && a.offered_until < day());
   function cardOf(a) {
     const bits = [grade(a.stage, a.level), days(a.step_since) ? `hace ${days(a.step_since)} días` : "hoy"];
+    if (siblingsOf(a).length) bits.push("con hermano/a");
     const next = a.next_action ? `${a.next_action}${a.next_date ? ` · ${fmtDate(a.next_date)}` : ""}` : "";
     return `<button class="adm-lead ${late(a) ? "late" : ""}" data-app="${a.id}"><b>${esc(name(a))}</b><span class="hint">${esc(bits.join(" · "))}</span>
       ${next ? `<span class="hint">→ ${esc(next)}</span>` : ""}<span>${a.priority !== "none" ? `<span class="chip info">${PRI[a.priority]}</span>` : ""}${a.resolution ? ` <span class="chip ${RES[a.resolution][1]}">${RES[a.resolution][0]}</span>` : ""}</span></button>`;
@@ -122,27 +123,81 @@
   }
 
   const gradeOptions = () => GRADES.filter(([s]) => stageOk(s)).map(([s, l]) => [`${s}-${l}`, grade(s, l)]);
+  // Un bloque por hijo o hija.
+  const childFields = (last = "") => `<div class="adm-child leg-fields">
+    ${input("first_name", "Nombre *", "", { max: 80 })}${input("last_name", "Apellido *", last, { max: 80 })}
+    ${select("grade", "Sala / grado al que ingresa *", [["", "Elegí…"], ...gradeOptions()], "")}${input("dni", "DNI", "", { max: 12 })}
+    ${input("birth_date", "Fecha de nacimiento", "", { type: "date" })}</div>`;
+  const adultFields = (relation) => `<fieldset class="adm-adult"><legend>${relation}</legend><div class="leg-fields">
+    ${input("first_name", "Nombre", "", { max: 80 })}${input("last_name", "Apellido", "", { max: 80 })}
+    ${select("relation", "Vínculo", ["Madre", "Padre", "Tutor/a"].map((x) => [x, x]), relation)}${input("phone", "Teléfono", "", { max: 40 })}
+    ${input("phone2", "Otro teléfono", "", { max: 40 })}${input("email", "Email", "", { type: "email" })}
+    ${input("occupation", "¿A qué se dedica?", "", { max: 80 })}${input("company", "¿Dónde trabaja?", "", { max: 80 })}
+    </div><div class="adm-own" hidden>${input("address", "Domicilio de " + (relation === "Madre" ? "la madre" : "el padre"), "")}</div></fieldset>`;
+
   function newInquiry() {
-    const m = modal(`<h3>Nueva consulta · ciclo ${A.cycle}</h3><div class="leg-fields">
-      ${input("first_name", "Nombre del niño o niña *", "", { max: 80 })}${input("last_name", "Apellido *", "", { max: 80 })}
-      ${select("grade", "Sala / grado al que ingresa *", [["", "Elegí…"], ...gradeOptions()], "")}${input("birth_date", "Fecha de nacimiento", "", { type: "date" })}
-      ${input("g_first", "Nombre del adulto *", "", { max: 80 })}${input("g_last", "Apellido del adulto *", "", { max: 80 })}
-      ${select("relation", "Vínculo", ["Madre", "Padre", "Tutor/a"].map((x) => [x, x]), "Madre")}${input("email", "Email", "", { type: "email" })}${input("phone", "Teléfono", "", { max: 40 })}
+    const m = modal(`<h3>Nueva consulta · ciclo ${A.cycle}</h3>
+      <h4>Hijos o hijas que ingresan</h4><div id="ad-children">${childFields()}</div>
+      <button type="button" id="ad-morechild">+ Agregar otro hijo o hija</button>
+      <h4>Datos de la madre y el padre</h4>${adultFields("Madre")}${adultFields("Padre")}
+      <h4>Domicilio</h4><div id="ad-home" class="leg-fields">${input("address", "Domicilio familiar", "")}${input("city", "Localidad", "", { max: 80 })}</div>
+      <label class="check"><input type="checkbox" id="ad-apart"> La madre y el padre no viven juntos (cargar el domicilio de cada uno)</label>
+      <h4>Consulta</h4><div id="ad-common" class="leg-fields">
       ${select("priority", "Prioridad", Object.entries(PRI), "none")}${select("source", "¿Cómo nos conoció?", [["", "—"], ...SOURCES.map((x) => [x, x])], "")}
       ${input("notes", "Comentario", "", { max: 500 })}</div>
-      <label class="check"><input type="checkbox" data-f="consent"> La familia acepta que el colegio use estos datos para la admisión.</label>
+      <label class="check"><input type="checkbox" id="ad-consent"> La familia acepta que el colegio use estos datos para la admisión.</label>
       <div class="toolbar"><span class="spacer"></span><button data-close>Cancelar</button><button class="primary" id="ad-save">Guardar</button></div>`);
+    $("#ad-morechild", m).onclick = () => {
+      const last = $$(".adm-child", m).at(-1), box = $("#ad-children", m);
+      box.insertAdjacentHTML("beforeend", childFields(read(last).last_name ?? ""));
+      const el = $$(".adm-child", m).at(-1);
+      el.insertAdjacentHTML("beforeend", '<button type="button" class="link adm-drop">Quitar</button>');
+      $(".adm-drop", el).onclick = () => el.remove();
+      $("[data-f=first_name]", el).focus();
+    };
+    $("#ad-apart", m).onchange = (e) => $$(".adm-own", m).forEach((x) => (x.hidden = !e.target.checked));
     $("#ad-save", m).onclick = () => run(async () => {
-      const v = read(m);
-      if (!v.first_name || !v.last_name || !v.grade || !v.g_first || !v.g_last) return toast("Completá los campos con *.", true);
-      if (!v.email && !v.phone) return toast("Dejá un email o un teléfono para contactarlos.", true);
-      if (v.email && !EMAIL_OK(v.email)) return toast("Revisá el email: tiene que ser como nombre@dominio.com.", true);
-      const [stage, level] = v.grade.split("-");
-      const row = check(await fa().from("admission_applicants").insert({ cycle: A.cycle, stage, level: Number(level), step: "inquiry", documents: [], first_name: v.first_name, last_name: v.last_name,
-        birth_date: v.birth_date, priority: v.priority, source: v.source, notes: v.notes, consent: v.consent }).select("id").single());
-      const g = await fa().from("admission_guardians").insert({ applicant_id: row.id, first_name: v.g_first, last_name: v.g_last, relation: v.relation, email: v.email, phone: v.phone });
-      if (g.error) { await fa().from("admission_applicants").delete().eq("id", row.id); check(g); }
-      m.remove(); toast("Consulta cargada"); await reload();
+      const apart = $("#ad-apart", m).checked;
+      const children = [];
+      for (const el of $$(".adm-child", m)) {
+        const c = read(el);
+        if (!c.first_name || !c.last_name || !c.grade) return toast("De cada hijo o hija hacen falta nombre, apellido y sala o grado.", true);
+        c.dni = digits(c.dni);
+        if (c.dni && !/^\d{6,9}$/.test(c.dni)) return toast("El DNI tiene que tener entre 6 y 9 números.", true);
+        const [stage, level] = c.grade.split("-"); delete c.grade;
+        children.push({ ...c, stage, level: Number(level) });
+      }
+      const adults = [];
+      for (const el of $$(".adm-adult", m)) {
+        const g = read(el);
+        if (!apart) g.address = null;
+        if (![g.first_name, g.last_name, g.phone, g.phone2, g.email, g.occupation, g.company, g.address].some(Boolean)) continue;
+        if (!g.first_name || !g.last_name) return toast("Completá nombre y apellido de la madre y del padre.", true);
+        if (g.email && !EMAIL_OK(g.email)) return toast("Revisá el email: tiene que ser como nombre@dominio.com.", true);
+        adults.push(g);
+      }
+      if (!adults.length) return toast("Cargá los datos de la madre, el padre o el tutor.", true);
+      if (!adults.some((g) => g.phone || g.phone2 || g.email)) return toast("Dejá un teléfono o un email para contactarlos.", true);
+      const home = apart ? { address: null, city: null } : read($("#ad-home", m));
+      check(await fa().rpc("admission_new", { p_cycle: A.cycle, p_children: children, p_adults: adults,
+        p_common: { ...home, ...read($("#ad-common", m)), consent: $("#ad-consent", m).checked } }));
+      m.remove(); toast(children.length > 1 ? `Consulta cargada: ${children.length} hijos` : "Consulta cargada"); await reload();
+    });
+  }
+
+  // Hermanos cargados en la misma familia.
+  const siblingsOf = (a) => (a.family_group ? A.apps.filter((x) => x.family_group === a.family_group && x.id !== a.id) : []);
+  function siblingForm(a) {
+    const m = modal(`<h3>Agregar hijo o hija de la familia ${esc(a.last_name)}</h3><p class="hint">Toma los responsables y el domicilio ya cargados.</p>${childFields(a.last_name)}
+      <div class="toolbar"><span class="spacer"></span><button data-close>Cancelar</button><button class="primary" id="ad-save">Agregar</button></div>`);
+    $("#ad-save", m).onclick = () => run(async () => {
+      const c = read($(".adm-child", m));
+      if (!c.first_name || !c.last_name || !c.grade) return toast("Completá nombre, apellido y sala o grado.", true);
+      c.dni = digits(c.dni);
+      if (c.dni && !/^\d{6,9}$/.test(c.dni)) return toast("El DNI tiene que tener entre 6 y 9 números.", true);
+      const [stage, level] = c.grade.split("-"); delete c.grade;
+      check(await fa().rpc("admission_add_sibling", { p_id: a.id, p_child: { ...c, stage, level: Number(level) } }));
+      m.remove(); toast("Agregado"); await reload();
     });
   }
 
@@ -184,14 +239,18 @@
           ${input("first_name", "Nombre", a.first_name, { max: 80 })}${input("last_name", "Apellido", a.last_name, { max: 80 })}
           ${select("grade", "Sala / grado", gradeOptions(), `${a.stage}-${a.level}`)}${input("dni", "DNI", a.dni, { max: 12 })}
           ${input("birth_date", "Fecha de nacimiento", a.birth_date, { type: "date" })}${input("nationality", "Nacionalidad", a.nationality, { max: 60 })}
-          ${input("address", "Domicilio", a.address)}${input("city", "Localidad", a.city, { max: 80 })}
+          ${input("address", "Domicilio familiar", a.address)}${input("city", "Localidad", a.city, { max: 80 })}
           ${input("prev_school", "Colegio de origen", a.prev_school, { max: 120 })}${input("english_level", "Nivel de inglés que trae", a.english_level, { max: 60 })}
           ${select("priority", "Prioridad", Object.entries(PRI), a.priority)}${input("notes", "Comentario", a.notes, { max: 2000 })}</div>
           <label class="check"><input type="checkbox" data-f="consent" ${a.consent ? "checked" : ""}> Consentimiento de la familia para usar los datos</label>
           <button class="primary" id="ad-savedata">Guardar</button></div>
+        <div class="panel"><h2>Hermanos</h2>${siblingsOf(a).map((h) => `<p><button class="link" data-sib="${h.id}">${esc(name(h))}</button> <span class="hint">${grade(h.stage, h.level)}${h.dni ? " · DNI " + esc(h.dni) : ""}</span></p>`).join("") || '<p class="muted">No hay otros hijos cargados en esta consulta.</p>'}
+          <button id="ad-sib">+ Agregar hijo o hija</button></div>
         <div class="panel"><h2>Responsables</h2><div class="table-wrap"><table><tbody>
-          ${guards.map((g) => `<tr><td><b>${esc(g.first_name)} ${esc(g.last_name)}</b><br><span class="hint">${esc(g.relation)}${g.dni ? " · DNI " + esc(g.dni) : ""}</span></td>
-            <td>${g.email ? `<a href="mailto:${esc(g.email)}">${esc(g.email)}</a><br>` : ""}${g.phone ? `${esc(g.phone)}${waText(g.phone) ? ` · <a href="${waText(g.phone)}" target="_blank" rel="noopener">WhatsApp</a>` : ""}` : ""}</td>
+          ${guards.map((g) => `<tr><td><b>${esc(g.first_name)} ${esc(g.last_name)}</b><br><span class="hint">${esc(g.relation)}${g.dni ? " · DNI " + esc(g.dni) : ""}</span>
+              ${g.occupation || g.company ? `<br><span class="hint">${esc([g.occupation, g.company && "trabaja en " + g.company].filter(Boolean).join(" · "))}</span>` : ""}
+              ${g.address ? `<br><span class="hint">Domicilio: ${esc(g.address)}</span>` : ""}</td>
+            <td>${g.email ? `<a href="mailto:${esc(g.email)}">${esc(g.email)}</a><br>` : ""}${g.phone ? `${esc(g.phone)}${waText(g.phone) ? ` · <a href="${waText(g.phone)}" target="_blank" rel="noopener">WhatsApp</a>` : ""}` : ""}${g.phone2 ? `<br>${esc(g.phone2)}` : ""}</td>
             <td class="num"><button data-gedit="${g.id}">Editar</button></td></tr>`).join("") || '<tr><td class="muted">Sin responsables cargados.</td></tr>'}</tbody></table></div>
           <button id="ad-gadd">+ Agregar responsable</button></div>
         <div class="panel"><h2>Evaluaciones y entrevistas</h2><div class="table-wrap"><table><thead><tr><th>Instancia</th><th>Quién</th><th>Fecha</th><th>Estado</th><th></th></tr></thead><tbody>
@@ -242,6 +301,8 @@
       v.dni = digits(v.dni);
       if (v.dni && !/^\d{6,9}$/.test(v.dni)) return toast("El DNI tiene que tener entre 6 y 9 números.", true);
       if (!v.first_name || !v.last_name) return toast("Nombre y apellido no pueden quedar vacíos.", true);
+      // El domicilio familiar es el mismo para los hermanos.
+      for (const h of siblingsOf(a)) if (v.address !== a.address || v.city !== a.city) check(await fa().from("admission_applicants").update({ address: v.address, city: v.city }).eq("id", h.id).select("id"));
       await patch(a, { ...v, stage, level: Number(level) });
     });
     $("#ad-savenext").onclick = () => run(() => patch(a, read($("#ad-next").parentElement)));
@@ -249,6 +310,8 @@
       check(await fa().from("admission_private").upsert({ applicant_id: a.id, ...read($("#ad-priv")) }, { onConflict: "applicant_id" })); toast("Guardado");
     }));
     $$("[data-doc]").forEach((c) => (c.onchange = () => run(() => patch(a, { documents: $$("[data-doc]").filter((x) => x.checked).map((x) => x.dataset.doc) }))));
+    $("#ad-sib").onclick = () => siblingForm(a);
+    $$("[data-sib]").forEach((b) => (b.onclick = () => { A.open = b.dataset.sib; run(render); window.scrollTo(0, 0); }));
     $("#ad-gadd").onclick = () => guardianForm(a);
     $$("[data-gedit]").forEach((b) => (b.onclick = () => guardianForm(a, guards.find((g) => g.id === b.dataset.gedit))));
     $("#ad-eadd").onclick = () => evalForm(a);
@@ -259,26 +322,37 @@
     }));
   }
 
-  function itemForm(title, fields, table, a, row, check2) {
+  function itemForm(title, fields, table, a, row, check2, also) {
     const m = modal(`<h3>${title}</h3><div class="leg-fields">${fields}</div>
       <div class="toolbar">${row ? '<button class="danger" id="ad-idel">Borrar</button>' : ""}<span class="spacer"></span><button data-close>Cancelar</button><button class="primary" id="ad-isave">Guardar</button></div>`);
     $("#ad-isave", m).onclick = () => run(async () => {
       const v = read(m), bad = check2(v);
       if (bad) return toast(bad, true);
       check(row ? await fa().from(table).update(v).eq("id", row.id) : await fa().from(table).insert({ applicant_id: a.id, ...v }));
+      await also?.(v);
       m.remove(); toast("Guardado"); await reload();
     });
     $("#ad-idel", m)?.addEventListener("click", () => run(async () => {
       if (!confirm("¿Borrar?")) return;
-      check(await fa().from(table).delete().eq("id", row.id)); m.remove(); await reload();
+      check(await fa().from(table).delete().eq("id", row.id)); await also?.(null); m.remove(); await reload();
     }));
   }
   const guardianForm = (a, g) => itemForm(g ? "Responsable" : "Agregar responsable",
     input("first_name", "Nombre *", g?.first_name, { max: 80 }) + input("last_name", "Apellido *", g?.last_name, { max: 80 })
     + select("relation", "Vínculo", ["Madre", "Padre", "Tutor/a", "Abuelo/a", "Otro"].map((x) => [x, x]), g?.relation ?? "Padre")
-    + input("dni", "DNI", g?.dni, { max: 12 }) + input("email", "Email", g?.email, { type: "email" }) + input("phone", "Teléfono", g?.phone, { max: 40 }),
+    + input("dni", "DNI", g?.dni, { max: 12 }) + input("email", "Email", g?.email, { type: "email" }) + input("phone", "Teléfono", g?.phone, { max: 40 })
+    + input("phone2", "Otro teléfono", g?.phone2, { max: 40 }) + input("occupation", "¿A qué se dedica?", g?.occupation, { max: 80 })
+    + input("company", "¿Dónde trabaja?", g?.company, { max: 80 }) + input("address", "Domicilio (si no vive con los hijos)", g?.address),
     "admission_guardians", a, g, (v) => { v.dni = digits(v.dni); return !v.first_name || !v.last_name ? "Completá nombre y apellido." : v.dni && !/^\d{6,9}$/.test(v.dni) ? "El DNI tiene que tener entre 6 y 9 números."
-      : v.email && !EMAIL_OK(v.email) ? "Revisá el email: tiene que ser como nombre@dominio.com." : null; });
+      : v.email && !EMAIL_OK(v.email) ? "Revisá el email: tiene que ser como nombre@dominio.com." : null; },
+    async (v) => {
+      for (const h of siblingsOf(a)) {
+        const same = g && guardsOf(h.id).find((x) => x.first_name === g.first_name && x.last_name === g.last_name && x.relation === g.relation);
+        if (!v) { if (same) check(await fa().from("admission_guardians").delete().eq("id", same.id)); }
+        else if (same) check(await fa().from("admission_guardians").update(v).eq("id", same.id));
+        else if (!g) check(await fa().from("admission_guardians").insert({ applicant_id: h.id, ...v }));
+      }
+    });
   const evalForm = (a, e) => itemForm("Evaluación o entrevista",
     `<label>Instancia *<input data-f="kind" maxlength="80" list="ad-kinds" value="${esc(e?.kind ?? "")}"></label><datalist id="ad-kinds">${A.cfg.evaluations.map((x) => `<option>${esc(x)}</option>`).join("")}</datalist>`
     + input("who", "Quién la toma", e?.who, { max: 120 }) + input("date", "Fecha", e?.date, { type: "date" })
