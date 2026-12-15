@@ -215,7 +215,7 @@ button.mv-link:disabled { text-decoration: none; color: var(--muted); }
 .mv-login .nexo-for img { width: 24px; max-width: none; }
 
 /* Marcar para Dirección y agregar destinatario (059) */
-.mv-flag { border: 1px solid var(--line); background: #fff; color: var(--muted); border-radius: 999px; padding: .2rem .6rem; font-size: .75rem; cursor: pointer; }
+.mv-flag { border: 1px solid #E8B36A; background: #fff; color: #9a4d00; font-weight: 600; border-radius: 999px; padding: .2rem .6rem; font-size: .75rem; cursor: pointer; }
 .mv-flagged { color: #9a4d00; font-weight: 600; }
 .mv-add { margin-top: .4rem; border: 1px dashed #C9C9C4; background: #fff; color: var(--navy); border-radius: 999px; padding: .35rem .8rem; font-weight: 600; cursor: pointer; }
 .mv-hint { font-size: .85rem; color: var(--muted); margin: 0 0 .7rem; }
