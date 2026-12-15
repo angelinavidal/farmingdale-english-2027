@@ -330,7 +330,7 @@
 
   // ---------- Mensajes marcados (054) ----------
   const FLAG_CAT = { falta_de_respeto: "Falta de respeto", agresion: "Agresión", amenaza: "Amenaza", discriminacion: "Discriminación", acoso: "Acoso", riesgo_legal: "Riesgo legal o institucional", otro: "Para revisar" };
-  const FLAG_ST = { pendiente: "Sin revisar", sin_problema: "Revisado · sin problema", seguimiento: "Revisado · seguimiento" };
+  const FLAG_ST = { pendiente: "Sin revisar", sin_problema: "Revisado · sin problema", seguimiento: "En seguimiento", cerrado: "Seguimiento cerrado" };
   const flagSrc = (f) => f.source === "ia" ? "Detectado por la IA"
     : `Marcado por ${f.flagged_by_name ?? M.flags.find((x) => x.id === f.id)?.flagged_by_name ?? (f.flagged_by === S.user?.id ? "vos" : "el personal")}`;
   function flagItems(flags) {
@@ -352,6 +352,8 @@
         ${f.status === "pendiente"
           ? `<div class="msg-flag-act"><button data-review="${f.id}" data-st="sin_problema">Sin problema</button><button data-review="${f.id}" data-st="seguimiento">Seguimiento…</button></div>`
           : `<div class="msg-flag-why"><b>${esc(FLAG_ST[f.status])}</b>${f.review_note ? ` · ${esc(f.review_note)}` : ""} <button class="link" data-review="${f.id}" data-st="pendiente">Volver a pendiente</button></div>`}
+        ${(f.notes ?? []).map((n) => `<div class="msg-flag-note"><small>${esc(full(n.created_at))} · ${esc(n.author)}</small>${esc(n.note)}</div>`).join("")}
+        ${f.status === "seguimiento" ? `<div class="msg-flag-act"><button data-note="${f.id}">Agregar nota</button><button data-review="${f.id}" data-st="cerrado">Cerrar seguimiento…</button></div>` : ""}
       </div>`).join("");
   }
 
@@ -396,6 +398,11 @@
     const flagsOf = {};
     if (!isFamily()) ((await fa().from("message_flags").select("*").eq("conversation_id", th.id)).data ?? [])
       .forEach((f) => (flagsOf[f.message_id] ??= []).push(f));
+    const flagIds = Object.values(flagsOf).flat().map((f) => f.id);
+    if (isDirRole() && flagIds.length) {
+      const notes = (await fa().from("flag_notes").select("*").in("flag_id", flagIds).order("created_at")).data ?? [];
+      Object.values(flagsOf).flat().forEach((f) => (f.notes = notes.filter((n) => n.flag_id === f.id)));
+    }
     const fam = isFamily(), narrow = !!root.querySelector(".msg-wrap.narrow");
     const staffNames = th.staff.join(", ");
     // Texto plano para imprimir (el encabezado de la pantalla usa etiquetas).
@@ -413,6 +420,7 @@
       ...(th.kind === "announcement" ? [`<span class="msg-person ann">📣 Comunicado · ${esc(th.audience_label)}</span>`, person(th.created_by_name)]
         : fam ? th.staff.map((n) => person(n))
         : [...(th.internal ? [] : [person("Familia " + th.family_name) + (th.guardians?.length ? `<span class="msg-person muted">solo ${esc(th.guardians.join(", "))}</span>` : "")]), ...th.staff.map((n) => person(n))]),
+      !fam && th.kind !== "announcement" && ["direccion", "preceptoria", "docente"].includes(role()) ? `<button class="msg-person add" id="msg-addstaff" title="Sumar a alguien del colegio: va a ver toda la conversación">+ Agregar destinatario</button>` : "",
       th.student_name ? `<span class="msg-person stu">Alumno: ${esc(th.student_name)}</span>` : "",
     ].join("");
     let lastDay = "";
@@ -423,11 +431,11 @@
       return `${sep}<div class="msg-row ${m.mine ? "mine" : m.from_family ? "fam" : ""} ${m.status !== "sent" ? "pend" : ""}">
         ${m.mine ? "" : `<span class="msg-av sm" style="background:${color(who)}">${esc(initials(who))}</span>`}
         <div class="msg-bubble ${flagsOf[m.id]?.some((f) => f.status === "pendiente") ? "flagged" : ""}">
-          ${!fam && !m.mine && m.status === "sent" && !flagsOf[m.id]?.some((f) => f.source === "manual" && f.flagged_by === S.user?.id) ? `<button class="msg-flag-btn" data-flagmsg="${m.id}" title="Marcar para que Dirección lo revise">⚑</button>` : ""}
           ${m.mine ? "" : `<div class="msg-au">${esc(who)}${m.from_family ? "<small>Familia</small>" : ""}</div>`}
           ${m.body ? `<div class="msg-text">${esc(m.body).replace(/\n/g, "<br>")}</div>` : ""}
           ${(m.attachments ?? []).length ? `<div class="msg-atts">${m.attachments.map(attHTML).join("")}</div>` : ""}
-          <div class="msg-time">${m.status === "scheduled" ? `<span class="msg-tag info">Programado · ${full(m.send_at)}</span>` : m.status === "draft" ? `<span class="msg-tag warn">Borrador</span>` : hhmm(m.send_at)}</div>
+          <div class="msg-time">${m.status === "scheduled" ? `<span class="msg-tag info">Programado · ${full(m.send_at)}</span>` : m.status === "draft" ? `<span class="msg-tag warn">Borrador</span>` : hhmm(m.send_at)}
+            ${!fam && m.status === "sent" && !flagsOf[m.id]?.some((f) => f.source === "manual" && f.flagged_by === S.user?.id) ? `<button class="msg-flag-btn" data-flagmsg="${m.id}" title="Marcar para que Dirección lo revise">⚑ Marcar</button>` : ""}</div>
           ${flagBand(flagsOf[m.id] ?? [])}
           ${m.mine && m.status !== "sent" ? `<div class="msg-pend-bar"><button data-pub="${m.id}">Enviar ahora</button><button class="danger" data-del="${m.id}">Borrar</button></div>` : ""}
         </div></div>`;
@@ -486,11 +494,39 @@
         m.remove(); toast("Marcado. Dirección lo va a revisar."); MSG.inbox(root);
       });
     }));
+    $("#msg-addstaff", el)?.addEventListener("click", () => run(async () => {
+      const list = (check(await fa().rpc("staff_directory")) ?? []).filter((p) => !th.staff_ids.includes(p.user_id) && p.role !== "consulta");
+      if (!list.length) return toast("No queda nadie para agregar.");
+      const m = modal(`<h3>Agregar destinatario</h3><p class="hint">Quien agregues va a ver toda la conversación, desde el primer mensaje.</p>
+        <input type="search" id="as-q" placeholder="Buscar por nombre o curso">
+        <div class="as-list">${list.map((p) => `<label class="check" data-q="${esc(`${p.name} ${p.role} ${p.courses ?? ""}`.toLowerCase())}"><input type="checkbox" value="${p.user_id}"> ${esc(p.name)} <small>${esc({ direccion: "Dirección", preceptoria: "Preceptoría", docente: "Docente" }[p.role] ?? p.role)}${p.courses ? " · " + esc(p.courses) : ""}</small></label>`).join("")}</div>
+        <div class="toolbar"><span class="spacer"></span><button data-close>Cancelar</button><button class="primary" id="as-ok">Agregar</button></div>`);
+      $("[data-close]", m).onclick = () => m.remove();
+      $("#as-q", m).oninput = (e) => $$(".as-list label", m).forEach((l) => (l.hidden = !l.dataset.q.includes(e.target.value.trim().toLowerCase())));
+      $("#as-ok", m).onclick = () => run(async () => {
+        const ids = $$(".as-list input:checked", m).map((x) => x.value);
+        if (!ids.length) return toast("Elegí al menos una persona.", true);
+        check(await fa().rpc("add_staff", { p_conv: th.id, p_staff: ids }));
+        m.remove(); toast("Agregado: ya puede ver toda la conversación."); MSG.inbox(root);
+      });
+    }));
+    $$("[data-note]", el).forEach((b) => (b.onclick = () => {
+      const m = modal(`<h3>Nota de seguimiento</h3><label>¿Qué pasó o qué se hizo? <textarea id="fl-note" rows="3" maxlength="1000" placeholder="Ej.: llamé a la madre; vienen el jueves"></textarea></label>
+        <div class="toolbar"><span class="spacer"></span><button data-close>Cancelar</button><button class="primary" id="fl-ok">Guardar</button></div>`);
+      $("[data-close]", m).onclick = () => m.remove();
+      $("#fl-note", m).focus();
+      $("#fl-ok", m).onclick = () => run(async () => {
+        const n = $("#fl-note", m).value.trim(); if (!n) return toast("Escribí la nota.", true);
+        check(await fa().rpc("add_flag_note", { p_id: b.dataset.note, p_note: n }));
+        m.remove(); toast("Nota guardada"); MSG.inbox(root);
+      });
+    }));
     $$("[data-review]", el).forEach((b) => (b.onclick = () => {
       const save = (note) => run(async () => { check(await fa().rpc("review_flag", { p_id: b.dataset.review, p_status: b.dataset.st, p_note: note ?? null }));
-        toast(b.dataset.st === "pendiente" ? "Volvió a pendiente" : "Revisado"); MSG.inbox(root); window.dispatchEvent(new CustomEvent("msg-unread")); });
-      if (b.dataset.st !== "seguimiento") return save();
-      const m = modal(`<h3>Seguimiento</h3><label>Nota para el registro (qué se va a hacer) <textarea id="fl-note" rows="3" maxlength="1000" placeholder="Ej.: llamar a la familia el lunes"></textarea></label>
+        toast({ pendiente: "Volvió a pendiente", seguimiento: "Quedó en seguimiento", cerrado: "Seguimiento cerrado" }[b.dataset.st] ?? "Revisado"); MSG.inbox(root); window.dispatchEvent(new CustomEvent("msg-unread")); });
+      if (!["seguimiento", "cerrado"].includes(b.dataset.st)) return save();
+      const closing = b.dataset.st === "cerrado";
+      const m = modal(`<h3>${closing ? "Cerrar seguimiento" : "Seguimiento"}</h3><label>${closing ? "¿Cómo se resolvió? (opcional)" : "Nota para el registro (qué se va a hacer)"} <textarea id="fl-note" rows="3" maxlength="1000" placeholder="${closing ? "Ej.: reunión hecha, quedó aclarado" : "Ej.: llamar a la familia el lunes"}"></textarea></label>
         <div class="toolbar"><span class="spacer"></span><button data-close>Cancelar</button><button class="primary" id="fl-ok">Guardar</button></div>`);
       $("[data-close]", m).onclick = () => m.remove();
       $("#fl-ok", m).onclick = () => { const n = $("#fl-note", m).value.trim(); m.remove(); save(n); };

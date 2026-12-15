@@ -1347,8 +1347,7 @@ td.idx { color: #9A9A93; }
 .msg-item.flag.sev-alta .msg-flag-ic { background: #FDECEE; color: var(--accent); }
 .msg-bubble { position: relative; }
 .msg-bubble.flagged { outline: 2px solid #f0b45a; outline-offset: 1px; }
-.msg-flag-btn { position: absolute; top: 4px; right: 4px; border: 0; background: transparent; color: var(--muted); font-size: 12px; padding: 2px 5px; border-radius: 5px; opacity: 0; transition: opacity .15s; cursor: pointer; }
-.msg-bubble:hover .msg-flag-btn, .msg-flag-btn:focus { opacity: 1; }
+.msg-flag-btn { border: 0; background: transparent; color: var(--muted); font-size: 11px; padding: 1px 6px; margin-left: 6px; border-radius: 5px; cursor: pointer; }
 .msg-flag-btn:hover { background: #fff1d6; color: #9a4d00; }
 .msg-flag { margin-top: .5rem; padding: .45rem .6rem; border-radius: 8px; background: #fff7e6; color: #5c3b00; font-size: .82rem; line-height: 1.35; }
 .msg-flag.sev-alta { background: #FDECEE; color: #7d0c1d; }
@@ -1371,3 +1370,11 @@ body.has-side #fam-main:not(:has(> .msg-shell)),
 body.has-side #view-plan main,
 body.has-side .act-wrap { max-width: 1480px; width: 100%; margin-left: auto; margin-right: auto; }
 body.has-side .fx-body { margin-left: auto; margin-right: auto; }
+
+/* Agregar destinatario y notas de seguimiento (059) */
+button.msg-person.add { border: 1px dashed #C9C9C4; background: #fff; color: var(--navy); cursor: pointer; font: inherit; font-size: .8rem; }
+.as-list { max-height: 45vh; overflow: auto; margin: .6rem 0; display: flex; flex-direction: column; gap: .35rem; }
+.as-list label[hidden] { display: none; }
+.as-list small { color: var(--muted); }
+.msg-flag-note { border-left: 3px solid #E3E6E3; padding: .15rem 0 .15rem .6rem; margin-top: .35rem; font-size: .85rem; }
+.msg-flag-note small { display: block; color: var(--muted); }

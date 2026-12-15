@@ -130,15 +130,26 @@
     const v = { msg: () => window.MSG.inbox(box()), cal: () => window.MSG.calendar(box()), asis: renderAsis, fam: isStaff() ? window.LEG.render : renderContactos, inf: renderInformes, app: renderAppFamilias, imp: renderImport, cfg: renderAjustes }[F.tab];
     run(v);
   }
-  const courseSelect = (id, val) => `<label>Curso <select id="${id}">${window.courseOptions(S.courses, val)}</select></label>`;
+  const courseSelect = (id, val, list = S.courses) => `<label>Curso <select id="${id}">${window.courseOptions(list, val)}</select></label>`;
 
   // ============================================================
   // Asistencia: Lista (un día) y Calendario (un mes)
   // ============================================================
+  // En Jardín y Primaria la toman las docentes del curso; Preceptoría, solo en Secundaria; Dirección, en todos.
+  function canTake(id) {
+    const c = S.courses.find((x) => x.id === id), r = role();
+    if (!c) return false;
+    if (r === "direccion") return true;
+    if (r === "preceptoria") return c.stage === "secundaria";
+    return r === "docente" && ["jardin", "primaria"].includes(c.stage) && S.access.some((a) => a.course_id === id && a.can_edit);
+  }
+  const asisCourses = () => (role() === "preceptoria" ? S.courses.filter((c) => c.stage === "secundaria") : S.courses);
+
   async function renderAsis() {
+    if (role() === "preceptoria" && !asisCourses().some((c) => c.id === F.course)) F.course = asisCourses()[0]?.id ?? null;
     if (!F.course) return (box().innerHTML = `<div class="empty">No tenés cursos asignados.</div>`);
     const sw = `<div class="seg">${[["lista", "Lista"], ["cal", "Calendario"]].map(([k, l]) => `<button data-asis-view="${k}" class="${F.view === k ? "on" : ""}">${l}</button>`).join("")}</div>`;
-    const head = (extra) => `<div class="toolbar">${courseSelect("fa-course", F.course)}${extra}<div class="spacer"></div>${sw}</div>`;
+    const head = (extra) => `<div class="toolbar">${courseSelect("fa-course", F.course, asisCourses())}${extra}<div class="spacer"></div>${sw}</div>`;
     const bind = () => {
       $("#fa-course").onchange = (e) => { F.course = e.target.value; F.calWho = "curso"; renderFam(); };
       $$("[data-asis-view]").forEach((b) => (b.onclick = () => { F.view = b.dataset.asisView; renderFam(); }));
@@ -148,7 +159,7 @@
   }
 
   async function renderLista(head, bind) {
-    const d = F.date, edit = isStaff();
+    const d = F.date, edit = canTake(F.course);
     const [cfg, off, st] = await Promise.all([settings(), daysOff(), students(F.course)]);
     const nav = `<label>Día <input type="date" id="fa-date" value="${d}"></label>
       <button id="fa-prev" title="Día anterior">‹</button><button id="fa-next" title="Día siguiente">›</button>
@@ -167,7 +178,7 @@
       const m0 = monthStart(d), m1 = monthEnd(d);
       const tot = (sid, from, to) => rows.filter((r) => r.student_id === sid && r.date >= from && r.date <= to).reduce((a, r) => a + weight(cfg, r.status), 0);
       const y0 = d.slice(0, 4) + "-01-01", y1 = d.slice(0, 4) + "-12-31";
-      const pend = missing ? S.courses.filter((c) => !missing.some((m) => m.course_id === c.id)) : [];
+      const pend = missing ? S.courses.filter((c) => canTake(c.id) && !missing.some((m) => m.course_id === c.id)) : [];
       const counts = { absent: 0, late: 0, early_leave: 0 };
       Object.values(byDay).forEach((r) => counts[r.status]++);
       body = `
@@ -187,7 +198,7 @@
         ${edit ? `<div class="toolbar" style="margin-top:.8rem"><span class="hint">Todos arrancan en Presente: marcá solo las excepciones. Cada cambio se guarda solo.
           Ausente = 1 falta · Tarde = ${num(cfg.late_weight)} · Retiro = ${num(cfg.early_weight)}.</span><div class="spacer"></div>
           <button class="primary" id="fa-take">${taken ? "Asistencia tomada ✓" : "Confirmar asistencia del día"}</button></div>`
-          : `<p class="hint">Solo lectura: la asistencia la carga Preceptoría.</p>`}`;
+          : `<p class="hint">Solo lectura: en Jardín y Primaria la asistencia la toman las docentes del curso; en Secundaria, Preceptoría.</p>`}`;
       // Guardado inmediato de cada cambio.
       setTimeout(() => {
         const markTaken = () => fa().from("attendance_days").upsert({ course_id: F.course, date: d }).then(check);
