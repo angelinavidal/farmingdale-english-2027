@@ -30,6 +30,7 @@
       { id: "u-preceptoria", email: "preceptoria@farmingdale.test", full_name: "Preceptoría Prueba", role: "preceptoria", active: true },
       { id: "u-familia", email: "familia@farmingdale.test", full_name: "Familia Prueba", role: "familia", active: true },
     ],
+    staff_records: [],
     course_access: [{ user_id: "u-docente", course_id: "J1A", can_edit: true }, { user_id: "u-docente", course_id: "J1B", can_edit: true }, { user_id: "u-consulta", course_id: "J1A", can_edit: false }],
     assessments: [], assessment_scores: [], term_grades: [], audit_log: [], alert_reviews: [], assessment_items: [], item_scores: [], report_marks: [], report_comments: [], concept_marks: [],
     // 058: Cambridge Exams (una fila por cohorte, como la migración).
@@ -101,7 +102,7 @@
     for (const st of T.students) for (const d of T.report_descriptors) for (const term of [1, 2])
       T.report_marks.push({ student_id: st.id, descriptor_id: d.id, term, mark: pick(), ...meta });
   }
-  const PK = { assessment_scores: ["assessment_id", "student_id"], term_grades: ["student_id", "subject_id", "term"], course_access: ["user_id", "course_id", "department"], report_comments: ["student_id", "term", "department"], concept_marks: ["student_id", "subject_id", "term"], alert_reviews: ["student_id", "subject_id", "term"], item_scores: ["item_id", "student_id"], report_marks: ["student_id", "descriptor_id", "term"], report_comments: ["student_id", "term"], "planificacion.units": ["id"], "planificacion.comments": ["id"], "planificacion.timetables": ["grade"], cambridge_cohorts: ["year"] };
+  const PK = { assessment_scores: ["assessment_id", "student_id"], term_grades: ["student_id", "subject_id", "term"], course_access: ["user_id", "course_id", "department"], report_comments: ["student_id", "term", "department"], concept_marks: ["student_id", "subject_id", "term"], alert_reviews: ["student_id", "subject_id", "term"], item_scores: ["item_id", "student_id"], report_marks: ["student_id", "descriptor_id", "term"], report_comments: ["student_id", "term"], "planificacion.units": ["id"], staff_records: ["user_id"], "planificacion.comments": ["id"], "planificacion.timetables": ["grade"], cambridge_cohorts: ["year"] };
   const me = () => T.profiles.find((p) => p.id === uid);
   const canView = (c) => me().role === "direccion" || T.course_access.some((a) => a.user_id === uid && a.course_id === c);
   const canEdit = (c) => me().role === "direccion" || (me().role === "docente" && T.course_access.some((a) => a.user_id === uid && a.course_id === c && a.can_edit));
@@ -405,7 +406,16 @@
         resetPasswordForEmail: async () => ({}), updateUser: async () => ({}),
         verifyOtp: async () => ({ data: { session: fullSession }, error: null }),
       },
-      rpc: async (f, args = {}) => f.startsWith("act_") && window.MOCK_ACTOS ? window.MOCK_ACTOS.rpc(f, args, CTX) : f === "is_super" ? { data: isSuper, error: null } : f === "hidden_users" ? { data: isSuper ? [] : (window.MOCK_HIDDEN ?? []), error: null } : f === "audit_feed" ? { data: auditFeed(args), error: null } : { data: null, error: null },   // password_changed
+      rpc: async (f, args = {}) => f.startsWith("act_") && window.MOCK_ACTOS ? window.MOCK_ACTOS.rpc(f, args, CTX) : f === "is_super" ? { data: isSuper, error: null } : f === "hidden_users" ? { data: isSuper ? [] : (window.MOCK_HIDDEN ?? []), error: null } : f === "audit_feed" ? { data: auditFeed(args), error: null }
+        : f === "course_teachers" ? { data: T.course_access.filter((a) => a.course_id === args.p_course).map((a) => { const p = T.profiles.find((x) => x.id === a.user_id) ?? {}; return { user_id: a.user_id, full_name: p.full_name, email: p.email, department: a.department ?? "en", can_edit: a.can_edit }; }), error: null }
+        : f === "staff_legajo" ? { data: {
+            courses: T.course_access.filter((a) => a.user_id === args.p_user).map((a) => ({ course_id: a.course_id, name: (T.courses ?? []).find((c) => c.id === a.course_id)?.name, department: a.department ?? "en", can_edit: a.can_edit, since: "2026-03-01T12:00:00Z" })),
+            activity: [{ day: "2026-12-14", table_name: "assessment_scores", inserts: 24, updates: 3, deletes: 0, total: 27 }, { day: "2026-12-14", table_name: "week_plans", inserts: 0, updates: 5, deletes: 0, total: 5 }, { day: "2026-12-10", table_name: "attendance", inserts: 20, updates: 1, deletes: 0, total: 21 }],
+            exams: [{ id: "e1", date: "2026-12-02", name: "Unit 4 test", course_id: "J1A", subject: "Reading", term: 3, scores: 22 }, { id: "e2", date: "2026-11-18", name: "Spelling", course_id: "J1B", subject: "Writing", term: 3, scores: 0 }],
+            plans: [{ unit: "Animals", grade: 1, department: "en", week: 3, week_start: "2026-12-14", deadline: "2026-12-09", submitted_at: "2026-12-09T18:00:00Z", review_status: "Approved", state: "on_time" }, { unit: "Animals", grade: 1, department: "en", week: 2, week_start: "2026-12-07", deadline: "2026-12-02", submitted_at: "2026-12-04T13:00:00Z", review_status: "Under review", state: "late" }, { unit: "Animals", grade: 1, department: "en", week: 1, week_start: "2026-11-30", deadline: "2026-11-25", submitted_at: null, review_status: "Draft", state: "overdue" }],
+            acts: [{ kind: "task", act_id: "a1", act: "Acto de fin de año", date: "2026-12-16", act_date: "2026-12-18", task: "Ensayo de la canción", done: false, status: "confirmado" }, { kind: "person", act_id: "a2", act: "Día de la Tradición", date: "2026-11-10", act_date: "2026-11-10", task: null, done: true, status: "realizado" }],
+          }, error: null }
+        : { data: null, error: null },   // password_changed
       functions: { invoke: async (n, { body }) => {
         if (n === "admin-users" && body.action === "create") {
           if (T.profiles.some((p) => p.email === body.email)) return { data: { error: "Ya existe un usuario con ese email" }, error: null };

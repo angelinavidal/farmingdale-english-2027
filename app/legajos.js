@@ -38,7 +38,7 @@
     const [sum, acc] = await Promise.all([summaries(ids), gids.length ? fa().rpc("guardian_access", { p_guardian_ids: gids }).then(check) : []]);
     const withUser = new Set((acc ?? []).filter((a) => a.user_id).map((a) => a.guardian_id));
     const keep = (s) => !L.filter || (L.filter === "incomplete" ? (sum[s.id]?.pct ?? 0) < 100 : sum[s.id]?.file_status === L.filter);
-    box().innerHTML = `
+    box().innerHTML = `${window.LEGDOC?.switcher() ?? ""}
       <div class="toolbar">${courseSelect("ff-course", F.famCourse)}
         <label>Buscar alumno, responsable, DNI o email <input id="ff-q" value="${esc(F.famQuery)}" placeholder="Ej.: Pérez"></label>
         <label>Mostrar <select id="lg-filter">${[["", "Todos"], ["incomplete", "Incompletos"], ...Object.entries(STATE).map(([k, v]) => [k, v[0]])].map(([k, l]) => `<option value="${k}" ${k === L.filter ? "selected" : ""}>${l}</option>`).join("")}</select></label></div>
@@ -48,6 +48,7 @@
           <td style="white-space:nowrap">${m ? bar(m.pct) : "—"}</td><td>${m ? chip(m.file_status) : "—"}</td><td class="num">${m ? `${m.docs_done}/${m.docs_total}` : "—"}</td>
           <td class="num">${g.length ? `${g.filter((x) => withUser.has(x.id)).length}/${g.length}` : '<span class="warn-t">sin familia</span>'}</td></tr>`; }).join("")
         || '<tr><td colspan="6" class="muted">Sin resultados.</td></tr>'}</tbody></table></div>`;
+    window.LEGDOC?.bindSwitch();
     $("#ff-course").onchange = (e) => { F.famCourse = e.target.value; F.famQuery = ""; X().renderFam(); };
     $("#lg-filter").onchange = (e) => { L.filter = e.target.value; X().renderFam(); };
     let t; $("#ff-q").oninput = (e) => { clearTimeout(t); t = setTimeout(async () => { F.famQuery = e.target.value; await list(); const i = $("#ff-q"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 350); };
@@ -278,6 +279,7 @@
       loadRestrictions(s.id),
     ]);
     const limits = restr.filter(inForce).map((r) => { const g = gs.find((x) => x.id === r.guardian_id); return g ? `${esc(g.first_name)} ${esc(g.last_name)}: <b>${LEVELS[r.level]}</b>` : ""; }).filter(Boolean);
+    const teachers = window.LEGDOC ? await window.LEGDOC.studentPanel(s).catch(() => "") : "";
     const m = sum[s.id], st = m.file_status, dir = S.profile?.role === "direccion";
     const withUser = new Set((acc ?? []).filter((a) => a.user_id).map((a) => a.guardian_id));
     const role = (g, k) => (links.find((l) => l.guardian_id === g.id) ?? g)[k];
@@ -296,9 +298,11 @@
       <div class="leg-layout"><div id="lg-body"></div><aside>
         <div class="panel"><h2>Responsables</h2>${gs.map((g) => `<p>${esc(g.last_name)}, ${esc(g.first_name)}<br>${role(g, "emergency") ? '<span class="chip alert" title="Emergencia">E</span>' : ""}${withUser.has(g.id) ? '<span class="chip ok" title="Con cuenta">U</span>' : ""}${role(g, "can_pick_up") ? '<span class="chip info" title="Puede retirar">R</span>' : ""}</p>`).join("") || '<p class="hint">Sin cargar</p>'}
           <p class="hint">${withUser.size}/${gs.length} con cuenta · E emergencia · U usuario · R retiro</p><button data-sec="1">Gestionar invitaciones</button></div>
+        ${teachers}
         <div class="panel"><h2>Pendiente (${m.pending.length})</h2>${m.pending.length ? `<ul>${m.pending.map((p) => `<li><button class="link" data-sec="${p.s}">${esc(p.label)}</button></li>`).join("")}</ul>` : '<p class="hint">Nada pendiente.</p>'}</div>
       </aside></div>`;
     $("#lg-back").onclick = () => { F.famStudent = null; X().renderFam(); };
+    window.LEGDOC?.bindStudentPanel(s);
     $("[data-ficha]")?.addEventListener("click", () => window.FICHA?.open(s));
     $("[data-att]").onclick = () => { F.tab = "asis"; F.view = "cal"; F.course = s.course_id; F.calWho = s.id; $$("[data-fam-tab]").forEach((x) => x.classList.toggle("active", x.dataset.famTab === "asis")); X().renderFam(); };
     $$("#fam-main [data-sec]").forEach((b) => (b.onclick = () => { L.sec = Number(b.dataset.sec); X().renderFam(); }));
@@ -320,6 +324,7 @@
       const { F, famData } = X();
       await Promise.all([X().loadFamilies(), X().allStudents()]);
       const s = F.famStudent && famData.all.find((x) => x.id === F.famStudent);
+      if (!s && window.LEGDOC?.active()) return window.LEGDOC.render();
       if (s) await detail(s); else await list();
     },
     // Ajustes: qué documentos son obligatorios (solo Dirección).
