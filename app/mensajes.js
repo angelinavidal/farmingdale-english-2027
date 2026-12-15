@@ -5,7 +5,7 @@
  * quien la escribió (y Dirección, que ve todo). Acá solo se arma la pantalla. */
 "use strict";
 (function () {
-  const M = { box: "inbox", unreadOnly: false, lateOnly: false, wait: {}, flagsOnly: false, flagsAll: false, flags: [], conv: null, q: "", onlyMine: false, calMonth: null, calCourse: "" };
+  const M = { box: "inbox", unreadOnly: false, lateOnly: false, wait: {}, flagsOnly: false, followOnly: false, flagsAll: false, flags: [], conv: null, q: "", onlyMine: false, calMonth: null, calCourse: "" };
   const fa = () => sb.schema("familias");
   // Envíos con límite de tiempo: si la conexión o la sesión quedan colgadas, la pantalla no se queda tildada.
   // Al vencer se cancela el pedido, para que no salga más tarde por su cuenta.
@@ -247,6 +247,7 @@
         isDirRole() ? fa().rpc("flagged_messages", { p_all: M.flagsAll }).then((r) => r.data ?? [], () => []) : []]);
       M.flags = flags; M.list = list;
       const flagN = flags.filter((f) => f.status === "pendiente").length;
+      const followN = flags.filter((f) => f.status === "seguimiento").length;
       M.wait = Object.fromEntries(waiting.map((w) => [w.id, w]));
       const lateN = waiting.filter((w) => w.overdue).length;
       // La conversación abierta se marca como leída al mostrarla: que la lista no la muestre sin leer.
@@ -260,7 +261,7 @@
       const unreadN = M.box === "inbox" ? list.filter((c) => c.unread).length : 0;
       const groups = !["scheduled", "drafts"].includes(M.box);
       let last = "";
-      const items = M.flagsOnly ? flagItems(flags) : shown.map((c) => {
+      const items = M.flagsOnly ? flagItems(M.followOnly ? flags.filter((f) => f.status === "seguimiento") : flags) : shown.map((c) => {
         const g = groups ? groupOf(c.last_at) : "";
         const head = g && g !== last ? `<div class="msg-group">${g}</div>` : "";
         last = g;
@@ -285,17 +286,18 @@
           <div class="msg-chips">${BOXES().map(([k, l]) => `<button data-box="${k}" class="${M.box === k && !(k === "inbox" && (M.unreadOnly || M.lateOnly || M.flagsOnly)) ? "on" : ""}">${k === "inbox" ? "Todos" : l}</button>`
               + (k === "inbox" ? `<button data-box="unread" class="${M.box === "inbox" && M.unreadOnly ? "on" : ""}">Sin leer${unreadN ? `<b>${unreadN}</b>` : ""}</button>`
                 + (isFamily() ? "" : `<button data-box="late" class="late ${M.box === "inbox" && M.lateOnly ? "on" : ""}" title="Mensajes de familias que esperan respuesta del colegio">Sin responder${lateN ? `<b>${lateN}</b>` : ""}</button>`)
-                + (isDirRole() ? `<button data-box="flags" class="flagchip ${M.flagsOnly ? "on" : ""}" title="Mensajes marcados para revisar (por la IA o por el personal)">⚑ Marcados${flagN ? `<b>${flagN}</b>` : ""}</button>` : "") : "")).join("")}</div>
-          ${M.flagsOnly ? `<label class="msg-switch msg-flagall"><input type="checkbox" id="msg-flagall" ${M.flagsAll ? "checked" : ""}><span></span>Ver también los revisados</label>` : ""}
+                + (isDirRole() ? `<button data-box="flags" class="flagchip ${M.flagsOnly && !M.followOnly ? "on" : ""}" title="Mensajes marcados para revisar (por la IA o por el personal)">⚑ Marcados${flagN ? `<b>${flagN}</b>` : ""}</button>`
+                + `<button data-box="follow" class="flagchip ${M.followOnly ? "on" : ""}" title="Mensajes marcados que están en seguimiento">Seguimiento${followN ? `<b>${followN}</b>` : ""}</button>` : "") : "")).join("")}</div>
+          ${M.flagsOnly && !M.followOnly ? `<label class="msg-switch msg-flagall"><input type="checkbox" id="msg-flagall" ${M.flagsAll ? "checked" : ""}><span></span>Ver también los revisados</label>` : ""}
           ${isDirRole() ? `<div class="msg-dir"><label class="msg-switch"><input type="checkbox" id="msg-mine" ${M.onlyMine ? "checked" : ""}><span></span>Solo donde me copiaron</label>
             <button class="link" id="msg-export-all" title="Descarga todos los mensajes en un archivo para Excel">Exportar todo</button></div>` : ""}
-          <div class="msg-list">${items || `<p class="msg-none">${M.flagsOnly ? "No hay mensajes marcados para revisar." : q ? "No hay resultados para esa búsqueda." : M.lateOnly ? "Ninguna familia está esperando respuesta." : M.unreadOnly ? "No tenés mensajes sin leer." : M.box === "inbox" ? "No hay mensajes ni comunicados." : M.box === "announcements" ? "No hay comunicados." : M.box === "scheduled" ? "No hay mensajes programados." : "No hay borradores."}</p>`}</div>
+          <div class="msg-list">${items || `<p class="msg-none">${M.followOnly ? "No hay mensajes en seguimiento." : M.flagsOnly ? "No hay mensajes marcados para revisar." : q ? "No hay resultados para esa búsqueda." : M.lateOnly ? "Ninguna familia está esperando respuesta." : M.unreadOnly ? "No tenés mensajes sin leer." : M.box === "inbox" ? "No hay mensajes ni comunicados." : M.box === "announcements" ? "No hay comunicados." : M.box === "scheduled" ? "No hay mensajes programados." : "No hay borradores."}</p>`}</div>
         </aside>
         <section class="msg-main" id="msg-main">${M.conv ? `<p class="hint" style="padding:1rem">Cargando…</p>` : `<div class="msg-empty">${ICON.send}<b>Elegí una conversación</b>${canWrite() ? "o escribí un mensaje nuevo." : ""}</div>`}</section>
         ${narrow ? "" : `<aside class="msg-info" id="msg-info"></aside>`}
       </div></div>`;
       $$("[data-box]", el).forEach((b) => (b.onclick = () => {
-        const k = b.dataset.box; M.unreadOnly = k === "unread"; M.lateOnly = k === "late"; M.flagsOnly = k === "flags"; M.box = ["unread", "late", "flags"].includes(k) ? "inbox" : k; M.conv = null; MSG.inbox(el);
+        const k = b.dataset.box; M.unreadOnly = k === "unread"; M.lateOnly = k === "late"; M.followOnly = k === "follow"; M.flagsOnly = k === "flags" || M.followOnly; M.box = ["unread", "late", "flags", "follow"].includes(k) ? "inbox" : k; M.conv = null; MSG.inbox(el);
       }));
       $$("[data-conv]", el).forEach((b) => (b.onclick = () => openConv(el, b.dataset.conv)));
       let t; $("#msg-q", el).oninput = (e) => { clearTimeout(t); t = setTimeout(() => { M.q = e.target.value; MSG.inbox(el).then(() => { const i = $("#msg-q", el); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }); }, 300); };
@@ -308,9 +310,9 @@
       window.dispatchEvent(new CustomEvent("msg-unread", { detail: { conv: M.conv } }));
     },
     // Abre la bandeja filtrada en "Sin responder" (desde la campanita o el inicio).
-    showLate() { M.box = "inbox"; M.unreadOnly = false; M.lateOnly = true; M.flagsOnly = false; M.conv = null; },
+    showLate() { M.box = "inbox"; M.unreadOnly = false; M.lateOnly = true; M.flagsOnly = false; M.followOnly = false; M.conv = null; },
     // Abre la bandeja en "Marcados" (Dirección), opcionalmente con una conversación abierta.
-    showFlags(conv = null) { M.box = "inbox"; M.unreadOnly = false; M.lateOnly = false; M.flagsOnly = true; M.conv = conv; },
+    showFlags(conv = null) { M.box = "inbox"; M.unreadOnly = false; M.lateOnly = false; M.flagsOnly = true; M.followOnly = false; M.conv = conv; },
     async unread() {
       const list = check(await fa().rpc("inbox", { p_box: "inbox" })) ?? [], ann = check(await fa().rpc("inbox", { p_box: "announcements" })) ?? [];
       return [...list, ...ann].reduce((a, c) => a + (c.unread || 0), 0);
