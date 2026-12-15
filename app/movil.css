@@ -95,10 +95,10 @@ button.mv-link:disabled { text-decoration: none; color: var(--muted); }
 .mv-row { display: flex; gap: .5rem; align-items: baseline; }
 .mv-row .who { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mv-row .when { font-size: .78rem; color: var(--muted); flex: none; }
-.mv-item.unread .when { color: var(--school); font-weight: 700; }
+.mv-item.unread .when { color: var(--school); font-weight: 500; }
 .mv-subj, .mv-prev { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .9rem; }
 .mv-prev { color: var(--muted); flex: 1; min-width: 0; }
-.mv-item.unread .mv-subj { font-weight: 700; }
+.mv-item.unread .mv-subj { font-weight: 500; }
 .mv-badge { background: var(--school); color: #fff; border-radius: 999px; min-width: 22px; height: 22px; padding: 0 6px; font-size: .78rem; font-weight: 700; display: grid; place-items: center; flex: none; }
 .mv-tag { font-size: .72rem; border-radius: 6px; padding: .05rem .4rem; background: #eef1ee; color: var(--muted); flex: none; }
 .mv-tag.warn { background: #fff1d6; color: #8a5a00; }
