@@ -448,6 +448,7 @@
           <div class="msg-head-main"><h2>${esc(th.subject)}</h2><div class="msg-people">${chips}</div></div>
           <div class="msg-head-tools">
             ${isDirRole() ? `<button class="msg-tool-btn" id="msg-export" title="Descargar esta conversación para Excel">${ICON.down}Exportar</button><button class="msg-tool-btn" id="msg-print">${ICON.print}Imprimir</button>` : ""}
+            <button class="msg-tool-btn" id="msg-unread-btn" title="Vuelve a figurar en Sin leer, solo para vos">Marcar como no leído</button>
             ${narrow ? "" : `<button class="msg-tool-btn ${infoOn() ? "on" : ""}" id="msg-info-btn" aria-pressed="${infoOn()}" title="Mostrar u ocultar los detalles">${ICON.panel}Detalles</button>`}
           </div></div></div>
       <div class="msg-body" id="msg-body">${bubbles}
@@ -468,6 +469,11 @@
     const body = $("#msg-body", el); body.scrollTop = body.scrollHeight;
     bindAtts(el);
     renderInfo(root, th);
+    $("#msg-unread-btn", el)?.addEventListener("click", () => run(async () => {
+      check(await fa().rpc("mark_unread", { p_conv: th.id }));
+      M.conv = null;   // se cierra: si quedara abierta volvería a marcarse como leída
+      toast("Marcado como no leído"); MSG.inbox(root); window.dispatchEvent(new CustomEvent("msg-unread"));
+    }));
     $("#msg-info-btn", el)?.addEventListener("click", () => {
       const on = !root.querySelector(".msg-wrap").classList.contains("with-info");
       setInfo(on);

@@ -553,11 +553,15 @@
     }).join("");
     const reads = readsOf(th);
     const body = $("#th-body"), atBottom = body.scrollHeight - body.scrollTop - body.clientHeight < 80;
-    body.innerHTML = `<div class="mv-info">${esc(head)}${th.student_name ? `<br>Alumno: <b>${esc(th.student_name)}</b>` : ""}${isStaffUser() && th.kind !== "announcement" ? `<br><button class="mv-add" data-addstaff>+ Agregar destinatario</button>` : ""}</div>
+    body.innerHTML = `<div class="mv-info">${esc(head)}${th.student_name ? `<br>Alumno: <b>${esc(th.student_name)}</b>` : ""}${isStaffUser() && th.kind !== "announcement" ? `<br><button class="mv-add" data-addstaff>+ Agregar destinatario</button>` : ""}<br><button class="mv-add" data-unread>Marcar como no leído</button></div>
       ${bubbles}${reads ? `<div class="mv-info" ${!isFamily() && th.reads.readers?.length ? "data-reads" : ""}>${esc(reads)}</div>` : ""}`;
     if (scroll || atBottom) body.scrollTop = body.scrollHeight;
     bindAtts(body);
     $$("[data-flag]", body).forEach((b) => (b.onclick = () => flagSheet(b.dataset.flag)));
+    $("[data-unread]", body)?.addEventListener("click", () => run(async () => {
+      check(await fa().rpc("mark_unread", { p_conv: th.id }));
+      S.conv = null; S.list = []; toast("Marcado como no leído"); history.back();
+    }));
     $("[data-addstaff]", body)?.addEventListener("click", () => run(() => addStaffSheet(th)));
     $("[data-reads]", body)?.addEventListener("click", () => sheet("Quién lo leyó", `<div class="mv-report"><ul>${th.reads.readers.map((r) => `<li>${esc(r.name)} · ${full(r.at)}</li>`).join("")}</ul><p>${th.reads.read} de ${th.reads.total}.</p></div>`));
     $$("[data-pub]", body).forEach((b) => (b.onclick = () => run(async () => { check(await fa().rpc("publish_message", { p_msg: b.dataset.pub })); toast("Enviado"); openThread(true); })));
