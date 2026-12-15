@@ -639,8 +639,9 @@ button.chip.linkchip { border: 0; cursor: pointer; font-weight: 600; }
 .msg-when { font-size: .75rem; color: var(--muted); flex: none; }
 .msg-subj { font-size: .88rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .msg-prev { font-size: .82rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
-.msg-item.unread .msg-who, .msg-item.unread .msg-subj { font-weight: 700; }
-.msg-item.unread .msg-when { color: var(--school); font-weight: 700; }
+.msg-item.unread .msg-who { font-weight: 600; }
+.msg-item.unread .msg-subj { font-weight: 500; }
+.msg-item.unread .msg-when { color: var(--school); font-weight: 500; }
 .msg-unread { background: var(--school); color: #fff; border-radius: 99px; min-width: 20px; height: 20px; padding: 0 6px; font-size: .72rem; font-weight: 700; display: grid; place-items: center; flex: none; }
 .msg-tag { font-size: .7rem; border-radius: 6px; padding: .05rem .4rem; flex: none; background: #eef1ec; color: var(--muted); white-space: nowrap; }
 .msg-tag.info { background: #e8eff7; color: #2f5d8a; }
