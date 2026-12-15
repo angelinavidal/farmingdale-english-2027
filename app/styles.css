@@ -1385,3 +1385,11 @@ button.msg-person.add { border: 1px dashed #C9C9C4; background: #fff; color: var
 .msg-aud-mode .check { display: inline-flex; align-items: center; gap: .4rem; margin: 0; }
 .msg-courses.aud-pick { display: block; max-height: none; }
 .msg-courses.aud-pick[hidden] { display: none; }
+
+/* Admisiones: varios hijos y datos de los padres */
+.msg-modal-box h4 { margin: .9rem 0 .4rem; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.adm-child { position: relative; }
+.adm-child + .adm-child { border-top: 1px solid var(--line); padding-top: .5rem; margin-top: .5rem; }
+.adm-child .adm-drop { align-self: end; justify-self: start; margin-bottom: .6rem; }
+.adm-adult { border: 1px solid var(--line); border-radius: 10px; padding: .3rem .75rem .1rem; margin: 0 0 .6rem; min-width: 0; }
+.adm-adult legend { font-weight: 600; font-size: .9rem; padding: 0 .3rem; }
