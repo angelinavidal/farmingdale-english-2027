@@ -34,7 +34,7 @@ textarea{width:100%;min-height:96px}.muted{color:var(--muted)}.actions{display:f
 /* Consulta: solo lectura */
 .ro [data-act=duplicate],.ro [data-act="student:new"],.ro [data-act="paper:new"],.ro [data-act^="paper:"],.ro [data-act=agenda],.ro [data-act="message:new"],.ro [data-act=compose],.ro [data-act^=import],.ro [data-act=backup],.ro #modal [type=submit],.ro [data-act=addscore],.ro [data-act=removeScore],.ro [data-act^=removePaper]{display:none!important}
 </style>
-<aside><strong>CAMBRIDGE EXAMS</strong><small>Coordinación de Inglés</small><nav id="nav"></nav></aside><main><header><strong>Cohorte</strong><div class="actions"><span id="saving" role="status"></span><select id="year" aria-label="Cohorte"></select><button data-act="duplicate">Nueva cohorte</button><button data-act="backup">Cargar respaldo</button><button onclick="saveBackup()">Descargar respaldo</button></div></header><div id="view"><p class="muted">Cargando…</p></div><footer>Los datos se guardan en el sistema y los ven Dirección y las docentes de Inglés. Los materiales oficiales de Cambridge son de uso interno del colegio.</footer></main><dialog id="modal"></dialog><script>
+<aside><strong>CAMBRIDGE EXAMS</strong><small>Coordinación de Inglés</small><nav id="nav"></nav></aside><main><header><strong>Año</strong><div class="actions"><span id="saving" role="status"></span><select id="year" aria-label="Año"></select><button data-act="duplicate">Nuevo año</button><button data-act="backup">Cargar respaldo</button><button onclick="saveBackup()">Descargar respaldo</button></div></header><div id="view"><p class="muted">Cargando…</p></div><footer>Los datos se guardan en el sistema y los ven Dirección y las docentes de Inglés. Los materiales oficiales de Cambridge son de uso interno del colegio.</footer></main><dialog id="modal"></dialog><script>
 // Puente con la app (lo arma app.js: base de datos, archivos y alumnos de Junior 3 a 6).
 const FD = window.parent.CAMB;
 async function openFile(path, name) {
@@ -246,7 +246,7 @@ function save(){
   showSaving('Guardando…');
   try{stamps[y]=await FD.save(y,snapshot,stamps[y]);showSaving('Cambios guardados')}
   catch(e){
-   if(e.conflict){alert('Otra persona guardó cambios en la cohorte '+y+' mientras la tenías abierta. Se cargan sus cambios: volvé a hacer lo último que hiciste.');await load(true);showSaving('')}
+   if(e.conflict){alert('Otra persona guardó cambios en el año '+y+' mientras lo tenías abierto. Se cargan sus cambios: volvé a hacer lo último que hiciste.');await load(true);showSaving('')}
    else showSaving('No se pudo guardar: '+(e.message||'sin conexión')+'. Volvé a intentar.',true);
   }
  });
@@ -269,8 +269,8 @@ function importBackup(){
    const raw=JSON.parse(await input.files[0].text());
    const years=Object.keys(raw).filter(y=>/^\d{4}$/.test(y));
    if(!years.length)throw new Error('formato');
-   const msg=years.map(y=>y+(data[y]?.students?.length||data[y]?.messages?.length?' (reemplaza la del sistema)':'')).join(', ');
-   if(!confirm('Cargar las cohortes '+msg+' desde el respaldo?'))return;
+   const msg=years.map(y=>y+(data[y]?.students?.length||data[y]?.messages?.length?' (reemplaza el del sistema)':'')).join(', ');
+   if(!confirm('Cargar los años '+msg+' desde el respaldo?'))return;
    for(const y of years){data[y]=normalize(raw[y]);year=y;save()}
   }catch{alert('El archivo no es un respaldo de Cambridge Exams.')}
  };
@@ -281,7 +281,7 @@ const field=(label,name,val='',type='text',attrs='')=>'<label>'+label+'<input ty
 const area=(label,name,val='')=>'<label>'+label+'<textarea name="'+name+'">'+esc(val)+'</textarea></label>';
 const select=(label,name,opts,val)=>'<label>'+label+'<select name="'+name+'">'+opts.map(([k,v])=>'<option value="'+esc(k)+'" '+(String(k)===String(val)?'selected':'')+'>'+esc(v)+'</option>').join('')+'</select></label>';
 function table(headers,rows){return '<div class="table"><table><thead><tr>'+headers.map(h=>'<th scope="col">'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'}
-function hero(title,sub){return '<section class="hero"><small>COHORTE '+esc(year)+'</small><h1>'+title+'</h1><p>'+sub+'</p></section>'}
+function hero(title,sub){return '<section class="hero"><small>AÑO '+esc(year)+'</small><h1>'+title+'</h1><p>'+sub+'</p></section>'}
 function card(title,body){return '<section class="card"><h2>'+title+'</h2>'+body+'</section>'}
 function criteria(){return card('Criterios internos','<p>60% o más por habilidad. Entre 60% y 69%, recomendar acompañamiento. Por debajo del 60% en alguna habilidad, recomendar examen interno.</p><p>YLE: referencia de 10–11 escudos sobre 15, con un mínimo de 3 por habilidad.</p><p class="muted">Los resultados orientan la revisión. La decisión y el seguimiento corresponden al equipo docente.</p>')}
 function agenda(level){const c=current();return card('Agenda oficial','<p><b>Speaking</b> · '+esc(c.speaking||'A definir')+'</p><p><b>Escritos</b> · '+esc(c.written||'A definir')+'</p>'+table(['Nivel','Turno interno de escritos'],names.map((n,i)=>[n,esc(c.slots[i]||'A definir')]).filter((_,i)=>level<0||i===level))+(c.note?'<p class="muted" style="margin-top:12px">'+esc(c.note)+'</p>':'')+'<p style="margin-top:12px"><b>Requisitos</b> · '+requirements+'</p>'+button('Editar agenda','agenda'))}
@@ -349,7 +349,7 @@ document.addEventListener('click',e=>{
  if(kind==='mail'){const f=new FormData($('editor'));window.parent.location.href='mailto:'+encodeURIComponent(f.get('to')).replace(/%2C/g,',')+'?subject='+encodeURIComponent(f.get('subject'))+'&body='+encodeURIComponent(f.get('body'))}
  if(kind==='import')importStudents(+arg);
  if(kind==='backup')importBackup();
- if(kind==='duplicate')modal('Nueva cohorte',field('Año','year','','number','required min="2026" max="2100"'),f=>{const y=f.get('year');if(!data[y])data[y]=blankCohort();year=y;page='Inicio'});
+ if(kind==='duplicate')modal('Nuevo año',field('Año','year','','number','required min="2026" max="2100"'),f=>{const y=f.get('year');if(!data[y])data[y]=blankCohort();year=y;page='Inicio'});
  if(kind==='agenda')modal('Editar agenda',field('Speaking','speaking',c.speaking)+field('Escritos','written',c.written)+names.map((n,i)=>field(n,'slot'+i,c.slots[i])).join('')+mockExams.map((n,i)=>field(n,'mock'+i,c.mocks[i])).join('')+area('Observaciones de horarios','note',c.note),f=>{for(const k of ['speaking','written','note'])c[k]=f.get(k);c.slots=names.map((_,i)=>f.get('slot'+i));c.mocks=mockExams.map((_,i)=>f.get('mock'+i))});
  if(kind==='csv'){const csv=[headers,...reportRows()].map(r=>r.map(v=>'"'+String(v).replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"').join(',')).join('\r\n');const url=URL.createObjectURL(new Blob(['\ufeff',csv],{type:'text/csv'}));const a=document.createElement('a');a.href=url;a.download='cambridge-'+year+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 });
