@@ -1379,3 +1379,9 @@ button.msg-person.add { border: 1px dashed #C9C9C4; background: #fff; color: var
 .as-list small { color: var(--muted); }
 .msg-flag-note { border-left: 3px solid #E3E6E3; padding: .15rem 0 .15rem .6rem; margin-top: .35rem; font-size: .85rem; }
 .msg-flag-note small { display: block; color: var(--muted); }
+
+/* Elegir cursos (comunicados y eventos): agrupados por nivel */
+.msg-aud-mode { margin-bottom: .5rem; }
+.msg-aud-mode .check { display: inline-flex; align-items: center; gap: .4rem; margin: 0; }
+.msg-courses.aud-pick { display: block; max-height: none; }
+.msg-courses.aud-pick[hidden] { display: none; }
