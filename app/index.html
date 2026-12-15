@@ -215,6 +215,18 @@
     <main id="admin-main"></main>
   </div>
 
+  <!-- Mi legajo (063): cada docente ve su propio legajo -->
+  <div id="view-leg" hidden>
+    <header class="topbar">
+      <button class="ghost" data-go="hub">← Inicio</button>
+      <div class="brand-sm"><span class="crest-badge"><img src="img/escudo.png" alt=""></span><span class="brand-sep" aria-hidden="true"></span><span class="nexo-brand"><img src="img/nexo-isotipo-blanco.svg" alt=""><span>nexo</span></span><span class="brand-name">Mi legajo</span></div>
+      <div class="spacer"></div>
+      <div class="who"><span id="leg-who-name"></span> <span id="leg-who-role" class="pill"></span></div>
+      <button class="logout ghost">Exit</button>
+    </header>
+    <main id="leg-main"></main>
+  </div>
+
   <!-- Families & Attendance (014): asistencia, familias e informes mensuales -->
   <div id="view-fam" hidden>
     <header class="topbar">
@@ -297,6 +309,7 @@
       <button data-tab="reportcards">Report Cards</button>
       <button data-tab="cambridge" hidden>Cambridge Exams</button>
     </nav>
+    <div id="leg-return" class="leg-return" hidden></div>
     <div id="readonly-banner" class="banner" hidden>Solo lectura: podés consultar este curso pero no modificarlo.</div>
     <main id="main"></main>
   </div>

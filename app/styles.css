@@ -1403,3 +1403,6 @@ button.msg-person.add { border: 1px dashed #C9C9C4; background: #fff; color: var
 .leg-kpis .ok b { color: var(--ok); } .leg-kpis .warn b { color: #b26a00; } .leg-kpis .alert b { color: #b3261e; }
 .leg-students { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: .2rem .8rem; }
 .leg-students .link { text-align: left; }
+.leg-courses { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: .6rem; }
+.leg-course { display: flex; flex-direction: column; align-items: flex-start; gap: .2rem; text-align: left; padding: .7rem .9rem; }
+.leg-return { padding: .5rem 1rem 0; }
