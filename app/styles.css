@@ -1363,3 +1363,11 @@ td.idx { color: #9A9A93; }
 .ai-res { padding: .5rem .7rem; border-radius: 8px; font-size: .88rem; }
 .ai-res.bad { background: #FDECEE; color: #7d0c1d; }
 .ai-res.ok { background: #E8F5EE; color: #1f5f3d; }
+
+/* Ancho de las pantallas: todas usan el espacio disponible hasta el mismo tope y quedan centradas,
+   con el menú abierto o achicado. Mensajes (más ancho) y las hojas para leer o imprimir conservan el suyo. */
+body.has-side main:not(#fam-main):not(#portal-main):not(#super-main),
+body.has-side #fam-main:not(:has(> .msg-shell)),
+body.has-side #view-plan main,
+body.has-side .act-wrap { max-width: 1480px; width: 100%; margin-left: auto; margin-right: auto; }
+body.has-side .fx-body { margin-left: auto; margin-right: auto; }
