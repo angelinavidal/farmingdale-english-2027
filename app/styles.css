@@ -1393,3 +1393,13 @@ button.msg-person.add { border: 1px dashed #C9C9C4; background: #fff; color: var
 .adm-child .adm-drop { align-self: end; justify-self: start; margin-bottom: .6rem; }
 .adm-adult { border: 1px solid var(--line); border-radius: 10px; padding: .3rem .75rem .1rem; margin: 0 0 .6rem; min-width: 0; }
 .adm-adult legend { font-weight: 600; font-size: .9rem; padding: 0 .3rem; }
+
+/* Legajos docentes (063) */
+.leg-who { margin-bottom: .8rem; }
+.leg-kpis { display: flex; flex-wrap: wrap; gap: .6rem; margin-bottom: .8rem; }
+.leg-kpis > div { border: 1px solid var(--line); border-radius: 10px; padding: .5rem .8rem; min-width: 120px; }
+.leg-kpis b { display: block; font-size: 1.3rem; }
+.leg-kpis span { color: var(--muted); font-size: .85rem; }
+.leg-kpis .ok b { color: var(--ok); } .leg-kpis .warn b { color: #b26a00; } .leg-kpis .alert b { color: #b3261e; }
+.leg-students { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: .2rem .8rem; }
+.leg-students .link { text-align: left; }
