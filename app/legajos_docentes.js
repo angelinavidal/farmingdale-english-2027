@@ -4,9 +4,9 @@
  * (panel "Docentes del curso") se vuelve al de cada docente asignado. Los permisos los aplica la base. */
 "use strict";
 (function () {
-  const T = { who: "alu", id: null, sec: 0, q: "", backStudent: null, backTeacher: null };
+  const T = { who: "alu", id: null, sec: 0, q: "", backStudent: null, backTeacher: null, self: false };
   const X = () => window.FAMX;
-  const SECS = ["Personal", "Cursos y alumnos", "Actividad diaria", "Evaluaciones", "Planificaciones", "Actos"];
+  const SECS = ["Personal", "Cursos", "Actividad diaria", "Evaluaciones", "Planificaciones", "Actos"];
   const REQ = ["dni", "birth_date", "phone", "address", "emergency_name", "emergency_phone", "degree", "hire_date"];
   const EMP = { active: "En funciones", leave: "Con licencia", inactive: "Baja" };
   const DEPT = { en: "Inglés", es: "Castellano" };
@@ -19,6 +19,9 @@
     student_records: "Legajo del alumno", student_health: "Salud del alumno", student_documents: "Documentos del alumno", guardians: "Responsables",
     monthly_reports: "Informes mensuales", profiles: "Usuarios", course_access: "Asignación de cursos", staff_records: "Legajo docente" };
   const dir = () => S.profile?.role === "direccion";
+  // Dirección lo ve dentro de Legajos; cada docente, en su pantalla "Mi legajo".
+  const box = () => (T.self ? $("#leg-main") : X().box());
+  const rerender = () => (T.self ? window.LEGDOC.enterSelf(true) : X().renderFam());
   const fdate = (d) => (d ? new Date(d.length === 10 ? d + "T12:00" : d).toLocaleDateString("es-AR") : "—");
   const fdt = (d) => (d ? new Date(d).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" }) : "—");
   const norm = (t) => String(t ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -44,7 +47,7 @@
       fetchAll(() => sb.from("staff_records").select("*")),
       typeof hiddenUsers === "function" ? hiddenUsers() : new Set(),
     ]);
-    cache = { users: users.filter((u) => u.role && u.role !== "familia" && !hidden.has(u.id)), access, recs: Object.fromEntries(recs.map((r) => [r.user_id, r])) };
+    cache = { users: users.filter((u) => u.role === "docente" && !hidden.has(u.id)), access, recs: Object.fromEntries(recs.map((r) => [r.user_id, r])) };
     return cache;
   }
 
@@ -55,7 +58,7 @@
     const acc = (id) => access.filter((a) => a.user_id === id);
     const rows = users.filter((u) => !q || norm(`${u.full_name} ${u.email} ${recs[u.id]?.dni ?? ""} ${acc(u.id).map((a) => a.course_id).join(" ")}`).includes(q))
       .sort((a, b) => b.active - a.active || (acc(b.id).length > 0) - (acc(a.id).length > 0) || name(a, recs[a.id]).localeCompare(name(b, recs[b.id])));
-    X().box().innerHTML = `${switcher()}
+    box().innerHTML = `${switcher()}
       <div class="toolbar"><label>Buscar docente, email, DNI o curso <input id="td-q" value="${esc(T.q)}" placeholder="Ej.: J3A"></label></div>
       ${table(["Docente", "Rol", "Cursos", "Completo", "Situación"], rows.map((u) => { const r = recs[u.id];
         return `<tr class="${u.active ? "" : "inactive"}"><td class="name"><button class="link" data-teacher="${u.id}">${esc(name(u, r))}</button><br><span class="hint">${esc(shownUser(u.email))}</span></td>
@@ -99,17 +102,29 @@
       if (row.dni) row.dni = row.dni.replace(/\D/g, "");
       if (row.dni && !/^\d{6,9}$/.test(row.dni)) return toast("El DNI tiene que tener entre 6 y 9 números.", true);
       check(await sb.from("staff_records").upsert(row, { onConflict: "user_id" }));
-      toast("Guardado"); X().renderFam();
+      toast("Guardado"); rerender();
     });
   }
 
-  // Cursos asignados y sus alumnos: cada alumno abre su legajo (solo los de cursos asignados).
+  // Cursos asignados: cada uno abre la lista de alumnos en Evaluación y seguimiento, con botón para volver.
   function cursos(u, d) {
-    const all = X().famData.all;
-    return d.courses.map((c) => { const st = all.filter((s) => s.course_id === c.course_id);
-      return card(`${esc(c.name ?? c.course_id)} <span class="hint">· ${DEPT[c.department] ?? ""} · ${c.can_edit ? "edición" : "solo lectura"} · desde ${fdate(c.since)}</span>`,
-        st.length ? `<div class="leg-students">${st.map((s) => `<button class="link" data-student="${s.id}">${esc(s.full_name)}</button>`).join("")}</div><p class="hint">${st.length} alumnos · tocá un nombre para abrir su legajo.</p>`
-          : '<p class="hint">Sin alumnos en este curso.</p>'); }).join("") || card("Cursos", '<p class="hint">No tiene cursos asignados.</p>');
+    return card("Cursos asignados", d.courses.length ? `<div class="leg-courses">${d.courses.map((c) => `<button class="leg-course" data-course="${esc(c.course_id)}" data-dept="${esc(c.department)}">
+        <b>${esc(c.name ?? c.course_id)}</b><span class="hint">${DEPT[c.department] ?? ""} · ${c.can_edit ? "edición" : "solo lectura"} · desde ${fdate(c.since)}</span></button>`).join("")}</div>
+        <p class="hint">Tocá un curso para ver sus alumnos en Evaluación y seguimiento.</p>` : '<p class="hint">No tiene cursos asignados.</p>');
+  }
+  async function openCourseFrom(u, courseId, dept) {
+    const who = name(u, cache.recs[u.id]), self = T.self;
+    await enterEvaluaciones(dept === "es" ? "es" : "en");
+    if (!S.courses.some((c) => c.id === courseId)) return toast("No tenés acceso a ese curso.", true);
+    await openCourse(courseId, "alumnos");
+    const bar = $("#leg-return");
+    bar.innerHTML = `<button>← Volver al legajo${self ? "" : " de " + esc(who)}</button>`;
+    bar.hidden = false;
+    $("button", bar).onclick = () => {
+      bar.hidden = true;
+      if (self) window.LEGDOC.enterSelf();
+      else { T.who = "doc"; T.id = u.id; T.sec = 1; window.NXNAV?.navigate("f:fam"); }
+    };
   }
 
   function actividad(d) {
@@ -142,15 +157,15 @@
 
   // ---------- un legajo ----------
   async function detail() {
-    if (!cache) await load();
+    if (!cache || (!T.self && cache.self)) await load();
     const u = cache.users.find((x) => x.id === T.id);
     if (!u) { T.id = null; return list(); }
     const r = cache.recs[u.id] ?? {};
     const d = check(await sb.rpc("staff_legajo", { p_user: u.id }));
-    const back = T.backStudent && X().famData.all.find((s) => s.id === T.backStudent);
+    const back = !T.self && T.backStudent && X().famData.all.find((s) => s.id === T.backStudent);
     const n = (k) => d.plans.filter((p) => p.state === k).length;
-    X().box().innerHTML = `
-      <p><button id="td-back">← Todos los docentes</button>${back ? ` <button id="td-back-st">← Volver al legajo de ${esc(back.full_name)}</button>` : ""}</p>
+    box().innerHTML = `
+      <p>${T.self ? "" : '<button id="td-back">← Todos los docentes</button>'}${back ? ` <button id="td-back-st">← Volver al legajo de ${esc(back.full_name)}</button>` : ""}</p>
       <div class="panel"><div class="leg-head"><span class="leg-av">${esc(initials(name(u, r)))}</span>
         <div><h2>${esc(name(u, r))}</h2><span class="hint">DNI ${esc(r.dni ?? "sin cargar")} · ${esc(roleLabelOf(u) ?? "")}${r.position ? " · " + esc(r.position) : ""}${r.hire_date ? " · ingreso " + fdate(r.hire_date) : ""}</span></div>
         <span class="spacer"></span><span class="chip">${EMP[r.employment_status ?? "active"]}</span>${u.active ? "" : ' <span class="chip warn">sin acceso</span>'}</div>
@@ -163,15 +178,15 @@
           <p><b>${d.acts.length}</b> responsabilidades en actos</p>
           <p><b>${new Set(d.activity.map((a) => a.day)).size}</b> días con actividad (90 días)</p></div>
         <div class="panel"><h2>Cursos</h2>${d.courses.map((c) => `<span class="chip ${c.can_edit ? "edit" : ""}">${c.department === "es" ? "Cast. " : ""}${esc(c.course_id)}</span>`).join(" ") || '<p class="hint">Ninguno</p>'}
-          <p><button class="link" data-tsec="1">Ver alumnos</button></p></div>
+          <p><button class="link" data-tsec="1">Ver cursos</button></p></div>
       </aside></div>`;
-    $("#td-back").onclick = () => { T.id = null; T.backStudent = null; X().renderFam(); };
+    $("#td-back")?.addEventListener("click", () => { T.id = null; T.backStudent = null; X().renderFam(); });
     $("#td-back-st")?.addEventListener("click", () => { const sid = T.backStudent; T.who = "alu"; T.id = null; T.backStudent = null; X().F.famStudent = sid; X().renderFam(); });
-    $$("[data-tsec]").forEach((b) => (b.onclick = () => { T.sec = Number(b.dataset.tsec); X().renderFam(); }));
+    $$("[data-tsec]").forEach((b) => (b.onclick = () => { T.sec = Number(b.dataset.tsec); rerender(); }));
     const body = $("#td-body");
     body.innerHTML = [() => personal(u, r), () => cursos(u, d), () => actividad(d), () => evaluaciones(d), () => planificaciones(d), () => actos(d)][T.sec]();
     if (T.sec === 0) bindPersonal(u);
-    $$("[data-student]", body).forEach((b) => (b.onclick = () => { T.backTeacher = u.id; T.who = "alu"; T.id = null; X().F.famStudent = b.dataset.student; X().renderFam(); window.scrollTo(0, 0); }));
+    $$("[data-course]", body).forEach((b) => (b.onclick = () => run(() => openCourseFrom(u, b.dataset.course, b.dataset.dept))));
   }
 
   // Panel "Docentes del curso" en el legajo del alumno (lo llama legajos.js).
@@ -188,7 +203,16 @@
   window.LEGDOC = {
     active: () => dir() && T.who === "doc",
     switcher, bindSwitch, studentPanel, bindStudentPanel,
-    async render() { await X().allStudents(); return T.id ? detail() : list(); },
+    async render() { T.self = false; await X().allStudents(); return T.id ? detail() : list(); },
+    // Pantalla "Mi legajo": cada docente ve el suyo, sin editar.
+    async enterSelf(keepSec = false) {
+      if (!keepSec || !T.self) T.sec = 0;
+      T.self = true; T.id = S.user.id;
+      show("leg"); paintWho();
+      const recs = check(await sb.from("staff_records").select("*").eq("user_id", S.user.id)) ?? [];
+      cache = { self: true, users: [S.profile], access: [], recs: Object.fromEntries(recs.map((r) => [r.user_id, r])) };
+      await run(detail);
+    },
     reset() { T.who = "alu"; T.id = null; T.backStudent = null; T.backTeacher = null; },
   };
 })();

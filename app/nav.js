@@ -6,7 +6,7 @@
 "use strict";
 (function () {
   if (window.FD_IS_PHONE) return;
-  const NAV_VIEWS = ["hub", "super", "plan", "admin", "app", "fam", "actos", "adm"];
+  const NAV_VIEWS = ["hub", "super", "plan", "admin", "app", "fam", "actos", "adm", "leg"];
   const P = {
     hub: '<path d="M4 11l8-7 8 7v9h-5v-6h-6v6H4z"/>',
     eval: '<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>',
@@ -33,7 +33,7 @@
   // Entradas del menú. "kind" agrupa la tarjeta de Inglés y la de Castellano en una sola entrada.
   const NAV = [
     ["", [["hub", "Inicio"]]],
-    ["Académico", [["eval", "Evaluación y seguimiento"], ["plan", "Planificación"]]],
+    ["Académico", [["eval", "Evaluación y seguimiento"], ["plan", "Planificación"], ["milegajo", "Mi legajo"]]],
     ["Familias", [["mensajes", "Mensajes"], ["f:asis", "Asistencia"], ["f:fam", "Legajos"], ["f:inf", "Informes mensuales"], ["f:app", "App de familias"], ["f:imp", "Importar Excel"]]],
     ["Ingresos", [["admisiones", "Admisiones"], ["vacantes", "Vacantes"]]],
     ["Colegio", [["actos", "Eventos escolares"]]],
@@ -48,6 +48,7 @@
   function target(key) {
     if (key === "hub") return { go: "hub" };
     if (key === "super") return S.isSuper ? { go: "super" } : null;
+    if (key === "milegajo") return role() === "docente" && window.LEGDOC ? { go: "milegajo" } : null;
     if (key.startsWith("f:")) {
       const t = key.slice(2), v = variants("fam");
       if (!v.length || !sectionOn("fam_" + t)) return null;
@@ -68,6 +69,7 @@
     if (view === "admin") return "admin";
     if (view === "super") return "super";
     if (view === "actos") return "actos";
+    if (view === "leg") return "milegajo";
     if (view === "adm") return $("#adm-brand")?.textContent === "Vacantes" ? "vacantes" : "admisiones";
     if (view === "fam") return window.FAMX?.F.mode === "msg" ? "mensajes" : "f:" + (window.FAMX?.F.tab ?? "asis");
     return active;

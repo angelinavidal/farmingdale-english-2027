@@ -160,7 +160,7 @@ const subjectName = (id) => (S.allSubjects ?? S.subjects).find((s) => s.id === i
 const avgSubjects = () => S.subjects.filter((s) => s.in_official_avg);
 
 function show(view) {
-  for (const v of ["login", "password", "pending", "hub", "super", "plan", "admin", "app", "fam", "portal", "actos", "adm"]) $("#view-" + v).hidden = v !== view;
+  for (const v of ["login", "password", "pending", "hub", "super", "plan", "admin", "app", "fam", "portal", "actos", "adm", "leg"]) $("#view-" + v).hidden = v !== view;
 }
 
 // ---------- usuarios sin email ----------
@@ -331,7 +331,7 @@ function showViewAsBar() {
 function paintWho() {
   const name = S.profile?.full_name || S.profile?.email || "";
   const role = S.isSuper ? "Super Administrador" : S.customRole?.name ?? ROLE_LABEL[S.profile?.role] ?? "";
-  for (const p of ["", "super-", "hub-", "plan-", "admin-", "fam-", "actos-", "adm-"]) {
+  for (const p of ["", "super-", "hub-", "plan-", "admin-", "fam-", "actos-", "adm-", "leg-"]) {
     $("#" + p + "who-name").textContent = name;
     $("#" + p + "who-role").textContent = role;
   }
@@ -615,6 +615,7 @@ function enterAdmin(dept = "en") {
 // Entra al módulo de Evaluaciones (pantalla de siempre).
 async function enterEvaluaciones(dept = "en") {
   setDept(dept);
+  if ($("#leg-return")) $("#leg-return").hidden = true;   // entrada normal: sin el botón de volver al legajo
   show("app");
   paintWho();
   $("#view-app .brand-name").textContent = dept === "es" ? "Evaluación y Seguimiento" : "Student Assessment & Progress";
@@ -712,6 +713,7 @@ function goSection(target) {
   else if (target === "familias" && role !== "impresion") enterFam("fam");
   else if (target === "familias_es" && role !== "impresion") enterFam("fam", "es");
   else if (target === "admin_es") enterAdmin("es");
+  else if (target === "milegajo" && role === "docente" && window.LEGDOC) window.LEGDOC.enterSelf();
   else if (target === "mensajes" && role !== "impresion") enterFam("msg", hubDept());
   else if (target === "actos" && S.actAccess && role !== "impresion") window.ACTOS.enter();
   else if (target === "admisiones" && ["direccion", "preceptoria"].includes(role)) window.ADM.enter("adm");
