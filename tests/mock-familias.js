@@ -129,7 +129,7 @@
     const m = { id: crypto.randomUUID(), conversation_id: conv, author_id: ctx.uid, body: body ?? "", attachments: att ?? [], status: draft ? "draft" : sched ? "scheduled" : "sent", send_at: sched ? sendAt : now, created_at: now };
     F("messages").push(m); markRead(ctx, conv); return m.id;
   }
-  function markRead(ctx, conv) { const r = F("conv_reads").find((x) => x.conversation_id === conv && x.user_id === ctx.uid); if (r) r.read_at = new Date().toISOString(); else F("conv_reads").push({ conversation_id: conv, user_id: ctx.uid, read_at: new Date().toISOString() }); }
+  function markRead(ctx, conv) { const r = F("conv_reads").find((x) => x.conversation_id === conv && x.user_id === ctx.uid); if (r) Object.assign(r, { read_at: new Date().toISOString(), marked_unread: false }); else F("conv_reads").push({ conversation_id: conv, user_id: ctx.uid, read_at: new Date().toISOString() }); }
   const famUsersOf = (aud) => [...new Set(F("guardians").filter((g) => g.user_id && F("family_students").some((l) => l.family_id === g.family_id && (!aud || aud.includes(T.students.find((s) => s.id === l.student_id)?.course_id)))).map((g) => g.user_id))];
   const audLabel = (a) => !a ? "Todo el colegio" : a.map((x) => T.courses.find((c) => c.id === x)?.name ?? x).join(", ");
   function msgRpc(f, args, ctx) {
@@ -201,7 +201,7 @@
         const title = c.kind === "announcement" ? "Comunicado · " + audLabel(c.audience) : role === "familia" ? (staffNames() || "Colegio")
           : !c.family_id ? "Interno · " + staffNames(ctx.uid) : "Familia " + (F("families").find((x) => x.id === c.family_id)?.name ?? "");
         return { c, live, id: c.id, kind: c.kind, subject: c.subject, title, student_name: T.students.find((s) => s.id === c.student_id)?.full_name ?? null, last_at: last?.send_at ?? c.created_at,
-          last_body: (last?.body ?? "").slice(0, 160), last_author: last ? name(last.author_id) : null, unread: live.filter((m) => m.author_id !== ctx.uid && m.send_at > read).length,
+          last_body: (last?.body ?? "").slice(0, 160), last_author: last ? name(last.author_id) : null, unread: Math.max(live.filter((m) => m.author_id !== ctx.uid && m.send_at > read).length, F("conv_reads").find((r) => r.conversation_id === c.id && r.user_id === ctx.uid)?.marked_unread ? 1 : 0),
           has_attachments: vis.some((m) => m.attachments.length), pending_id: pend?.id ?? null, pending_at: pend?.send_at ?? null, internal: c.kind === "direct" && !c.family_id };
       }).filter((x) => box === "inbox" ? x.kind === "direct" && x.live.length : box === "announcements" ? x.kind === "announcement" && x.live.length : !!x.pending_id)
         .sort((a, b) => (a.last_at < b.last_at ? 1 : -1)).map(({ c, live, ...rest }) => rest);
@@ -222,6 +222,7 @@
           : { total: famU.length, read: reads.filter((r) => famU.includes(r.user_id)).length, readers: reads.filter((r) => famU.includes(r.user_id)).map((r) => ({ name: name(r.user_id), at: r.read_at })),
               staff_readers: reads.filter((r) => r.user_id !== ctx.uid && F("conv_staff").some((s) => s.conversation_id === c.id && s.user_id === r.user_id)).map((r) => ({ name: name(r.user_id), at: r.read_at })) } }, error: null };
     }
+    if (f === "mark_unread") { const r = F("conv_reads").find((x) => x.conversation_id === args.p_conv && x.user_id === ctx.uid); if (r) r.marked_unread = true; else F("conv_reads").push({ conversation_id: args.p_conv, user_id: ctx.uid, read_at: new Date().toISOString(), marked_unread: true }); return { data: null, error: null }; }
     if (f === "mark_read") { const c = conv(args.p_conv); if (c && canSee(ctx, c)) markRead(ctx, c.id); return { data: null, error: null }; }
     if (f === "start_conversation") {
       let fam = args.p_family ?? null; const staff = [...(args.p_staff ?? [])];
