@@ -62,7 +62,8 @@
     main().innerHTML = `
       <h1 class="pt-hello">Hola${first ? ", " + esc(first) : ""}</h1>
       <p class="pt-sub">${esc(parse(h.today).toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long" }))}</p>
-      <div id="pt-news"></div>
+      <div id="pt-notice"></div>
+      <div class="pt-home"><div class="pt-kids">
       ${h.children.map((c, i) => `<section class="pt-card">
         <div class="pt-kid"><span class="pt-av" style="background:${COLORS[i % COLORS.length]}">${esc(initials(c.full_name))}</span>
           <div><b>${esc(c.full_name)}</b><div class="pt-muted">${esc(c.course)}</div></div></div>
@@ -76,16 +77,17 @@
           <button data-open-att="${c.id}" ${tabOn("asistencia") ? "" : "hidden"}>Ver asistencia</button>
         </div>
       </section>`).join("")}
+      </div><aside class="pt-aside"><div id="pt-events"></div>
       <section class="pt-card"><h2>Mis datos</h2>
         ${h.guardians.map((g) => `<p><b>${esc(g.name)}</b> · ${esc(g.relation)} · Familia ${esc(g.family)}<br><span class="pt-muted">${esc(g.email ?? "")}${g.phone ? " · " + esc(g.phone) : ""}</span></p>`).join("")}
         <p class="pt-muted">Si algún dato está mal, avisale a Preceptoría para que lo corrija.</p>
-      </section>`;
+      </section></aside></div>`;
     // Novedades: mensajes sin leer y próximos eventos.
     run(async () => {
       const [n, evs] = await Promise.all([window.MSG.unread(), fetchAll(() => fa().from("events").select("id, title, starts_at, all_day")
         .gte("starts_at", new Date().toISOString()).lt("starts_at", new Date(Date.now() + 14 * 864e5).toISOString()).order("starts_at"))]);
-      $("#pt-news").innerHTML = (n && tabOn("mensajes") ? `<button class="pt-notice" data-ptab="mensajes">🔔 Tenés ${n} ${n === 1 ? "mensaje nuevo" : "mensajes nuevos"} del colegio</button>` : "")
-        + (evs.length && tabOn("calendario") ? `<section class="pt-card"><h2>Próximos eventos</h2>${evs.slice(0, 4).map((e) => `<p><b>${new Date(e.starts_at).toLocaleDateString("es-AR", { weekday: "short", day: "numeric", month: "numeric" })}</b> · ${esc(e.title)}</p>`).join("")}
+      $("#pt-notice").innerHTML = n && tabOn("mensajes") ? `<button class="pt-notice" data-ptab="mensajes">🔔 Tenés ${n} ${n === 1 ? "mensaje nuevo" : "mensajes nuevos"} del colegio</button>` : "";
+      $("#pt-events").innerHTML = (evs.length && tabOn("calendario") ? `<section class="pt-card"><h2>Próximos eventos</h2>${evs.slice(0, 4).map((e) => `<p><b>${new Date(e.starts_at).toLocaleDateString("es-AR", { weekday: "short", day: "numeric", month: "numeric" })}</b> · ${esc(e.title)}</p>`).join("")}
             <button class="link" data-ptab="calendario">Ver el calendario</button></section>` : "");
     });
     $$("[data-open-report]").forEach((b) => (b.onclick = () => { const [kid, m] = b.dataset.openReport.split("|"); P.kid = kid; P.tab = "informes"; P.report = m; renderPortal(); }));

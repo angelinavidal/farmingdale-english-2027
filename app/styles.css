@@ -1418,3 +1418,19 @@ button.msg-person.add { border: 1px dashed #C9C9C4; background: #fff; color: var
 /* Buscador de responsables (padres sin email) */
 .gp { margin: .4rem 0 .8rem; }
 .gp-row { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; padding: .35rem 0; border-bottom: 1px solid var(--line, #e5e7eb); }
+
+/* Portal de padres en computadora: aprovecha el ancho */
+.pt-home { display: block; }
+@media (min-width: 900px) {
+  #portal-main { max-width: 1240px; padding: 1.4rem 28px 5.5rem; }
+  .pt-home { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 1.1rem; align-items: start; }
+  .pt-kids { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 1.1rem; }
+  .pt-kids .pt-card, .pt-aside .pt-card { margin-bottom: 0; }
+  .pt-aside { display: flex; flex-direction: column; gap: 1.1rem; position: sticky; top: 1rem; }
+  .pt-aside #pt-events:empty { display: none; }
+  .pt-card { padding: 1.1rem 1.3rem; }
+  .pt-notice { max-width: none; }
+  #portal-main .msg-wrap { height: calc(100vh - 13rem); min-height: 480px; }
+  #portal-main .msg-wrap.narrow .msg-body { max-height: none; }
+  .pt-nav { padding-inline: max(0px, calc((100% - 900px) / 2)); }
+}

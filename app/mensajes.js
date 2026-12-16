@@ -257,7 +257,8 @@
       if (M.unreadOnly) shown = shown.filter((c) => c.unread);
       if (M.lateOnly) shown = shown.filter((c) => M.wait[c.id]).sort((a, b) => String(M.wait[a.id].waiting_since).localeCompare(String(M.wait[b.id].waiting_since)));
       if (M.conv && !list.some((c) => c.id === M.conv) && !(M.flagsOnly && flags.some((f) => f.conversation_id === M.conv))) M.conv = null;
-      const narrow = isFamily() || window.innerWidth < 800;
+      // Familias: en computadora, lista y conversación lado a lado (sin el panel de detalles del personal).
+      const narrow = window.innerWidth < (isFamily() ? 900 : 800);
       const unreadN = M.box === "inbox" ? list.filter((c) => c.unread).length : 0;
       const groups = !["scheduled", "drafts"].includes(M.box);
       let last = "";
@@ -279,7 +280,7 @@
           </span></button>`;
       }).join("");
       if (!$(".msg-shell", el)) el.innerHTML = `<div class="msg-shell"></div>`;   // para medir el ancho disponible
-      el.innerHTML = `<div class="msg-shell"><div class="msg-wrap ${narrow ? "narrow" : ""} ${M.conv ? "has-conv" : ""} ${!narrow && infoOn() ? "with-info" : ""}">
+      el.innerHTML = `<div class="msg-shell"><div class="msg-wrap ${narrow ? "narrow" : ""} ${M.conv ? "has-conv" : ""} ${!narrow && !isFamily() && infoOn() ? "with-info" : ""}">
         <aside class="msg-side">
           <div class="msg-side-head"><h2>Mensajes</h2>${canWrite() ? `<button class="primary msg-new" id="msg-new">${ICON.plus}Nuevo mensaje</button>` : ""}</div>
           <label class="msg-search">${ICON.search}<input id="msg-q" placeholder="Buscar por ${isFamily() ? "asunto o persona" : "familia, alumno o asunto"}" value="${esc(M.q)}"></label>
@@ -294,7 +295,7 @@
           <div class="msg-list">${items || `<p class="msg-none">${M.followOnly ? "No hay mensajes en seguimiento." : M.flagsOnly ? "No hay mensajes marcados para revisar." : q ? "No hay resultados para esa búsqueda." : M.lateOnly ? "Ninguna familia está esperando respuesta." : M.unreadOnly ? "No tenés mensajes sin leer." : M.box === "inbox" ? "No hay mensajes ni comunicados." : M.box === "announcements" ? "No hay comunicados." : M.box === "scheduled" ? "No hay mensajes programados." : "No hay borradores."}</p>`}</div>
         </aside>
         <section class="msg-main" id="msg-main">${M.conv ? `<p class="hint" style="padding:1rem">Cargando…</p>` : `<div class="msg-empty">${ICON.send}<b>Elegí una conversación</b>${canWrite() ? "o escribí un mensaje nuevo." : ""}</div>`}</section>
-        ${narrow ? "" : `<aside class="msg-info" id="msg-info"></aside>`}
+        ${narrow || isFamily() ? "" : `<aside class="msg-info" id="msg-info"></aside>`}
       </div></div>`;
       $$("[data-box]", el).forEach((b) => (b.onclick = () => {
         const k = b.dataset.box; M.unreadOnly = k === "unread"; M.lateOnly = k === "late"; M.followOnly = k === "follow"; M.flagsOnly = k === "flags" || M.followOnly; M.box = ["unread", "late", "flags", "follow"].includes(k) ? "inbox" : k; M.conv = null; MSG.inbox(el);
@@ -449,7 +450,7 @@
           <div class="msg-head-tools">
             ${isDirRole() ? `<button class="msg-tool-btn" id="msg-export" title="Descargar esta conversación para Excel">${ICON.down}Exportar</button><button class="msg-tool-btn" id="msg-print">${ICON.print}Imprimir</button>` : ""}
             <button class="msg-tool-btn" id="msg-unread-btn" title="Vuelve a figurar en Sin leer, solo para vos">Marcar como no leído</button>
-            ${narrow ? "" : `<button class="msg-tool-btn ${infoOn() ? "on" : ""}" id="msg-info-btn" aria-pressed="${infoOn()}" title="Mostrar u ocultar los detalles">${ICON.panel}Detalles</button>`}
+            ${narrow || fam ? "" : `<button class="msg-tool-btn ${infoOn() ? "on" : ""}" id="msg-info-btn" aria-pressed="${infoOn()}" title="Mostrar u ocultar los detalles">${ICON.panel}Detalles</button>`}
           </div></div></div>
       <div class="msg-body" id="msg-body">${bubbles}
         ${reads ? `<div class="msg-reads ${!fam && th.reads.readers?.length ? "click" : ""}" id="msg-reads">${reads}</div>` : ""}</div>
