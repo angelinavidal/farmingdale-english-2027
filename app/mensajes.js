@@ -193,6 +193,25 @@
   // "Bandeja de entrada" muestra todo (mensajes y comunicados); "Comunicados" filtra solo los comunicados.
   const BOXES = () => isFamily() ? [["inbox", "Bandeja de entrada"], ["announcements", "Comunicados"]]
     : [["inbox", "Bandeja de entrada"], ["announcements", "Comunicados"], ["scheduled", "Programados"], ["drafts", "Borradores"]];
+  // Filtros: "Todos", "Sin leer" y "Sin responder" a la vista; el resto dentro de "Más".
+  function chipsHtml(unreadN, lateN, flagN, followN) {
+    const filt = M.unreadOnly || M.lateOnly || M.flagsOnly;
+    const b = (k, label, n, cls = "", title = "", on = false) => ({ k, on, label, html: `<button data-box="${k}" class="${cls} ${on ? "on" : ""}"${title ? ` title="${title}"` : ""}>${label}${n ? `<b>${n}</b>` : ""}</button>` });
+    const all = [b("inbox", "Todos", 0, "", "", M.box === "inbox" && !filt),
+      b("unread", "Sin leer", unreadN, "", "", M.box === "inbox" && M.unreadOnly)];
+    if (!isFamily()) all.push(b("late", "Sin responder", lateN, "late", "Mensajes de familias que esperan respuesta del colegio", M.box === "inbox" && M.lateOnly));
+    const more = [];
+    if (isDirRole()) more.push(b("flags", "⚑ Marcados", flagN, "flagchip", "Mensajes marcados para revisar (por la IA o por el personal)", M.flagsOnly && !M.followOnly),
+      b("follow", "Seguimiento", followN, "flagchip", "Mensajes marcados que están en seguimiento", M.followOnly));
+    BOXES().slice(1).forEach(([k, l]) => more.push(b(k, l, 0, "", "", M.box === k)));
+    if (isFamily()) { all.push(...more); more.length = 0; }
+    const act = more.find((x) => x.on), pend = (flagN || 0) + (followN || 0);
+    const extra = isDirRole() ? `<div class="msg-more-opts"><label class="msg-switch"><input type="checkbox" id="msg-mine" ${M.onlyMine ? "checked" : ""}><span></span>Solo donde me copiaron</label>
+      <button class="link" id="msg-export-all" title="Descarga todos los mensajes en un archivo para Excel">Exportar todo</button></div>` : "";
+    return `<div class="msg-chips">${all.map((x) => x.html).join("")}${more.length || extra ? `<details class="msg-more">
+      <summary class="${act || M.onlyMine ? "on" : ""}">${act ? act.label : "Más"}${!act && pend ? `<b>${pend}</b>` : ""}${M.onlyMine ? " · copiado" : ""} ▾</summary>
+      <div class="msg-more-pop">${more.map((x) => x.html).join("")}${extra}</div></details>` : ""}</div>`;
+  }
   const loadBox = async () => {
     const mine = isDirRole() && M.onlyMine;
     if (M.box !== "inbox") return deptRows(check(await fa().rpc("inbox", { p_box: M.box, p_only_mine: mine })) ?? []);
@@ -284,14 +303,8 @@
         <aside class="msg-side">
           <div class="msg-side-head"><h2>Mensajes</h2>${canWrite() ? `<button class="primary msg-new" id="msg-new">${ICON.plus}Nuevo mensaje</button>` : ""}</div>
           <label class="msg-search">${ICON.search}<input id="msg-q" placeholder="Buscar por ${isFamily() ? "asunto o persona" : "familia, alumno o asunto"}" value="${esc(M.q)}"></label>
-          <div class="msg-chips">${BOXES().map(([k, l]) => `<button data-box="${k}" class="${M.box === k && !(k === "inbox" && (M.unreadOnly || M.lateOnly || M.flagsOnly)) ? "on" : ""}">${k === "inbox" ? "Todos" : l}</button>`
-              + (k === "inbox" ? `<button data-box="unread" class="${M.box === "inbox" && M.unreadOnly ? "on" : ""}">Sin leer${unreadN ? `<b>${unreadN}</b>` : ""}</button>`
-                + (isFamily() ? "" : `<button data-box="late" class="late ${M.box === "inbox" && M.lateOnly ? "on" : ""}" title="Mensajes de familias que esperan respuesta del colegio">Sin responder${lateN ? `<b>${lateN}</b>` : ""}</button>`)
-                + (isDirRole() ? `<button data-box="flags" class="flagchip ${M.flagsOnly && !M.followOnly ? "on" : ""}" title="Mensajes marcados para revisar (por la IA o por el personal)">⚑ Marcados${flagN ? `<b>${flagN}</b>` : ""}</button>`
-                + `<button data-box="follow" class="flagchip ${M.followOnly ? "on" : ""}" title="Mensajes marcados que están en seguimiento">Seguimiento${followN ? `<b>${followN}</b>` : ""}</button>` : "") : "")).join("")}</div>
+          ${chipsHtml(unreadN, lateN, flagN, followN)}
           ${M.flagsOnly && !M.followOnly ? `<label class="msg-switch msg-flagall"><input type="checkbox" id="msg-flagall" ${M.flagsAll ? "checked" : ""}><span></span>Ver también los revisados</label>` : ""}
-          ${isDirRole() ? `<div class="msg-dir"><label class="msg-switch"><input type="checkbox" id="msg-mine" ${M.onlyMine ? "checked" : ""}><span></span>Solo donde me copiaron</label>
-            <button class="link" id="msg-export-all" title="Descarga todos los mensajes en un archivo para Excel">Exportar todo</button></div>` : ""}
           <div class="msg-list">${items || `<p class="msg-none">${M.followOnly ? "No hay mensajes en seguimiento." : M.flagsOnly ? "No hay mensajes marcados para revisar." : q ? "No hay resultados para esa búsqueda." : M.lateOnly ? "Ninguna familia está esperando respuesta." : M.unreadOnly ? "No tenés mensajes sin leer." : M.box === "inbox" ? "No hay mensajes ni comunicados." : M.box === "announcements" ? "No hay comunicados." : M.box === "scheduled" ? "No hay mensajes programados." : "No hay borradores."}</p>`}</div>
         </aside>
         <section class="msg-main" id="msg-main">${M.conv ? `<p class="hint" style="padding:1rem">Cargando…</p>` : `<div class="msg-empty">${ICON.send}<b>Elegí una conversación</b>${canWrite() ? "o escribí un mensaje nuevo." : ""}</div>`}</section>
@@ -304,6 +317,8 @@
       let t; $("#msg-q", el).oninput = (e) => { clearTimeout(t); t = setTimeout(() => { M.q = e.target.value; MSG.inbox(el).then(() => { const i = $("#msg-q", el); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }); }, 300); };
       $("#msg-new", el)?.addEventListener("click", () => (isFamily() ? composeFamily(el) : composeStaff(el)));
       $("#msg-flagall", el)?.addEventListener("change", (e) => { M.flagsAll = e.target.checked; MSG.inbox(el); });
+      const more = $(".msg-more", el);
+      if (more) document.addEventListener("click", function off(e) { if (!more.isConnected) return document.removeEventListener("click", off); if (!more.contains(e.target)) more.open = false; });
       $("#msg-mine", el)?.addEventListener("change", (e) => { M.onlyMine = e.target.checked; M.conv = null; MSG.inbox(el); });
       $("#msg-export-all", el)?.addEventListener("click", () => run(() => exportCsv(null)));
       if (M.conv) await renderThread(el, $("#msg-main", el), list.find((c) => c.id === M.conv));
