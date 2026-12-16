@@ -52,7 +52,7 @@
     $("#ff-course").onchange = (e) => { F.famCourse = e.target.value; F.famQuery = ""; X().renderFam(); };
     $("#lg-filter").onchange = (e) => { L.filter = e.target.value; X().renderFam(); };
     let t; $("#ff-q").oninput = (e) => { clearTimeout(t); t = setTimeout(async () => { F.famQuery = e.target.value; await list(); const i = $("#ff-q"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 350); };
-    $$("[data-leg]").forEach((b) => (b.onclick = () => { F.famStudent = b.dataset.leg; L.sec = 0; X().renderFam(); window.scrollTo(0, 0); }));
+    $$("[data-leg]").forEach((b) => (b.onclick = () => { F.famStudent = b.dataset.leg; L.sec = 0; L.reuse = true; X().renderFam(); window.scrollTo(0, 0); }));
   }
 
   // ---------- campos ----------
@@ -175,10 +175,11 @@
   async function responsables(s, el) {
     const { famData } = X();
     el.innerHTML = `<div id="lg-restr"></div><div id="ff-detail"></div><div id="lg-roles"></div><div id="lg-pick"></div>`;
-    await X().renderFamilyDetail(s.id);
     const fams = famData.links.filter((l) => l.student_id === s.id).map((l) => l.family_id);
     const gs = famData.guardians.filter((g) => fams.includes(g.family_id));
-    const [links, picks] = await Promise.all([
+    const restrP = Promise.all([loadRestrictions(s.id), gs.length ? fa().rpc("guardian_access", { p_guardian_ids: gs.map((g) => g.id) }).then(check) : []]);
+    const [, links, picks] = await Promise.all([
+      X().renderFamilyDetail(s.id),
       fetchAll(() => fa().from("student_guardians").select("*").eq("student_id", s.id)),
       fetchAll(() => fa().from("authorized_pickups").select("*").eq("student_id", s.id).order("last_name")),
     ]);
@@ -193,7 +194,7 @@
         financial: val("financial").checked, emergency: val("emergency").checked, can_pick_up: val("can_pick_up").checked }, { onConflict: "student_id,guardian_id" }));
       toast("Guardado"); X().renderFam();
     }))));
-    const [restr, access] = await Promise.all([loadRestrictions(s.id), gs.length ? fa().rpc("guardian_access", { p_guardian_ids: gs.map((g) => g.id) }).then(check) : []]);
+    const [restr, access] = await restrP;
     const users = (access ?? []).map((a) => a.user_id).filter(Boolean);
     restrictionsPanel(s, gs, restr, roleOf, new Set(users).size < users.length);
     const today = new Date().toLocaleDateString("sv-SE");
@@ -272,6 +273,7 @@
     const { famData, box, F } = X();
     const fams = famData.links.filter((l) => l.student_id === s.id).map((l) => famData.families.find((f) => f.id === l.family_id)).filter(Boolean);
     const gs = famData.guardians.filter((g) => fams.some((f) => f.id === g.family_id));
+    const teachersP = window.LEGDOC ? window.LEGDOC.studentPanel(s).catch(() => "") : "";
     const [sum, rec, health, acc, links, restr] = await Promise.all([
       summaries([s.id]), one("student_records", s.id), one("student_health", s.id),
       gs.length ? fa().rpc("guardian_access", { p_guardian_ids: gs.map((g) => g.id) }).then(check) : [],
@@ -279,7 +281,7 @@
       loadRestrictions(s.id),
     ]);
     const limits = restr.filter(inForce).map((r) => { const g = gs.find((x) => x.id === r.guardian_id); return g ? `${esc(g.first_name)} ${esc(g.last_name)}: <b>${LEVELS[r.level]}</b>` : ""; }).filter(Boolean);
-    const teachers = window.LEGDOC ? await window.LEGDOC.studentPanel(s).catch(() => "") : "";
+    const teachers = await teachersP;
     const m = sum[s.id], st = m.file_status, dir = S.profile?.role === "direccion";
     const withUser = new Set((acc ?? []).filter((a) => a.user_id).map((a) => a.guardian_id));
     const role = (g, k) => (links.find((l) => l.guardian_id === g.id) ?? g)[k];
@@ -305,7 +307,7 @@
     window.LEGDOC?.bindStudentPanel(s);
     $("[data-ficha]")?.addEventListener("click", () => window.FICHA?.open(s));
     $("[data-att]").onclick = () => { F.tab = "asis"; F.view = "cal"; F.course = s.course_id; F.calWho = s.id; $$("[data-fam-tab]").forEach((x) => x.classList.toggle("active", x.dataset.famTab === "asis")); X().renderFam(); };
-    $$("#fam-main [data-sec]").forEach((b) => (b.onclick = () => { L.sec = Number(b.dataset.sec); X().renderFam(); }));
+    $$("#fam-main [data-sec]").forEach((b) => (b.onclick = () => { L.sec = Number(b.dataset.sec); L.reuse = true; X().renderFam(); }));
     $$("[data-state]").forEach((b) => (b.onclick = () => run(async () => {
       let note = null;
       if (b.dataset.state === "observed") { note = prompt("Observación para Preceptoría:"); if (!note?.trim()) return; }
@@ -323,7 +325,9 @@
     async render() {
       const { F, famData } = X();
       if (!F.famStudent && window.LEGDOC?.active()) return window.LEGDOC.render();   // docentes: no usan las familias
-      await Promise.all([X().loadFamilies(), X().allStudents()]);
+      // Las familias se vuelven a pedir salvo al navegar dentro del legajo (después de guardar, sí se piden).
+      const reuse = L.reuse && famData.guardians.length; L.reuse = false;
+      await Promise.all([reuse ? null : X().loadFamilies(), X().allStudents()]);
       const s = F.famStudent && famData.all.find((x) => x.id === F.famStudent);
       if (!s && window.LEGDOC?.active()) return window.LEGDOC.render();
       if (s) await detail(s); else await list();
