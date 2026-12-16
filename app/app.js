@@ -921,6 +921,7 @@ async function renderInicio() {
     </article>`;
   };
 
+  if (S.tab !== "inicio") return;   // mientras cargaba se pasó a otra pestaña (p. ej., desde el legajo docente)
   main().innerHTML = `<section class="home">
     <div class="home-hero">
       <img class="hero-crest" src="img/escudo.png" alt="">
