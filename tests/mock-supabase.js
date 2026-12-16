@@ -1,3 +1,7 @@
+const MOCK_LAT = Number(new URLSearchParams(location.search).get("lat")) || 0;
+window.MOCK_REQS = 0;
+window.MOCK_LOG = [];
+const mockWait = (name = "") => { window.MOCK_REQS++; if (MOCK_LAT) window.MOCK_LOG.push(Math.round(performance.now() / 10) * 10 + " " + name); return MOCK_LAT ? new Promise((r) => setTimeout(r, MOCK_LAT)) : Promise.resolve(); };
 // Simulador en memoria de supabase-js, SOLO para probar la interfaz en local.
 // Uso: tests/preview.html?role=docente|consulta|direccion
 (function () {
@@ -312,7 +316,8 @@
     upsert(v) { this.op = "upsert"; this.v = [].concat(structuredClone(v)); return this; }
     update(v) { this.op = "update"; this.v = structuredClone(v); return this; }
     delete() { this.op = "delete"; return this; }
-    then(res, rej) { return Promise.resolve(this.exec()).then(res, rej); }
+    // ?lat=150 simula la demora de internet (ms por pedido) y cuenta los pedidos, para medir pantallas.
+    then(res, rej) { return mockWait(this.t).then(() => this.exec()).then(res, rej); }
     rows() { return ["official_grades", "official_grades_es", "assessment_averages", "low_grade_alerts"].includes(this.t) ? view(this.t) : T[this.t]; }
     exec() {
       if (this.t.startsWith("familias.") && window.MOCK_FAM) return window.MOCK_FAM.exec(this, CTX);
@@ -386,7 +391,7 @@
   window.supabase = {
     createClient: () => ({
       from: (t) => new Q(t),
-      schema: (n) => ({ from: (t) => new Q(n + "." + t), rpc: async (f, args) => n === "familias" && window.MOCK_FAM ? window.MOCK_FAM.rpc(f, args, CTX) : f === "print_queue" ? { data: printQueue(), error: null } : { data: null, error: { message: "no rpc" } } }),
+      schema: (n) => ({ from: (t) => new Q(n + "." + t), rpc: async (f, args) => (await mockWait(n + "." + f + "()"), 0) || n === "familias" && window.MOCK_FAM ? window.MOCK_FAM.rpc(f, args, CTX) : f === "print_queue" ? { data: printQueue(), error: null } : { data: null, error: { message: "no rpc" } } }),
       // Storage en memoria. La aplicación de planificación se toma de Planificacion/prototipo_privado/.
       storage: { from: () => ({
         remove: async (paths) => (paths.forEach((p) => FILES.delete(p)), { data: [], error: null }),
@@ -408,7 +413,7 @@
         resetPasswordForEmail: async () => ({}), updateUser: async () => ({}),
         verifyOtp: async () => ({ data: { session: fullSession }, error: null }),
       },
-      rpc: async (f, args = {}) => f.startsWith("act_") && window.MOCK_ACTOS ? window.MOCK_ACTOS.rpc(f, args, CTX) : f === "is_super" ? { data: isSuper, error: null } : f === "hidden_users" ? { data: isSuper ? [] : (window.MOCK_HIDDEN ?? []), error: null } : f === "audit_feed" ? { data: auditFeed(args), error: null }
+      rpc: async (f, args = {}) => (await mockWait(f + "()"), 0) || f.startsWith("act_") && window.MOCK_ACTOS ? window.MOCK_ACTOS.rpc(f, args, CTX) : f === "is_super" ? { data: isSuper, error: null } : f === "hidden_users" ? { data: isSuper ? [] : (window.MOCK_HIDDEN ?? []), error: null } : f === "audit_feed" ? { data: auditFeed(args), error: null }
         : f === "course_teachers" ? { data: T.course_access.filter((a) => a.course_id === args.p_course).map((a) => { const p = T.profiles.find((x) => x.id === a.user_id) ?? {}; return { user_id: a.user_id, full_name: p.full_name, email: p.email, department: a.department ?? "en", can_edit: a.can_edit }; }), error: null }
         : f === "staff_legajo" ? { data: {
             courses: T.course_access.filter((a) => a.user_id === args.p_user).map((a) => ({ course_id: a.course_id, name: (T.courses ?? []).find((c) => c.id === a.course_id)?.name, department: a.department ?? "en", can_edit: a.can_edit, since: "2026-03-01T12:00:00Z" })),

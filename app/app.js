@@ -95,12 +95,15 @@ async function run(fn) {
   try { return await fn(); } catch (e) { console.error(e); toast(traducir(String(e?.message ?? e)), true); }
 }
 // Trae todas las filas (Supabase devuelve como máximo 1000 por pedido).
+// Trae todas las filas (la base entrega de a 1000). Si la primera parte viene llena, las siguientes se piden
+// de a 4 a la vez en lugar de una detrás de otra.
 async function fetchAll(build) {
-  const out = []; const page = 1000;
-  for (let from = 0; ; from += page) {
-    const rows = check(await build().range(from, from + page - 1));
-    out.push(...rows);
-    if (rows.length < page) return out;
+  const page = 1000, get = (i) => build().range(i * page, i * page + page - 1).then(check);
+  const out = await get(0);
+  if (out.length < page) return out;
+  for (let i = 1; ; i += 4) {
+    const parts = await Promise.all([0, 1, 2, 3].map((k) => get(i + k)));
+    for (const rows of parts) { out.push(...rows); if (rows.length < page) return out; }
   }
 }
 // Acepta "7,5" o "7.5". Devuelve null si está vacío, NaN si es inválido.
@@ -320,12 +323,18 @@ async function start() {
       $("#password-msg").className = "msg"; $("#password-msg").textContent = "Tu contraseña es provisoria: elegí una nueva para seguir.";
       return;
     }
-    S.access = check(await sb.from("course_access").select("course_id, can_edit, department").eq("user_id", S.user.id));
-    S.courses = sortCourses(check(await sb.from("courses").select("*").order("level").order("division")));
-    S.allSubjects = check(await sb.from("subjects").select("*").order("sort"));
+    // Todo lo demás se pide a la vez (antes iba de a uno: cada pedido esperaba al anterior).
+    const [acc, crs, subs] = await Promise.all([
+      sb.from("course_access").select("course_id, can_edit, department").eq("user_id", S.user.id),
+      sb.from("courses").select("*").order("level").order("division"),
+      sb.from("subjects").select("*").order("sort"),
+      loadSections(),
+      loadCalendar().catch(() => {}),
+    ]);
+    S.access = check(acc);
+    S.courses = sortCourses(check(crs));
+    S.allSubjects = check(subs);
     S.subjects = S.allSubjects.filter((x) => (x.department ?? "en") === "en");
-    await loadSections();
-    await loadCalendar().catch(() => {});
     paintWho();
     if (VIEW_AS.on) showViewAsBar();
     $$(".only-dir").forEach((el) => (el.hidden = !isDir()));
@@ -372,7 +381,8 @@ function enterHub() {
   paintWho();
   paintHubCards();
   paintHubText();
-  loadSections().then(() => { paintHubCards(); paintWho(); paintHubText(); });   // por si cambiaron mientras la sesión estaba abierta
+  // Por si cambiaron mientras la sesión estaba abierta (si se pidieron hace menos de un minuto, no hace falta).
+  if (Date.now() - (S.sectionsAt ?? 0) > 60000) loadSections().then(() => { paintHubCards(); paintWho(); paintHubText(); });
 }
 // Inicio en el idioma del perfil: en castellano si el rol solo tiene tarjetas de Castellano (y las comunes).
 const EN_CARDS = ["evaluaciones", "planificacion", "familias", "admin"];
@@ -392,25 +402,24 @@ function paintHubText() {
 }
 // ---------- Secciones habilitadas (025) ----------
 // El Super Administrador ve siempre todo; para el resto, lo que él dejó tildado.
+// Secciones habilitadas, rol personalizado y permisos especiales: todo en un solo viaje (pedidos en paralelo).
 async function loadSections() {
-  try {
-    const [rows, sup] = await Promise.all([sb.from("app_sections").select("key, enabled"), sb.rpc("is_super")]);
-    if (!rows.error) S.sections = Object.fromEntries((rows.data ?? []).map((r) => [r.key, r.enabled]));
-    if (!sup.error) S.isSuper = sup.data === true;
-  } catch { /* sin la migración 025 o sin conexión: queda como estaba */ }
-  // Rol personalizado (029): limita las secciones que ve el usuario.
-  S.customRole = null;
-  if (S.profile?.custom_role_id) try {
-    const { data } = await sb.from("custom_roles").select("*").eq("id", S.profile.custom_role_id).maybeSingle();
-    S.customRole = data ?? null;
-  } catch { /* sin la migración 029 */ }
-  // Actos escolares (031): entra quien es directivo con niveles o responsable de algún acto.
-  try { const r = await sb.rpc("act_access"); if (!r.error) S.actAccess = r.data ?? null; } catch { /* sin la migración 031 */ }
-  // Directivo de nivel (043/044): sus niveles limitan cursos y usuarios en Administración.
-  try {
-    const [sc, lv] = await Promise.all([sb.rpc("dir_scoped"), sb.rpc("act_my_levels")]);
-    S.dirScoped = sc.data === true; S.dirLevels = lv.data ?? [];
-  } catch { S.dirScoped = false; }
+  const safe = (p) => Promise.resolve(p).then((r) => r, () => ({ error: true }));
+  const [rows, sup, cr, act, sc, lv] = await Promise.all([
+    safe(sb.from("app_sections").select("key, enabled")), safe(sb.rpc("is_super")),
+    // Rol personalizado (029): limita las secciones que ve el usuario.
+    S.profile?.custom_role_id ? safe(sb.from("custom_roles").select("*").eq("id", S.profile.custom_role_id).maybeSingle()) : { data: null },
+    // Actos escolares (031): entra quien es directivo con niveles o responsable de algún acto.
+    safe(sb.rpc("act_access")),
+    // Directivo de nivel (043/044): sus niveles limitan cursos y usuarios en Administración.
+    safe(sb.rpc("dir_scoped")), safe(sb.rpc("act_my_levels")),
+  ]);
+  if (!rows.error) S.sections = Object.fromEntries((rows.data ?? []).map((r) => [r.key, r.enabled]));
+  if (!sup.error) S.isSuper = sup.data === true;
+  S.customRole = cr.error ? null : cr.data ?? null;
+  if (!act.error) S.actAccess = act.data ?? null;
+  S.dirScoped = !sc.error && sc.data === true; S.dirLevels = lv.error ? [] : lv.data ?? [];
+  S.sectionsAt = Date.now();
 }
 // Una sección se ve si el Super Administrador la dejó habilitada y, con rol personalizado, si el rol la incluye.
 // Las tarjetas de Castellano (036) se ven solo si el rol personalizado las incluye (las elige el Super Administrador).
@@ -899,14 +908,15 @@ async function renderInicio() {
       <div class="empty">Todavía no tenés cursos asignados. Pedile a Dirección que te los asigne.</div></section>`;
     return;
   }
-  const [students, assessments, official] = await Promise.all([
+  const [students, assessments, official, lowsAll] = await Promise.all([
     fetchAll(() => sb.from("students").select("id, course_id, full_name, active").in("course_id", ids).eq("active", true)),
     fetchAll(() => sb.from("assessments").select("id, course_id, subject_id, name, date").in("course_id", ids).eq("term", S.term).order("date", { ascending: false })),
     fetchAll(() => sb.from(officialView()).select("student_id, course_id, official_avg").in("course_id", ids).eq("term", S.term)),
+    fetchAll(() => sb.from("term_grades").select("student_id, subject_id, score").eq("term", S.term).lte("score", 6)),
   ]);
   // Los permisos de la base ya limitan a los cursos visibles; se filtra por curso acá.
   const dsub = deptSubjectIds();
-  const lows = (await fetchAll(() => sb.from("term_grades").select("student_id, subject_id, score").eq("term", S.term).lte("score", 6))).filter((g) => dsub.has(g.subject_id));
+  const lows = lowsAll.filter((g) => dsub.has(g.subject_id));
 
   const byCourse = Object.fromEntries(ids.map((id) => [id, { students: [], evals: [], official: [], lows: new Map() }]));
   students.forEach((s) => byCourse[s.course_id].students.push(s));
