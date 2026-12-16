@@ -209,7 +209,7 @@
     if (isDirRole()) { const [unread, late] = all.splice(1), [flags, follow] = more.splice(0, 2); all.push(flags, late); more.unshift(unread, follow); }
     const act = more.find((x) => x.on), pend = isDirRole() ? (unreadN || 0) + (followN || 0) : (flagN || 0) + (followN || 0);
     const extra = isDirRole() ? `<div class="msg-more-opts"><label class="msg-switch"><input type="checkbox" id="msg-mine" ${M.onlyMine ? "checked" : ""}><span></span>Solo donde me copiaron</label>
-      <button class="link" id="msg-export-all" title="Descarga todos los mensajes en un archivo para Excel">Exportar todo</button></div>` : "";
+      <button class="link" id="msg-export-all" title="Descarga todos los mensajes en un archivo CSV (se abre con Excel)">Exportar todo (CSV)</button></div>` : "";
     return `<div class="msg-chips">${all.map((x) => x.html).join("")}${more.length || extra ? `<details class="msg-more">
       <summary class="${act || M.onlyMine ? "on" : ""}">${act ? act.label : "Más"}${!act && pend ? `<b>${pend}</b>` : ""}${M.onlyMine ? " · copiado" : ""} ▾</summary>
       <div class="msg-more-pop">${more.map((x) => x.html).join("")}${extra}</div></details>` : ""}</div>`;
@@ -481,7 +481,7 @@
         <div class="msg-head-row">${narrow ? "" : avatar(conv ?? { kind: th.kind, internal: th.internal, title: th.kind === "announcement" ? "" : fam ? staffNames : "Familia " + (th.family_name ?? "") })}
           <div class="msg-head-main"><h2>${esc(th.subject)}</h2><div class="msg-people">${chips}</div></div>
           <div class="msg-head-tools">
-            ${isDirRole() ? `<button class="msg-tool-btn" id="msg-export" title="Descargar esta conversación para Excel">${ICON.down}Exportar</button><button class="msg-tool-btn" id="msg-print">${ICON.print}Imprimir</button>` : ""}
+            ${isDirRole() ? `<button class="msg-tool-btn" id="msg-print">${ICON.print}Imprimir</button>` : ""}
             <button class="msg-tool-btn" id="msg-unread-btn" title="Vuelve a figurar en Sin leer, solo para vos">Marcar como no leído</button>
             ${narrow || fam ? "" : `<button class="msg-tool-btn ${infoOn() ? "on" : ""}" id="msg-info-btn" aria-pressed="${infoOn()}" title="Mostrar u ocultar los detalles">${ICON.panel}Detalles</button>`}
           </div></div></div>
@@ -515,7 +515,6 @@
       const b = $("#msg-info-btn", el); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on);
     });
     $("#msg-back", el)?.addEventListener("click", () => { M.conv = null; MSG.inbox(root); });
-    $("#msg-export", el)?.addEventListener("click", () => run(() => exportCsv(th.id)));
     $("#msg-print", el)?.addEventListener("click", () => printThread(th, head));
     $("#msg-reads", el)?.addEventListener("click", () => {
       if (fam || !th.reads.readers?.length) return;
