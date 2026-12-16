@@ -160,25 +160,36 @@
   let docs = [];
   async function documentos(u) {
     docs = check(await sb.from("staff_documents").select("*").eq("user_id", u.id).order("created_at", { ascending: false })) ?? [];
-    return card("Documentos institucionales", (dir() ? `<div class="toolbar"><label>Nombre del documento <input id="td-dtitle" maxlength="200" placeholder="Ej.: Contrato 2027"></label>
-        <label>Archivo (PDF, JPG o PNG, hasta 10 MB) <input type="file" id="td-dfile" accept=".pdf,.jpg,.jpeg,.png"></label><button class="primary" id="td-dup">Subir</button></div>` : "") +
+    return card("Documentos institucionales", (dir() ? `<div class="toolbar"><label>Nombre del documento <input id="td-dtitle" maxlength="200" placeholder="Opcional. Ej.: Contrato 2027"></label>
+        <label>Archivos (PDF, JPG o PNG, hasta 10 MB cada uno) <input type="file" id="td-dfile" accept=".pdf,.jpg,.jpeg,.png" multiple></label><button class="primary" id="td-dup">Subir</button></div>` : "") +
       table(["Documento", "Archivo", "Cargado", ""], docs.map((d) => `<tr><td>${esc(d.title)}</td><td>${esc(d.file_name)}</td><td>${new Date(d.created_at).toLocaleDateString("es-AR")}</td>
         <td class="num" style="white-space:nowrap"><button data-dopen="${d.id}">Ver</button>${dir() ? ` <button class="danger" data-ddel="${d.id}">Borrar</button>` : ""}</td></tr>`), "Sin documentos cargados."));
   }
   function bindDocumentos(u) {
     $("#td-dup")?.addEventListener("click", () => run(async () => {
-      const f = $("#td-dfile").files[0];
-      if (!f) return toast("Elegí un archivo.", true);
-      const title = $("#td-dtitle").value.trim() || f.name.replace(/\.[^.]+$/, "");
-      const ext = f.name.split(".").pop().toLowerCase();
-      if (!["pdf", "jpg", "jpeg", "png"].includes(ext)) return toast("Solo PDF, JPG o PNG.", true);
-      if (f.size > 10485760) return toast("El archivo supera los 10 MB.", true);
-      const path = `d/${u.id}/${crypto.randomUUID()}.${ext}`;
+      const files = [...$("#td-dfile").files];
+      if (!files.length) return toast("Elegí uno o más archivos.", true);
+      const ext = (f) => f.name.split(".").pop().toLowerCase();
+      const bad = files.filter((f) => !["pdf", "jpg", "jpeg", "png"].includes(ext(f)) || f.size > 10485760);
+      if (bad.length) return toast(`Solo PDF, JPG o PNG de hasta 10 MB. Revisá: ${bad.map((f) => f.name).join(", ")}`, true);
+      // Con un solo archivo se usa el nombre escrito; con varios, el nombre de cada archivo (antepuesto el escrito, si hay).
+      const typed = $("#td-dtitle").value.trim();
+      const base = (f) => f.name.replace(/\.[^.]+$/, "");
       $("#td-dup").disabled = true;
-      check(await sb.storage.from(DOCS).upload(path, f));
-      const res = await sb.from("staff_documents").insert({ user_id: u.id, title: title.slice(0, 200), path, file_name: f.name.slice(-200) });
-      if (res.error) await sb.storage.from(DOCS).remove([path]);
-      check(res); toast("Documento cargado"); rerender();
+      let ok = 0;
+      try {
+        for (const f of files) {
+          const title = files.length === 1 ? typed || base(f) : typed ? `${typed} · ${base(f)}` : base(f);
+          const path = `d/${u.id}/${crypto.randomUUID()}.${ext(f)}`;
+          check(await sb.storage.from(DOCS).upload(path, f));
+          const res = await sb.from("staff_documents").insert({ user_id: u.id, title: title.slice(0, 200), path, file_name: f.name.slice(-200) });
+          if (res.error) await sb.storage.from(DOCS).remove([path]);
+          check(res); ok++;
+        }
+      } finally {
+        if (ok) toast(ok === 1 ? "Documento cargado" : `${ok} documentos cargados`);
+        rerender();
+      }
     }));
     $$("[data-dopen]").forEach((b) => (b.onclick = () => {
       const d = docs.find((x) => x.id === b.dataset.dopen);
