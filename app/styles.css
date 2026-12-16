@@ -669,8 +669,13 @@ button.chip.linkchip { border: 0; cursor: pointer; font-weight: 600; }
 .msg-empty b { color: var(--text); }
 .msg-head { padding: .9rem 1.2rem; border-bottom: 1px solid var(--line); }
 .msg-back { margin-bottom: .3rem; }
-.msg-head-row { display: flex; align-items: center; gap: .8rem; }
-.msg-head-main { flex: 1; min-width: 0; }
+/* Título y botones en la misma línea; los destinatarios debajo, a todo el ancho. Solo se usa otra línea si no entra. */
+.msg-head-row { display: grid; grid-template-columns: auto minmax(min(15rem, 100%), 1fr) auto; grid-template-areas: "av title tools" "av people people"; align-items: center; column-gap: .8rem; }
+.msg-head-row > .msg-av { grid-area: av; }
+.msg-head-main { display: contents; }
+.msg-head-row h2 { grid-area: title; }
+.msg-head-row .msg-people { grid-area: people; }
+.msg-head-row .msg-head-tools { grid-area: tools; }
 .msg-head h2 { margin: 0; font-family: "Source Serif 4", Georgia, serif; font-size: 1.3rem; line-height: 1.2; }
 .msg-people { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .35rem; }
 .msg-person { display: inline-flex; align-items: center; gap: .3rem; background: #eef1ec; border-radius: 99px; padding: .12rem .55rem; font-size: .8rem; }
