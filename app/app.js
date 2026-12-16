@@ -202,7 +202,7 @@ const subjectName = (id) => (S.allSubjects ?? S.subjects).find((s) => s.id === i
 const avgSubjects = () => S.subjects.filter((s) => s.in_official_avg);
 
 function show(view) {
-  for (const v of ["login", "password", "pending", "hub", "super", "plan", "admin", "app", "fam", "portal", "actos", "adm", "leg"]) $("#view-" + v).hidden = v !== view;
+  for (const v of ["login", "password", "pending", "hub", "super", "plan", "admin", "app", "fam", "portal", "actos", "adm", "leg", "hor"]) $("#view-" + v).hidden = v !== view;
 }
 
 // ---------- usuarios sin email ----------
@@ -380,7 +380,7 @@ function showViewAsBar() {
 function paintWho() {
   const name = S.profile?.full_name || S.profile?.email || "";
   const role = S.isSuper ? "Super Administrador" : S.customRole?.name ?? ROLE_LABEL[S.profile?.role] ?? "";
-  for (const p of ["", "super-", "hub-", "plan-", "admin-", "fam-", "actos-", "adm-", "leg-"]) {
+  for (const p of ["", "super-", "hub-", "plan-", "admin-", "fam-", "actos-", "adm-", "leg-", "hor-"]) {
     $("#" + p + "who-name").textContent = name;
     $("#" + p + "who-role").textContent = role;
   }
@@ -494,6 +494,7 @@ const roleSections = (role) => ({
   familias_es: role !== "impresion", admin_es: role === "direccion", eval_es: !["impresion", "preceptoria"].includes(role), plan_es: !["impresion", "preceptoria"].includes(role),
   actos: !!S.actAccess && !["impresion", "familia"].includes(role),
   admisiones: ["direccion", "preceptoria"].includes(role), vacantes: ["direccion", "preceptoria"].includes(role),
+  horarios: ["direccion", "docente", "consulta", "preceptoria"].includes(role),
 });
 function paintHubCards() {
   const allowed = roleSections(S.profile?.role);
@@ -513,6 +514,7 @@ const SECTION_LIST = [
     ["fam_asis", "Asistencia"], ["fam_fam", "Legajos / Contactos"],
     ["fam_inf", "Informes mensuales"], ["fam_notas", "Notas en el portal de padres"], ["fam_app", "App familias"], ["fam_imp", "Importar Excel"], ["fam_cfg", "Ajustes"]]],
   ["actos", "Eventos Escolares", "Directivos y responsables de cada evento"],
+  ["horarios", "Horarios", "Dirección arma y publica; el personal ve el horario publicado y cada docente carga su disponibilidad"],
   ["admisiones", "Admisiones", "Postulantes y matriculación (Dirección y Preceptoría)"],
   ["vacantes", "Vacantes", "Cupos y lista de espera (Dirección y Preceptoría)"],
   ["admin", "Administrator", "Usuarios, roles y registro de cambios (Dirección)"],
@@ -755,9 +757,9 @@ function goSection(target) {
   const role = S.profile?.role;
   if (role === "familia") return;   // las familias solo usan su portal
   if (target === "super") return enterSuper();
-  if (["evaluaciones", "planificacion", "familias", "mensajes", "actos", "admisiones", "vacantes", "familias_es", "eval_es", "plan_es"].includes(target) && !sectionOn(target)) return enterHub();
+  if (["evaluaciones", "planificacion", "familias", "mensajes", "actos", "admisiones", "vacantes", "horarios", "familias_es", "eval_es", "plan_es"].includes(target) && !sectionOn(target)) return enterHub();
   // Admisiones y Vacantes son de todo el colegio y van siempre en castellano.
-  setDept(target.endsWith("_es") || ["admisiones", "vacantes"].includes(target) ? "es" : EN_CARDS.includes(target) ? "en" : hubDept());
+  setDept(target.endsWith("_es") || ["admisiones", "vacantes", "horarios"].includes(target) ? "es" : EN_CARDS.includes(target) ? "en" : hubDept());
   if (target === "evaluaciones" && !["impresion", "preceptoria"].includes(role)) enterEvaluaciones("en");
   else if (target === "eval_es" && !["impresion", "preceptoria"].includes(role)) enterEvaluaciones("es");
   else if (target === "planificacion" && role !== "preceptoria") enterPlan("en");
@@ -768,6 +770,7 @@ function goSection(target) {
   else if (target === "milegajo" && role === "docente" && window.LEGDOC) window.LEGDOC.enterSelf();
   else if (target === "mensajes" && role !== "impresion") enterFam("msg", hubDept());
   else if (target === "actos" && S.actAccess && role !== "impresion") window.ACTOS.enter();
+  else if (target === "horarios" && roleSections(role).horarios) window.HOR.enter();
   else if (target === "admisiones" && ["direccion", "preceptoria"].includes(role)) window.ADM.enter("adm");
   else if (target === "vacantes" && ["direccion", "preceptoria"].includes(role)) window.ADM.enter("vac");
   else if (target === "admin") enterAdmin();

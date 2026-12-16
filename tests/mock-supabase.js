@@ -322,6 +322,7 @@ const mockWait = (name = "") => { window.MOCK_REQS++; if (MOCK_LAT) window.MOCK_
     exec() {
       if (this.t.startsWith("familias.") && window.MOCK_FAM) return window.MOCK_FAM.exec(this, CTX);
       if (/^act(s|_)/.test(this.t) && window.MOCK_ACTOS) return window.MOCK_ACTOS.exec(this, CTX);
+      if (this.t.startsWith("hor_") && window.MOCK_HOR) return window.MOCK_HOR.exec(this, CTX);
       const res = this.exec0();
       // Igual que la base (migración 004): la nota trimestral = promedio de las evaluaciones.
       if (this.op !== "select" && ["assessments", "assessment_scores", "term_grades", "assessment_items", "item_scores"].includes(this.t)) { recalcPractice(); recalcTermGrades(); }
@@ -413,7 +414,7 @@ const mockWait = (name = "") => { window.MOCK_REQS++; if (MOCK_LAT) window.MOCK_
         resetPasswordForEmail: async () => ({}), updateUser: async () => ({}),
         verifyOtp: async () => ({ data: { session: fullSession }, error: null }),
       },
-      rpc: async (f, args = {}) => (await mockWait(f + "()"), 0) || f.startsWith("act_") && window.MOCK_ACTOS ? window.MOCK_ACTOS.rpc(f, args, CTX) : f === "is_super" ? { data: isSuper, error: null } : f === "hidden_users" ? { data: isSuper ? [] : (window.MOCK_HIDDEN ?? []), error: null } : f === "audit_feed" ? { data: auditFeed(args), error: null }
+      rpc: async (f, args = {}) => (await mockWait(f + "()"), 0) || f.startsWith("act_") && window.MOCK_ACTOS ? window.MOCK_ACTOS.rpc(f, args, CTX) : f.startsWith("hor_") && window.MOCK_HOR ? window.MOCK_HOR.rpc(f, args, CTX) : f === "is_super" ? { data: isSuper, error: null } : f === "hidden_users" ? { data: isSuper ? [] : (window.MOCK_HIDDEN ?? []), error: null } : f === "audit_feed" ? { data: auditFeed(args), error: null }
         : f === "course_teachers" ? { data: T.course_access.filter((a) => a.course_id === args.p_course).map((a) => { const p = T.profiles.find((x) => x.id === a.user_id) ?? {}; return { user_id: a.user_id, full_name: p.full_name, email: p.email, department: a.department ?? "en", can_edit: a.can_edit }; }), error: null }
         : f === "staff_legajo" ? { data: {
             courses: T.course_access.filter((a) => a.user_id === args.p_user).map((a) => ({ course_id: a.course_id, name: (T.courses ?? []).find((c) => c.id === a.course_id)?.name, department: a.department ?? "en", can_edit: a.can_edit, since: "2026-03-01T12:00:00Z" })),

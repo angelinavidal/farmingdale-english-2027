@@ -1472,3 +1472,43 @@ button.msg-person.add { border: 1px dashed #C9C9C4; background: #fff; color: var
 .toolbar:has(> .inline-lbl) { align-items: center; }
 label.inline-lbl { display: flex; align-items: center; gap: .6rem; }
 label.inline-lbl > select { margin-top: 0; width: auto; }
+
+/* ---------- Horarios (074) ---------- */
+#hor-main { padding: 1rem 1.25rem 2rem; max-width: 1400px; margin: 0 auto; }
+.hor-layout { display: flex; gap: 1rem; align-items: flex-start; }
+.hor-layout > #h-grids { flex: 1; min-width: 0; }
+.hor-bank { width: 270px; flex: none; position: sticky; top: .5rem; max-height: 85vh; overflow: auto; padding: .8rem; }
+.hor-bank h3 { margin: 0 0 .3rem; }
+.hor-bank-item { display: block; width: 100%; text-align: left; margin: .35rem 0; border-left: 6px solid var(--c); padding: .45rem .6rem; }
+.hor-bank-item b, .hor-bank-item small, .hor-bank-item span { display: block; }
+.hor-bank-item small { color: var(--muted); }
+.hor-bank-item span { font-size: .8rem; color: var(--warn); }
+.hor-bank-item.done span { color: var(--ok); }
+.hor-bank-item.on { outline: 2px solid var(--navy); background: var(--hl); }
+.hor-grid { width: 100%; table-layout: fixed; border-collapse: collapse; margin-bottom: 1rem; }
+.hor-grid th, .hor-grid td { border: 1px solid var(--line); padding: 3px; vertical-align: top; height: 3.4rem; }
+.hor-grid thead th { height: auto; background: var(--off); }
+.hor-grid .hor-time { width: 6.5rem; text-align: left; font-weight: normal; background: var(--off); }
+.hor-grid .hor-time small { display: block; color: var(--muted); }
+.hor-grid .hor-break th, .hor-grid .hor-break td { height: auto; padding: 1px 4px; background: #fafbfa; color: var(--muted); font-size: .78rem; text-align: center; }
+.hor-cls { position: relative; border-radius: 6px; padding: .3rem .4rem; cursor: pointer; font-size: .82rem; line-height: 1.2; margin-bottom: 2px; }
+.hor-cls b, .hor-cls small { display: block; }
+.hor-cls small { color: #3c4655; }
+.hor-cls i { position: absolute; top: 2px; right: 3px; font-style: normal; font-size: .7rem; }
+.hor-cls.warn { outline: 2px solid var(--accent); }
+.hor-slot { width: 100%; height: 100%; min-height: 3rem; padding: 0; border-style: dashed; font-size: 1.1rem; }
+.hor-slot.ok { background: #eaf6ee; color: var(--ok); border-color: #9fd0b0; }
+.hor-slot.soft { background: #fff4dc; color: var(--warn); border-color: #e6c77c; }
+.hor-slot.no { background: #f6f6f6; color: #b5b5b5; cursor: not-allowed; }
+.hor-free { display: inline-block; border-radius: 6px; padding: .15rem .45rem; font-size: .8rem; background: #eaf6ee; color: var(--ok); }
+.hor-free.preferencia { background: #fff4dc; color: var(--warn); }
+.hor-free.bloqueo { background: #fdecef; color: var(--accent); }
+.hor-disp button.hor-free { width: 100%; height: 100%; min-height: 2.6rem; border: 0; }
+.hor-dot { display: inline-block; width: .75rem; height: .75rem; border-radius: 3px; margin-right: .4rem; vertical-align: middle; border: 1px solid rgba(0,0,0,.1); }
+.hor-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.hor-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: .2rem .8rem; max-height: 55vh; overflow: auto; }
+.hor-camp input, .hor-camp select { width: auto; }
+.hor-empty { border-left: 4px solid var(--warn); }
+.msg-modal-box.hor-wide { max-width: 860px; width: 95vw; }
+.bad-t { color: var(--accent); }
+@media (max-width: 900px) { .hor-layout { flex-direction: column; } .hor-bank { width: 100%; position: static; } .hor-cols { grid-template-columns: 1fr; } }
