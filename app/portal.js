@@ -40,7 +40,7 @@
     P.tab = b.dataset.ptab; P.report = null; renderPortal(); window.scrollTo(0, 0);
   });
   // Secciones habilitadas (025).
-  const KEY = { mensajes: "fam_msg", calendario: "fam_cal", informes: "fam_inf", asistencia: "fam_asis" };
+  const KEY = { mensajes: "fam_msg", calendario: "fam_cal", informes: "fam_inf", asistencia: "fam_asis", notas: "fam_notas" };
   const tabOn = (t) => sectionOn("familias") && (!KEY[t] || sectionOn(KEY[t]));
   function renderPortal() {
     $$(".pt-nav [data-ptab]").forEach((b) => (b.hidden = !tabOn(b.dataset.ptab)));
@@ -48,7 +48,7 @@
     if (!tabOn(P.tab)) P.tab = "inicio";
     $$("[data-ptab]").forEach((b) => b.classList.toggle("on", b.dataset.ptab === P.tab));
     if (!P.home.children.length) return (main().innerHTML = `<div class="pt-card"><h2>Bienvenido/a</h2><p>Todavía no hay alumnos vinculados a tu cuenta. Avisale al colegio para que lo revisen.</p></div>`);
-    run({ inicio: inicio, mensajes: () => window.MSG.inbox(main()), calendario: () => window.MSG.calendar(main()), informes: informes, asistencia: asistencia }[P.tab]);
+    run({ inicio: inicio, mensajes: () => window.MSG.inbox(main()), calendario: () => window.MSG.calendar(main()), informes: informes, notas: notas, asistencia: asistencia }[P.tab]);
     if (tabOn("mensajes")) refreshUnread();
   }
   const kidChips = () => P.home.children.length < 2 ? "" : `<div class="pt-chips">${P.home.children.map((c) =>
@@ -111,6 +111,31 @@
         : `<section class="pt-card"><p>Todavía no hay informes publicados de ${esc(kid.first_name)}.</p></section>`}`;
     bindKids();
     $$("[data-rep]").forEach((b) => (b.onclick = () => { P.report = b.dataset.rep; renderPortal(); }));
+  }
+
+  // ---------- Notas (066) ----------
+  // Por materia: la nota de cada trimestre (o el concepto, en Jardín) y, al tocarla, cada evaluación.
+  async function notas() {
+    const kid = P.home.children.find((c) => c.id === P.kid);
+    const g = check(await fa().rpc("my_grades", { p_student: P.kid }));
+    const fmt = (n) => (n == null ? "—" : num(n));
+    const T3 = [1, 2, 3];
+    const term = (sid, t) => g.terms.find((x) => x.subject_id === sid && x.term === t);
+    const conc = (sid, t) => g.concepts.find((x) => x.subject_id === sid && x.term === t);
+    const cell = (s, t) => s.grading === "conceptual" ? esc(conc(s.id, t)?.mark ?? "—") : `<b>${fmt(term(s.id, t)?.score)}</b>`;
+    const dept = (d) => g.subjects.filter((s) => (s.department ?? "en") === d);
+    const block = (d, title) => !dept(d).length ? "" : `<section class="pt-card"><h2>${title}</h2>
+      <table class="pt-grades"><thead><tr><th>Materia</th>${T3.map((t) => `<th>${t}.º trim.</th>`).join("")}</tr></thead><tbody>
+      ${dept(d).map((s) => { const ev = g.assessments.filter((a) => a.subject_id === s.id);
+        return `<tr><td>${esc(s.name)}</td>${T3.map((t) => `<td>${cell(s, t)}</td>`).join("")}</tr>` + (ev.length || T3.some((t) => term(s.id, t)?.observation || conc(s.id, t)?.comment) ? `<tr class="pt-ev"><td colspan="4"><details><summary>Ver evaluaciones y observaciones</summary>
+          ${T3.map((t) => { const l = ev.filter((a) => a.term === t), ob = term(s.id, t)?.observation || conc(s.id, t)?.comment;
+            return l.length || ob ? `<p class="pt-muted"><b>${t}.º trimestre</b></p>${l.map((a) => `<div class="pt-evrow"><span>${new Date(a.date + "T12:00").toLocaleDateString("es-AR")} · ${esc(a.name)}${a.observation ? `<br><span class="pt-muted">${esc(a.observation)}</span>` : ""}</span><b>${a.recovery_score != null ? `${fmt(a.recovery_score)} <span class="pt-muted">(recuperatorio; antes ${fmt(a.score)})</span>` : fmt(a.score)}</b></div>`).join("")}${ob ? `<p class="pt-muted">Observación: ${esc(ob)}</p>` : ""}` : ""; }).join("")}
+          </details></td></tr>` : ""); }).join("")}</tbody></table></section>`;
+    main().innerHTML = `<h1 class="pt-hello">Notas</h1>${kidChips()}
+      <p class="pt-sub">${esc(kid.full_name)} · ${esc(kid.course)}</p>
+      ${g.subjects.length ? block("en", "Inglés") + block("es", "Castellano") : `<section class="pt-card"><p>Todavía no hay notas cargadas de ${esc(kid.first_name)}.</p></section>`}
+      <p class="pt-muted">La nota del trimestre es el promedio de las evaluaciones; si hubo recuperatorio, cuenta esa nota.</p>`;
+    bindKids();
   }
 
   // ---------- Asistencia ----------

@@ -321,6 +321,8 @@
   $("#btn-menu").onclick = () => {
     const s = sheet(S.profile.full_name || "Menú", `<div class="mv-menu">
       ${isDir() ? `<button data-m="mine">${S.onlyMine ? "Ver todos los mensajes" : "Ver solo donde me copiaron"}</button>` : ""}
+      ${isFamily() && famOn("fam_notas") ? `<button data-m="notas">📊 Notas de mis hijos</button>` : ""}
+      ${isFamily() && famOn("fam_asis") ? `<button data-m="asis">✓ Asistencia de mis hijos</button>` : ""}
       ${otherSections().length ? `<button data-m="secs">Otras secciones</button>` : ""}
       ${window.FDInstall && !FDInstall.standalone() ? `<button data-m="install">📲 Tener Nexo como app</button>` : ""}
       <button data-m="out" class="danger">Salir</button></div>`);
@@ -332,6 +334,7 @@
           <div class="mv-menu">${otherSections().map(([s, l]) => `<button data-sec="${s}">${esc(l)}</button>`).join("")}</div>`);
         $$("[data-sec]").forEach((x) => (x.onclick = () => { location.href = "./?seccion=" + x.dataset.sec; }));
       }
+      if (k === "notas" || k === "asis") run(() => pickKid(k === "notas" ? openGrades : (id) => openAttendance(id, iso(new Date()).slice(0, 8) + "01", true)));
       if (k === "mine") { S.onlyMine = !S.onlyMine; S.list = []; run(loadInbox); }
       if (k === "out") signOutHere();
       if (k === "install") installApp();
@@ -484,14 +487,37 @@
       ${rep?.status === "Approved" && rep.reviewed_at ? `<p class="mv-rep-foot">Aprobado por Dirección el ${full(rep.reviewed_at)}</p>` : isFamily() ? "" : `<p class="mv-rep-foot">Todavía no fue aprobado por Dirección.</p>`}
     </div>`);
   }
-  async function openAttendance(student, month) {
+  // ---------- Familias: notas y asistencia de sus hijos (desde el menú) ----------
+  const famOn = (k) => S.isSuper || (S.secs?.familias !== false && S.secs?.[k] !== false);
+  async function pickKid(open) {
+    const kids = (check(await fa().rpc("my_home"))?.children) ?? [];
+    if (!kids.length) return sheet("Mis hijos", "<p>Todavía no hay alumnos vinculados a tu cuenta. Avisale al colegio.</p>");
+    if (kids.length === 1) return open(kids[0].id);
+    const s = sheet("¿De quién?", `<div class="mv-menu">${kids.map((k) => `<button data-kid="${k.id}">${esc(k.full_name)}<small> · ${esc(k.course ?? "")}</small></button>`).join("")}</div>`);
+    $$("[data-kid]", s.el).forEach((b) => (b.onclick = () => run(() => open(b.dataset.kid))));
+  }
+  async function openGrades(student) {
+    const g = check(await fa().rpc("my_grades", { p_student: student }));
+    const f = (n) => (n == null ? "–" : Number(n).toLocaleString("es-AR", { maximumFractionDigits: 2 }));
+    const cell = (sub, t) => sub.grading === "conceptual" ? esc(g.concepts.find((x) => x.subject_id === sub.id && x.term === t)?.mark ?? "–") : f(g.terms.find((x) => x.subject_id === sub.id && x.term === t)?.score);
+    const dep = (d, title) => { const l = g.subjects.filter((x) => (x.department ?? "en") === d); return !l.length ? "" : `<h4>${title}</h4>
+      ${l.map((sub) => { const ev = g.assessments.filter((a) => a.subject_id === sub.id);
+        return `<details class="mv-grade"><summary><span>${esc(sub.name)}</span><b>${[1, 2, 3].map((t) => cell(sub, t)).join(" · ")}</b></summary>
+          ${ev.length ? `<ul>${ev.map((a) => `<li>${a.date.split("-").reverse().join("/")} · ${esc(a.name)}: <b>${f(a.recovery_score ?? a.score)}</b>${a.recovery_score != null ? ` (recuperatorio; antes ${f(a.score)})` : ""}${a.observation ? ` — ${esc(a.observation)}` : ""}</li>`).join("")}</ul>` : "<p>Sin evaluaciones con nota.</p>"}</details>`; }).join("")}`; };
+    sheet("Notas", `<div class="mv-report"><p class="mv-hint">Nota de cada trimestre (1.º · 2.º · 3.º). Tocá una materia para ver sus evaluaciones.</p>
+      ${g.subjects.length ? dep("en", "Inglés") + dep("es", "Castellano") : "<p>Todavía no hay notas cargadas.</p>"}</div>`);
+  }
+
+  async function openAttendance(student, month, nav = false) {
     const d0 = parse(month), m1 = iso(new Date(d0.getFullYear(), d0.getMonth() + 1, 0));
     const rows = check(await fa().from("attendance").select("date, status, justified, reason").eq("student_id", student).gte("date", month).lte("date", m1)) ?? [];
     const L = { absent: "Ausente", late: "Llegó tarde", early_leave: "Se retiró antes" };
     const n = (k) => rows.filter((r) => r.status === k).length;
-    sheet("Asistencia", `<div class="mv-report"><h3>${esc(monthName(month))}</h3>
+    const step = (k) => iso(new Date(d0.getFullYear(), d0.getMonth() + k, 1));
+    const s = sheet("Asistencia", `<div class="mv-report">${nav ? `<div class="mv-monthnav"><button data-mm="${step(-1)}">‹</button><h3>${esc(monthName(month))}</h3><button data-mm="${step(1)}" ${step(1) > iso(new Date()) ? "disabled" : ""}>›</button></div>` : `<h3>${esc(monthName(month))}</h3>`}
       <div class="mv-stats"><div><b>${n("absent")}</b>ausencias</div><div><b>${n("late")}</b>tardes</div><div><b>${n("early_leave")}</b>retiros</div></div>
       ${rows.length ? `<ul>${rows.sort((a, b) => (a.date < b.date ? -1 : 1)).map((r) => `<li>${r.date.split("-").reverse().join("/")} · ${L[r.status]}${r.justified ? " (justificada)" : ""}${r.reason ? " — " + esc(r.reason) : ""}</li>`).join("")}</ul>` : "<p>Asistencia perfecta en el mes. 🎉</p>"}</div>`);
+    $$("[data-mm]", s.el).forEach((b) => (b.onclick = () => run(() => openAttendance(student, b.dataset.mm, true))));
   }
 
   // ============================================================

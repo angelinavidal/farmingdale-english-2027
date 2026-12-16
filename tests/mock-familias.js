@@ -584,6 +584,20 @@
     }
     FAMCTX = ctx;
     const mr = msgRpc(f, args, ctx); if (mr) return mr;
+    if (f === "my_grades") {
+      if (R.role !== "familia") return err("Solo para familias.");
+      if (!myKids(ctx).includes(args.p_student)) return err("Alumno no vinculado a tu cuenta.");
+      const sid = args.p_student, A = Object.fromEntries(T.assessments.map((a) => [a.id, a]));
+      const sc = T.assessment_scores.filter((x) => x.student_id === sid && (x.score != null || x.recovery_score != null) && A[x.assessment_id]);
+      const tg = T.term_grades.filter((x) => x.student_id === sid), cm = T.concept_marks.filter((x) => x.student_id === sid);
+      const ids = new Set([...tg, ...cm].map((x) => x.subject_id).concat(sc.map((x) => A[x.assessment_id].subject_id)));
+      return { data: {
+        subjects: T.subjects.filter((s) => ids.has(s.id)).map((s) => ({ id: s.id, name: s.name, department: s.department, grading: s.grading })),
+        terms: tg.map(({ subject_id, term, score, observation }) => ({ subject_id, term, score, observation })),
+        concepts: cm.map(({ subject_id, term, mark, comment }) => ({ subject_id, term, mark, comment })),
+        assessments: sc.map((x) => { const a = A[x.assessment_id]; return { subject_id: a.subject_id, term: a.term, date: a.date, name: a.name, score: x.score, recovery_score: x.recovery_score, observation: x.observation }; }).sort((a, b) => a.date.localeCompare(b.date)),
+      }, error: null };
+    }
     if (f === "my_home") {
       if (R.role !== "familia") return err("Solo para familias.");
       const kids = myKids(ctx), cfg = F("settings")[0], today = iso(new Date()), m0 = today.slice(0, 8) + "01", y0 = today.slice(0, 4) + "-01-01";

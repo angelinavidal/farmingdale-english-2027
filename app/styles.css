@@ -749,7 +749,7 @@ button.chip.linkchip { border: 0; cursor: pointer; font-weight: 600; }
 .ev-row.off { border-left-color: var(--warn); background: #fffaf0; cursor: default; }
 .ev-date { display: flex; flex-direction: column; align-items: center; min-width: 2.4rem; }
 .ev-date b { font-size: 1.3rem; line-height: 1.1; } .ev-date small { color: var(--muted); text-transform: uppercase; font-size: .68rem; }
-.pt-nav { grid-template-columns: repeat(5, 1fr) !important; }
+.pt-nav { grid-template-columns: none !important; grid-auto-flow: column; grid-auto-columns: 1fr; }
 .pt-nav button { position: relative; }
 .pt-badge { position: absolute; top: 4px; left: 55%; background: var(--accent); color: #fff; border-radius: 99px; font-size: .65rem; font-weight: 700; padding: 0 .35rem; }
 .pt-notice { display: block; width: 100%; text-align: left; background: #e8eff7; border: 0; border-radius: 12px; padding: .7rem .9rem; margin-bottom: .9rem; color: #2f5d8a; font-weight: 600; }
@@ -1406,3 +1406,11 @@ button.msg-person.add { border: 1px dashed #C9C9C4; background: #fff; color: var
 .leg-courses { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: .6rem; }
 .leg-course { display: flex; flex-direction: column; align-items: flex-start; gap: .2rem; text-align: left; padding: .7rem .9rem; }
 .leg-return { padding: .5rem 1rem 0; }
+
+/* Portal de familias: Notas */
+.pt-grades { width: 100%; border-collapse: collapse; }
+.pt-grades th, .pt-grades td { padding: .45rem .4rem; border-bottom: 1px solid var(--line, #e5e7eb); text-align: center; }
+.pt-grades th:first-child, .pt-grades td:first-child { text-align: left; }
+.pt-grades tr.pt-ev td { text-align: left; border-bottom: 1px solid var(--line, #e5e7eb); padding-top: 0; }
+.pt-grades summary { cursor: pointer; color: var(--accent, #2f6f5e); font-size: .9em; }
+.pt-evrow { display: flex; justify-content: space-between; gap: 1rem; padding: .3rem 0; border-top: 1px dashed var(--line, #e5e7eb); }
