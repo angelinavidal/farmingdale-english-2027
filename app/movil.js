@@ -16,7 +16,7 @@
   async function signOutHere() {
     let error;
     try {
-      ({ error } = await Promise.race([sb.auth.signOut(), new Promise((ok) => setTimeout(() => ok({ error: new Error("tiempo agotado") }), 6000))]));
+      ({ error } = await Promise.race([sb.auth.signOut({ scope: "local" }), new Promise((ok) => setTimeout(() => ok({ error: new Error("tiempo agotado") }), 6000))]));
     } catch (e) { error = e; }
     if (error) try { Object.keys(localStorage).filter((k) => /^sb-.*-auth-token/.test(k)).forEach((k) => localStorage.removeItem(k)); } catch { /* sin almacenamiento */ }
     location.replace(location.pathname);

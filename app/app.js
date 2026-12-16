@@ -154,10 +154,18 @@ async function guardianPicker(el, onPick, { selfId = null } = {}) {
   $(".gp-q", el).oninput = paint;
 }
 
-async function adminCall(body) {
+async function adminCall(body, retry = true) {
   const { data, error } = await sb.functions.invoke("admin-users", { body });
   if (error) {
     const detail = await error.context?.json?.().catch(() => null);
+    // Sesión cerrada en otro lado: se intenta renovar una vez; si no se puede, hay que volver a entrar.
+    if (error.context?.status === 401 && retry) {
+      const { error: rErr } = await sb.auth.refreshSession();
+      if (!rErr) return adminCall(body, false);
+      toast("Tu sesión se cerró (por ejemplo, saliste desde otro dispositivo). Volvé a entrar.", true);
+      await signOutHere("local"); setTimeout(() => location.reload(), 2500);
+      throw new Error("Tu sesión se cerró. Volvé a entrar.");
+    }
     throw new Error(detail?.error || error.message);
   }
   if (data?.error) throw new Error(data.error);
@@ -253,7 +261,8 @@ $("#password-form").addEventListener("submit", async (e) => {
 // los Shields de Brave, el servidor tarda), supabase-js devuelve el error y NO borra la sesión guardada: al recargar
 // el usuario seguía adentro. En ese caso se borra a mano lo que la librería guarda en el navegador.
 const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
-async function signOutHere(scope = "global") {
+// "local": salir en un dispositivo no cierra la sesión en los otros (antes, salir del celular dejaba la PC con una sesión inválida).
+async function signOutHere(scope = "local") {
   let error;
   try {
     ({ error } = await Promise.race([sb.auth.signOut({ scope }), pause(6000).then(() => ({ error: new Error("tiempo agotado") }))]));
