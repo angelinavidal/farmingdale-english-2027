@@ -286,7 +286,9 @@
     const gs = famData.guardians.filter((g) => fams.some((f) => f.id === g.family_id));
     const teachersP = window.LEGDOC ? window.LEGDOC.studentPanel(s).catch(() => "") : "";
     // Los datos de la pestaña abierta se piden junto con el resto, no después.
-    const secP = L.sec === 3 ? docsData(s) : L.sec === 5 ? historyData(s) : null;
+    const sec = L.sec;   // si se cambia de pestaña mientras carga, este dibujo sigue con la suya
+    const turn = L.turn = (L.turn ?? 0) + 1;   // y si ya empezó otro dibujo, este no pisa la pantalla
+    const secP = sec === 3 ? docsData(s) : sec === 5 ? historyData(s) : null;
     secP?.catch(() => {});
     const [sum, rec, health, acc, links, restr] = await Promise.all([
       summaries([s.id]), one("student_records", s.id), one("student_health", s.id),
@@ -296,6 +298,7 @@
     ]);
     const limits = restr.filter(inForce).map((r) => { const g = gs.find((x) => x.id === r.guardian_id); return g ? `${esc(g.first_name)} ${esc(g.last_name)}: <b>${LEVELS[r.level]}</b>` : ""; }).filter(Boolean);
     const teachers = await teachersP;
+    if (turn !== L.turn) return;
     const m = sum[s.id], st = m.file_status, dir = S.profile?.role === "direccion";
     const withUser = new Set((acc ?? []).filter((a) => a.user_id).map((a) => a.guardian_id));
     const role = (g, k) => (links.find((l) => l.guardian_id === g.id) ?? g)[k];
@@ -310,7 +313,7 @@
         ${st === "observed" ? `<p class="banner">Observación de Dirección: ${esc(rec.review_note)}</p>` : ""}
         ${limits.length ? `<p class="banner restr-banner">🔒 Comunicación con restricciones · ${limits.join(" · ")} <button class="link" data-sec="1">Ver</button></p>` : ""}
         <div class="leg-head" style="margin-top:.8rem">${bar(m.pct)}<span class="spacer"></span><button data-ficha="${s.id}" ${window.FICHA ? "" : "hidden"}>Ficha 360°</button> <button data-att ${sectionOn("fam_asis") ? "" : "hidden"}>Ver asistencia</button> ${actions}</div></div>
-      <div class="leg-secs">${SECS.map((n, i) => `<button data-sec="${i}" class="${i === L.sec ? "on" : ""}">${n}${i < 5 ? (m.pending.some((p) => p.s === i) ? ' <i class="leg-dot">●</i>' : ' <i class="leg-ok">✓</i>') : ""}</button>`).join("")}</div>
+      <div class="leg-secs">${SECS.map((n, i) => `<button data-sec="${i}" class="${i === sec ? "on" : ""}">${n}${i < 5 ? (m.pending.some((p) => p.s === i) ? ' <i class="leg-dot">●</i>' : ' <i class="leg-ok">✓</i>') : ""}</button>`).join("")}</div>
       <div class="leg-layout"><div id="lg-body"></div><aside>
         <div class="panel"><h2>Responsables</h2>${gs.map((g) => `<p>${esc(g.last_name)}, ${esc(g.first_name)}<br>${role(g, "emergency") ? '<span class="chip alert" title="Emergencia">E</span>' : ""}${withUser.has(g.id) ? '<span class="chip ok" title="Con cuenta">U</span>' : ""}${role(g, "can_pick_up") ? '<span class="chip info" title="Puede retirar">R</span>' : ""}</p>`).join("") || '<p class="hint">Sin cargar</p>'}
           <p class="hint">${withUser.size}/${gs.length} con cuenta · E emergencia · U usuario · R retiro</p><button data-sec="1">Gestionar invitaciones</button></div>
@@ -329,10 +332,10 @@
       toast("Legajo actualizado"); X().renderFam();
     })));
     const body = $("#lg-body");
-    if (L.sec === 1) await responsables(s, body);
-    else if (L.sec === 3) await documentos(s, body, m, secP);
-    else if (L.sec === 5) await historial(s, body, secP);
-    else { body.innerHTML = [personal(s, rec), , salud(s, health), , academico(s, rec)][L.sec]; bindForms(s.id); }
+    if (sec === 1) await responsables(s, body);
+    else if (sec === 3) await documentos(s, body, m, secP);
+    else if (sec === 5) await historial(s, body, secP);
+    else { body.innerHTML = [personal(s, rec), , salud(s, health), , academico(s, rec)][sec]; bindForms(s.id); }
   }
 
   window.LEG = {

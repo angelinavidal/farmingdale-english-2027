@@ -617,6 +617,11 @@ button.chip.linkchip { border: 0; cursor: pointer; font-weight: 600; }
 .msg-chips button b { margin-left: .3rem; font-weight: 700; }
 .msg-chips:has(.msg-more) { flex-wrap: nowrap; gap: .25rem; padding-left: .75rem; padding-right: .75rem; }
 .msg-chips:has(.msg-more) button, .msg-more summary { padding: .26rem .45rem; font-size: .8rem; white-space: nowrap; }
+.msg-pin { cursor: pointer; font-size: .8rem; margin-right: .35rem; opacity: 0; filter: grayscale(1); transition: opacity .12s; }
+.msg-item:hover .msg-pin, .msg-pin:focus { opacity: .55; }
+.msg-pin:hover { opacity: 1 !important; filter: none; }
+.msg-pin.on { opacity: 1; filter: none; }
+@media (hover: none) { .msg-pin { opacity: .45; } }
 .msg-more { position: relative; margin-left: auto; }
 .msg-more summary { list-style: none; cursor: pointer; border: 1px solid var(--line); border-radius: 99px; padding: .26rem .7rem; font-size: .83rem; color: var(--muted); background: #fff; white-space: nowrap; }
 .msg-more summary::-webkit-details-marker { display: none; }
