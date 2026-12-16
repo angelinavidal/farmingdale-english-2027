@@ -49,8 +49,8 @@
           <td class="num">${g.length ? `${g.filter((x) => withUser.has(x.id)).length}/${g.length}` : '<span class="warn-t">sin familia</span>'}</td></tr>`; }).join("")
         || '<tr><td colspan="6" class="muted">Sin resultados.</td></tr>'}</tbody></table></div>`;
     window.LEGDOC?.bindSwitch();
-    $("#ff-course").onchange = (e) => { F.famCourse = e.target.value; F.famQuery = ""; X().renderFam(); };
-    $("#lg-filter").onchange = (e) => { L.filter = e.target.value; X().renderFam(); };
+    $("#ff-course").onchange = (e) => { F.famCourse = e.target.value; F.famQuery = ""; L.reuse = true; X().renderFam(); };
+    $("#lg-filter").onchange = (e) => { L.filter = e.target.value; L.reuse = true; X().renderFam(); };
     let t; $("#ff-q").oninput = (e) => { clearTimeout(t); t = setTimeout(async () => { F.famQuery = e.target.value; await list(); const i = $("#ff-q"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 350); };
     $$("[data-leg]").forEach((b) => (b.onclick = () => { F.famStudent = b.dataset.leg; L.sec = 0; L.reuse = true; X().renderFam(); window.scrollTo(0, 0); }));
   }
@@ -220,11 +220,12 @@
     })));
   }
 
-  async function documentos(s, el, m) {
-    const [types, docs] = await Promise.all([
-      fetchAll(() => fa().from("document_types").select("*").order("sort")),
-      fetchAll(() => fa().from("student_documents").select("*").eq("student_id", s.id).order("created_at")),
-    ]);
+  const docsData = (s) => Promise.all([
+    fetchAll(() => fa().from("document_types").select("*").order("sort")),
+    fetchAll(() => fa().from("student_documents").select("*").eq("student_id", s.id).order("created_at")),
+  ]);
+  async function documentos(s, el, m, dataP = docsData(s)) {
+    const [types, docs] = await dataP;
     const name = (k) => types.find((t) => t.key === k)?.name ?? k;
     const missing = types.filter((t) => t.required && !docs.some((d) => d.type_key === t.key));
     el.innerHTML = card("Documentos", `<p>${missing.length ? `<span class="chip warn">Faltan ${missing.length} de ${m.docs_total} requeridos</span> <span class="hint">${esc(missing.map((t) => t.name).join(" · "))}</span>` : '<span class="chip ok">Requeridos completos</span>'}</p>
@@ -262,8 +263,9 @@
 
   const TABLE = { student_records: "Datos del legajo", student_health: "Salud", student_documents: "Documentos", authorized_pickups: "Autorizados a retirar", student_guardians: "Roles de responsables", family_students: "Grupo familiar", guardians: "Responsables", guardian_restrictions: "Restricciones de comunicación" };
   const ACTION = { INSERT: "Creado", UPDATE: "Modificado", DELETE: "Borrado" };
-  async function historial(s, el) {
-    const rows = check(await fa().rpc("legajo_history", { p_student: s.id })) ?? [];
+  const historyData = (s) => fa().rpc("legajo_history", { p_student: s.id }).then(check);
+  async function historial(s, el, rowsP = historyData(s)) {
+    const rows = (await rowsP) ?? [];
     el.innerHTML = card("Historial", `<div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Usuario</th><th>Sección</th><th>Acción</th></tr></thead><tbody>
       ${rows.map((r) => `<tr><td>${new Date(r.at).toLocaleString("es-AR")}</td><td>${esc(r.who)}</td><td>${esc(TABLE[r.table_name] ?? r.table_name)}</td><td>${ACTION[r.action] ?? esc(r.action)}</td></tr>`).join("") || '<tr><td colspan="4" class="muted">Sin cambios todavía.</td></tr>'}</tbody></table></div>`);
   }
@@ -274,6 +276,9 @@
     const fams = famData.links.filter((l) => l.student_id === s.id).map((l) => famData.families.find((f) => f.id === l.family_id)).filter(Boolean);
     const gs = famData.guardians.filter((g) => fams.some((f) => f.id === g.family_id));
     const teachersP = window.LEGDOC ? window.LEGDOC.studentPanel(s).catch(() => "") : "";
+    // Los datos de la pestaña abierta se piden junto con el resto, no después.
+    const secP = L.sec === 3 ? docsData(s) : L.sec === 5 ? historyData(s) : null;
+    secP?.catch(() => {});
     const [sum, rec, health, acc, links, restr] = await Promise.all([
       summaries([s.id]), one("student_records", s.id), one("student_health", s.id),
       gs.length ? fa().rpc("guardian_access", { p_guardian_ids: gs.map((g) => g.id) }).then(check) : [],
@@ -303,7 +308,7 @@
         ${teachers}
         <div class="panel"><h2>Pendiente (${m.pending.length})</h2>${m.pending.length ? `<ul>${m.pending.map((p) => `<li><button class="link" data-sec="${p.s}">${esc(p.label)}</button></li>`).join("")}</ul>` : '<p class="hint">Nada pendiente.</p>'}</div>
       </aside></div>`;
-    $("#lg-back").onclick = () => { F.famStudent = null; X().renderFam(); };
+    $("#lg-back").onclick = () => { F.famStudent = null; L.reuse = true; X().renderFam(); };
     window.LEGDOC?.bindStudentPanel(s);
     $("[data-ficha]")?.addEventListener("click", () => window.FICHA?.open(s));
     $("[data-att]").onclick = () => { F.tab = "asis"; F.view = "cal"; F.course = s.course_id; F.calWho = s.id; $$("[data-fam-tab]").forEach((x) => x.classList.toggle("active", x.dataset.famTab === "asis")); X().renderFam(); };
@@ -316,8 +321,8 @@
     })));
     const body = $("#lg-body");
     if (L.sec === 1) await responsables(s, body);
-    else if (L.sec === 3) await documentos(s, body, m);
-    else if (L.sec === 5) await historial(s, body);
+    else if (L.sec === 3) await documentos(s, body, m, secP);
+    else if (L.sec === 5) await historial(s, body, secP);
     else { body.innerHTML = [personal(s, rec), , salud(s, health), , academico(s, rec)][L.sec]; bindForms(s.id); }
   }
 
