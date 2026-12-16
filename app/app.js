@@ -1744,12 +1744,8 @@ async function renderAlumnos() {
   const st = S.students;
   main().innerHTML = `
     <div class="toolbar"><div><h2>${esc(courseName(S.course))} · ${activeStudents().length} alumnos</h2>
-      <div class="hint">Tocá un alumno para ver su ficha con todas sus notas.</div></div><div class="spacer"></div>
-      ${isDir() ? `<button id="add-st">+ Agregar alumno</button>` : ""}</div>
-    <div id="add-panel" class="panel" hidden>
-      <div class="row"><label>Apellido <input id="n-last"></label><label>Nombre <input id="n-first"></label></div>
-      <button class="primary" id="n-save">Agregar a ${esc(courseName(S.course))}</button>
-    </div>
+      <div class="hint">Tocá un alumno para ver su ficha con todas sus notas.${isDir() ? " Los alumnos nuevos se agregan desde Admisiones → Matricular." : ""}</div></div><div class="spacer"></div>
+      </div>
     <div class="table-wrap"><table>
       <thead><tr><th>#</th><th>Apellido, Nombre</th><th class="num" title="Alumnos configurados: hacen el Tema 2 en los exámenes con dos temas">Tema 2</th>${isDir() ? "<th></th>" : ""}</tr></thead>
       <tbody>${st.map((s, i) => `<tr class="clickable ${s.active ? "" : "inactive"}" data-ficha="${s.id}"><td class="idx">${i + 1}</td><td>${esc(s.full_name)}</td>
@@ -1758,13 +1754,6 @@ async function renderAlumnos() {
         ${isDir() ? `<td class="num"><button class="link" data-toggle="${s.id}">${s.active ? "Dar de baja" : "Reactivar"}</button></td>` : ""}</tr>`).join("")}</tbody>
     </table></div>
     <p class="hint">Tema 2: ${isDir() ? "marcá a los alumnos configurados; en los exámenes con dos temas el sistema les asigna el Tema 2 solo (las docentes lo ven, no lo cambian)." : "los alumnos configurados por Dirección hacen el Tema 2 en los exámenes con dos temas."}</p>`;
-  $("#add-st")?.addEventListener("click", () => ($("#add-panel").hidden = false));
-  $("#n-save")?.addEventListener("click", () => run(async () => {
-    const last_name = $("#n-last").value.trim(), first_name = $("#n-first").value.trim();
-    if (!last_name || !first_name) return toast("Completá apellido y nombre.", true);
-    check(await sb.from("students").insert({ course_id: S.course, last_name, first_name }));
-    toast("Alumno agregado"); await loadCourse();
-  }));
   $$("[data-toggle]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); run(async () => {
     const s = st.find((x) => x.id === b.dataset.toggle);
     if (s.active) {

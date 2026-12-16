@@ -350,6 +350,15 @@
       const id = crypto.randomUUID();
       T.students.push({ id, course_id: (T.courses.find((c) => (c.stage ?? "primaria") === a.stage && c.level === a.level && c.division === args.p_division) ?? {}).id, last_name: a.last_name, first_name: a.first_name, full_name: `${a.last_name}, ${a.first_name}`, active: false });
       a.step = "enrolled"; a.student_id = id;
+      const sib = a.family_group && F("admission_applicants").find((x) => x.family_group === a.family_group && x.id !== a.id && x.student_id && x.student_id !== id);
+      let fam = sib && F("family_students").find((l) => l.student_id === sib.student_id)?.family_id;
+      if (!fam) { fam = crypto.randomUUID(); F("families").push({ id: fam, name: a.last_name, code: 900 + F("families").length }); }
+      F("family_students").push({ family_id: fam, student_id: id });
+      for (const g of F("admission_guardians").filter((x) => x.applicant_id === a.id)) {
+        let gg = F("guardians").find((x) => x.family_id === fam && x.last_name === g.last_name && x.first_name === g.first_name);
+        if (!gg) { gg = { id: crypto.randomUUID(), family_id: fam, last_name: g.last_name, first_name: g.first_name, relation: g.relation, email: g.email, receives_reports: true, emergency: true, can_pick_up: true }; F("guardians").push(gg); }
+        F("student_guardians").push({ student_id: id, guardian_id: gg.id, relation: g.relation, emergency: true, can_pick_up: true });
+      }
       return { data: id, error: null };
     }
     if (f === "admission_activate") { const a = F("admission_applicants").find((x) => x.id === args.p_id); T.students.find((s) => s.id === a.student_id).active = true; return { data: null, error: null }; }

@@ -361,13 +361,26 @@
 
   async function enroll(a) {
     await run(async () => {
-      const courses = (check(await sb.from("courses").select("id, name, stage, level, division")) ?? []).filter((c) => c.stage === a.stage && c.level === a.level);
-      const m = modal(`<h3>Matricular a ${esc(name(a))}</h3><p>Se crean el alumno, la familia, los responsables y el legajo con lo ya cargado.</p>
-        <label>Curso <select id="ad-div">${opts(courses.sort((x, y) => x.division.localeCompare(y.division)).map((c) => [c.division, courseLabel(c, "es")]), "A")}</select></label>
+      const all = check(await sb.from("courses").select("id, name, stage, level, division")) ?? [];
+      // Hermanos de la misma consulta que también tienen la vacante reservada: se matriculan juntos.
+      const sibs = siblingsOf(a).filter((x) => x.step === "reserved");
+      const pending = siblingsOf(a).filter((x) => !["reserved", "enrolled", "withdrawn"].includes(x.step));
+      const divs = (x) => all.filter((c) => c.stage === x.stage && c.level === x.level).sort((p, q) => p.division.localeCompare(q.division));
+      const row = (x, on) => `<div class="ad-enr-row">${sibs.length ? `<label class="check"><input type="checkbox" data-enr="${x.id}" ${on ? "checked" : ""} ${x.id === a.id ? "disabled" : ""}></label>` : ""}
+        <span class="ad-enr-name"><b>${esc(name(x))}</b><small>${esc(grade(x.stage, x.level))}</small></span>
+        <select data-div="${x.id}">${opts(divs(x).map((c) => [c.division, courseLabel(c, "es")]), "A")}</select></div>`;
+      const m = modal(`<h3>Matricular${sibs.length ? " a los hermanos" : ` a ${esc(name(a))}`}</h3>
+        <p>Se crean ${sibs.length ? "los alumnos" : "el alumno"} en su curso, la familia, los responsables (con emergencia y retiro) y el legajo con lo ya cargado.${sibs.length ? " Quedan como hermanos en la misma familia." : ""}</p>
+        <div class="ad-enr">${row(a, true)}${sibs.map((x) => row(x, true)).join("")}</div>
+        ${pending.length ? `<p class="hint">${pending.map((x) => esc(name(x))).join(", ")} todavía no ${pending.length === 1 ? "tiene" : "tienen"} la vacante reservada: cuando se matricule${pending.length === 1 ? "" : "n"}, se suma${pending.length === 1 ? "" : "n"} a esta familia.</p>` : ""}
         <div class="toolbar"><span class="spacer"></span><button data-close>Cancelar</button><button class="primary" id="ad-ok">Matricular</button></div>`);
       $("#ad-ok", m).onclick = () => run(async () => {
-        check(await fa().rpc("admission_enroll", { p_id: a.id, p_division: $("#ad-div", m).value }));
-        m.remove(); toast("Matriculado"); await reload();
+        const who = [a, ...sibs.filter((x) => $(`[data-enr="${x.id}"]`, m).checked)];
+        for (const x of who) {
+          if (!divs(x).length) throw new Error(`No hay curso armado para ${name(x)}.`);
+          check(await fa().rpc("admission_enroll", { p_id: x.id, p_division: $(`[data-div="${x.id}"]`, m).value }));
+        }
+        m.remove(); toast(who.length === 1 ? "Matriculado" : `${who.length} hermanos matriculados`); await reload();
       });
     });
   }
