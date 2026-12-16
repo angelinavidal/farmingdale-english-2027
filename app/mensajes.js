@@ -193,7 +193,7 @@
   // "Bandeja de entrada" muestra todo (mensajes y comunicados); "Comunicados" filtra solo los comunicados.
   const BOXES = () => isFamily() ? [["inbox", "Bandeja de entrada"], ["announcements", "Comunicados"]]
     : [["inbox", "Bandeja de entrada"], ["announcements", "Comunicados"], ["scheduled", "Programados"], ["drafts", "Borradores"]];
-  // Filtros: "Todos", "Sin leer" y "Sin responder" a la vista; el resto dentro de "Más".
+  // Filtros: "Todos", "Sin leer" y "Sin responder" a la vista (Dirección: Todos, Marcados y Seguimiento); el resto dentro de "Más".
   function chipsHtml(unreadN, lateN, flagN, followN) {
     const filt = M.unreadOnly || M.lateOnly || M.flagsOnly;
     const b = (k, label, n, cls = "", title = "", on = false) => ({ k, on, label, html: `<button data-box="${k}" class="${cls} ${on ? "on" : ""}"${title ? ` title="${title}"` : ""}>${label}${n ? `<b>${n}</b>` : ""}</button>` });
@@ -205,7 +205,9 @@
       b("follow", "Seguimiento", followN, "flagchip", "Mensajes marcados que están en seguimiento", M.followOnly));
     BOXES().slice(1).forEach(([k, l]) => more.push(b(k, l, 0, "", "", M.box === k)));
     if (isFamily()) { all.push(...more); more.length = 0; }
-    const act = more.find((x) => x.on), pend = (flagN || 0) + (followN || 0);
+    // Dirección: a la vista Todos, Marcados y Seguimiento; Sin leer y Sin responder pasan a "Más".
+    if (isDirRole()) { const vis = all.splice(1), fl = more.splice(0, 2); all.push(...fl); more.unshift(...vis); }
+    const act = more.find((x) => x.on), pend = isDirRole() ? (unreadN || 0) + (lateN || 0) : (flagN || 0) + (followN || 0);
     const extra = isDirRole() ? `<div class="msg-more-opts"><label class="msg-switch"><input type="checkbox" id="msg-mine" ${M.onlyMine ? "checked" : ""}><span></span>Solo donde me copiaron</label>
       <button class="link" id="msg-export-all" title="Descarga todos los mensajes en un archivo para Excel">Exportar todo</button></div>` : "";
     return `<div class="msg-chips">${all.map((x) => x.html).join("")}${more.length || extra ? `<details class="msg-more">
