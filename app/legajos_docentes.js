@@ -78,7 +78,7 @@
   }
 
   function openTeacher(id, fromStudent = null) {
-    T.who = "doc"; T.id = id; T.sec = fromStudent ? 1 : 0; T.backStudent = fromStudent; X().F.famStudent = null;
+    T.who = "doc"; T.id = id; T.sec = fromStudent ? 1 : 0; T.backStudent = fromStudent; X().F.famStudent = null; legCache = { id: null, at: 0, d: null };
     X().renderFam(); window.scrollTo(0, 0);
   }
 
@@ -166,8 +166,9 @@
   // Documentos institucionales: Dirección carga y borra; el docente ve los suyos. Se abren en otra pestaña.
   const DOCS = "legajos-docentes";
   let docs = [];
-  async function documentos(u) {
-    docs = check(await sb.from("staff_documents").select("*").eq("user_id", u.id).order("created_at", { ascending: false })) ?? [];
+  const docsFor = (u) => sb.from("staff_documents").select("*").eq("user_id", u.id).order("created_at", { ascending: false });
+  async function documentos(u, pre) {
+    docs = check(await (pre ?? docsFor(u))) ?? [];
     return card("Documentos institucionales", (dir() ? `<div class="toolbar"><label>Nombre del documento <input id="td-dtitle" maxlength="200" placeholder="Opcional. Ej.: Contrato 2027"></label>
         <label>Archivos (PDF, JPG o PNG, hasta 10 MB cada uno) <input type="file" id="td-dfile" accept=".pdf,.jpg,.jpeg,.png" multiple></label><button class="primary" id="td-dup">Subir</button></div>` : "") +
       table(["Documento", "Archivo", "Cargado", ""], docs.map((d) => `<tr><td>${esc(d.title)}</td><td>${esc(d.file_name)}</td><td>${new Date(d.created_at).toLocaleDateString("es-AR")}</td>
@@ -218,12 +219,19 @@
   }
 
   // ---------- un legajo ----------
+  // El legajo se guarda un minuto por docente: cambiar de pestaña no lo vuelve a pedir.
+  let legCache = { id: null, at: 0, d: null };
   async function detail() {
+    // El legajo y los documentos se piden a la vez que la lista de docentes (si hace falta).
+    const fresh = legCache.id === T.id && Date.now() - legCache.at < 60000;
+    const legP = fresh ? Promise.resolve({ data: legCache.d, error: null }) : sb.rpc("staff_legajo", { p_user: T.id });
+    const docsP = T.sec === 6 && T.id ? docsFor({ id: T.id }) : null;
     if (!cache || (!T.self && cache.self)) await load();
     const u = cache.users.find((x) => x.id === T.id);
     if (!u) { T.id = null; return list(); }
     const r = cache.recs[u.id] ?? {};
-    const d = check(await sb.rpc("staff_legajo", { p_user: u.id }));
+    const d = check(await legP);
+    if (!fresh) legCache = { id: u.id, at: Date.now(), d };
     const back = !T.self && T.backStudent && X().famData.all.find((s) => s.id === T.backStudent);
     const n = (k) => d.plans.filter((p) => p.state === k).length;
     box().innerHTML = `
@@ -246,7 +254,7 @@
     $("#td-back-st")?.addEventListener("click", () => { const sid = T.backStudent; T.who = "alu"; T.id = null; T.backStudent = null; X().F.famStudent = sid; X().renderFam(); });
     $$("[data-tsec]").forEach((b) => (b.onclick = () => { T.sec = Number(b.dataset.tsec); rerender(); }));
     const body = $("#td-body");
-    body.innerHTML = await [() => personal(u, r), () => cursos(u, d), () => actividad(d), () => evaluaciones(d), () => planificaciones(d), () => actos(d), () => documentos(u)][T.sec]();
+    body.innerHTML = await [() => personal(u, r), () => cursos(u, d), () => actividad(d), () => evaluaciones(d), () => planificaciones(d), () => actos(d), () => documentos(u, docsP)][T.sec]();
     if (T.sec === 0) bindPersonal(u);
     if (T.sec === 6) bindDocumentos(u);
     $$("[data-course]", body).forEach((b) => (b.onclick = () => run(() => openCourseFrom(u, b.dataset.course, b.dataset.dept))));
