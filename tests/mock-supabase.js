@@ -31,6 +31,7 @@
       { id: "u-familia", email: "familia@farmingdale.test", full_name: "Familia Prueba", role: "familia", active: true },
     ],
     staff_records: [],
+    staff_documents: [],
     course_access: [{ user_id: "u-docente", course_id: "J1A", can_edit: true }, { user_id: "u-docente", course_id: "J1B", can_edit: true }, { user_id: "u-consulta", course_id: "J1A", can_edit: false }],
     assessments: [], assessment_scores: [], term_grades: [], audit_log: [], alert_reviews: [], assessment_items: [], item_scores: [], report_marks: [], report_comments: [], concept_marks: [],
     // 058: Cambridge Exams (una fila por cohorte, como la migración).

@@ -6,7 +6,7 @@
 (function () {
   const T = { who: "alu", id: null, sec: 0, q: "", backStudent: null, backTeacher: null, self: false };
   const X = () => window.FAMX;
-  const SECS = ["Personal", "Cursos", "Actividad diaria", "Evaluaciones", "Planificaciones", "Actos"];
+  const SECS = ["Personal", "Cursos", "Actividad diaria", "Evaluaciones", "Planificaciones", "Actos", "Documentos Inst."];
   const REQ = ["dni", "birth_date", "phone", "address", "emergency_name", "emergency_phone", "degree", "hire_date"];
   const EMP = { active: "En funciones", leave: "Con licencia", inactive: "Baja" };
   const DEPT = { en: "Inglés", es: "Castellano" };
@@ -155,6 +155,49 @@
       <td>${a.kind === "task" ? `Tarea: ${esc(a.task)} ${a.done ? '<span class="chip ok">hecha</span>' : '<span class="chip">pendiente</span>'}` : "Responsable del acto"}</td><td>${ACT[a.status] ?? esc(a.status)}</td></tr>`), "No fue asignado a ningún acto."));
   }
 
+  // Documentos institucionales: Dirección carga y borra; el docente ve los suyos. Se abren en otra pestaña.
+  const DOCS = "legajos-docentes";
+  let docs = [];
+  async function documentos(u) {
+    docs = check(await sb.from("staff_documents").select("*").eq("user_id", u.id).order("created_at", { ascending: false })) ?? [];
+    return card("Documentos institucionales", (dir() ? `<div class="toolbar"><label>Nombre del documento <input id="td-dtitle" maxlength="200" placeholder="Ej.: Contrato 2027"></label>
+        <label>Archivo (PDF, JPG o PNG, hasta 10 MB) <input type="file" id="td-dfile" accept=".pdf,.jpg,.jpeg,.png"></label><button class="primary" id="td-dup">Subir</button></div>` : "") +
+      table(["Documento", "Archivo", "Cargado", ""], docs.map((d) => `<tr><td>${esc(d.title)}</td><td>${esc(d.file_name)}</td><td>${new Date(d.created_at).toLocaleDateString("es-AR")}</td>
+        <td class="num" style="white-space:nowrap"><button data-dopen="${d.id}">Ver</button>${dir() ? ` <button class="danger" data-ddel="${d.id}">Borrar</button>` : ""}</td></tr>`), "Sin documentos cargados."));
+  }
+  function bindDocumentos(u) {
+    $("#td-dup")?.addEventListener("click", () => run(async () => {
+      const f = $("#td-dfile").files[0];
+      if (!f) return toast("Elegí un archivo.", true);
+      const title = $("#td-dtitle").value.trim() || f.name.replace(/\.[^.]+$/, "");
+      const ext = f.name.split(".").pop().toLowerCase();
+      if (!["pdf", "jpg", "jpeg", "png"].includes(ext)) return toast("Solo PDF, JPG o PNG.", true);
+      if (f.size > 10485760) return toast("El archivo supera los 10 MB.", true);
+      const path = `d/${u.id}/${crypto.randomUUID()}.${ext}`;
+      $("#td-dup").disabled = true;
+      check(await sb.storage.from(DOCS).upload(path, f));
+      const res = await sb.from("staff_documents").insert({ user_id: u.id, title: title.slice(0, 200), path, file_name: f.name.slice(-200) });
+      if (res.error) await sb.storage.from(DOCS).remove([path]);
+      check(res); toast("Documento cargado"); rerender();
+    }));
+    $$("[data-dopen]").forEach((b) => (b.onclick = () => {
+      const d = docs.find((x) => x.id === b.dataset.dopen);
+      const w = window.open("", "_blank"); // se abre ya, con el clic, para que el navegador no la bloquee
+      run(async () => {
+        const r = await sb.storage.from(DOCS).createSignedUrl(d.path, 60);
+        if (r.error) w?.close();
+        const { signedUrl } = check(r);
+        if (w) w.location = signedUrl; else window.open(signedUrl, "_blank", "noopener");
+      });
+    }));
+    $$("[data-ddel]").forEach((b) => (b.onclick = () => run(async () => {
+      const d = docs.find((x) => x.id === b.dataset.ddel);
+      if (!confirm(`¿Borrar "${d.title}"? No se puede deshacer.`)) return;
+      check(await sb.from("staff_documents").delete().eq("id", d.id));
+      check(await sb.storage.from(DOCS).remove([d.path])); rerender();
+    })));
+  }
+
   // ---------- un legajo ----------
   async function detail() {
     if (!cache || (!T.self && cache.self)) await load();
@@ -184,8 +227,9 @@
     $("#td-back-st")?.addEventListener("click", () => { const sid = T.backStudent; T.who = "alu"; T.id = null; T.backStudent = null; X().F.famStudent = sid; X().renderFam(); });
     $$("[data-tsec]").forEach((b) => (b.onclick = () => { T.sec = Number(b.dataset.tsec); rerender(); }));
     const body = $("#td-body");
-    body.innerHTML = [() => personal(u, r), () => cursos(u, d), () => actividad(d), () => evaluaciones(d), () => planificaciones(d), () => actos(d)][T.sec]();
+    body.innerHTML = await [() => personal(u, r), () => cursos(u, d), () => actividad(d), () => evaluaciones(d), () => planificaciones(d), () => actos(d), () => documentos(u)][T.sec]();
     if (T.sec === 0) bindPersonal(u);
+    if (T.sec === 6) bindDocumentos(u);
     $$("[data-course]", body).forEach((b) => (b.onclick = () => run(() => openCourseFrom(u, b.dataset.course, b.dataset.dept))));
   }
 
