@@ -214,6 +214,14 @@
       <summary class="${act || M.onlyMine ? "on" : ""}">${act ? act.label : "Más"}${!act && pend ? `<b>${pend}</b>` : ""}${M.onlyMine ? " · copiado" : ""} ▾</summary>
       <div class="msg-more-pop">${more.map((x) => x.html).join("")}${extra}</div></details>` : ""}</div>`;
   }
+  async function togglePin(el, id) {
+    const was = M.pins.includes(id);
+    if (was) check(await fa().from("conv_pins").delete().eq("user_id", S.user.id).eq("conversation_id", id));
+    else if (M.pins.length >= 3) return toast("Podés fijar hasta 3 mensajes. Desfijá uno para fijar otro.", true);
+    else check(await fa().from("conv_pins").insert({ user_id: S.user.id, conversation_id: id }));
+    toast(was ? "Mensaje desfijado" : "Mensaje fijado arriba");
+    await MSG.inbox(el);
+  }
   const loadBox = async () => {
     const mine = isDirRole() && M.onlyMine;
     if (M.box !== "inbox") return deptRows(check(await fa().rpc("inbox", { p_box: M.box, p_only_mine: mine })) ?? []);
@@ -264,9 +272,12 @@
     async inbox(el) {
       M.root = el;
       // Conversaciones con familias que esperan respuesta del colegio (vencen a las 24 h hábiles).
-      const [list, waiting, flags] = await Promise.all([loadBox(), isFamily() ? [] : fa().rpc("unanswered").then((r) => r.data ?? [], () => []),
+      const [list, waiting, pins, flags] = await Promise.all([loadBox(), isFamily() ? [] : fa().rpc("unanswered").then((r) => r.data ?? [], () => []),
+        fa().from("conv_pins").select("conversation_id, pinned_at").eq("user_id", S.user.id).then((r) => r.data ?? [], () => []),
         isDirRole() ? fa().rpc("flagged_messages", { p_all: M.flagsAll }).then((r) => r.data ?? [], () => []) : []]);
       M.flags = flags; M.list = list;
+      // Fijados (hasta 3): van primero en la bandeja, en el orden en que se fijaron.
+      M.pins = pins.sort((a, b) => String(a.pinned_at).localeCompare(String(b.pinned_at))).map((p) => p.conversation_id);
       const flagN = flags.filter((f) => f.status === "pendiente").length;
       const followN = flags.filter((f) => f.status === "seguimiento").length;
       M.wait = Object.fromEntries(waiting.map((w) => [w.id, w]));
@@ -276,6 +287,8 @@
       const q = norm(M.q.trim());
       let shown = q ? list.filter((c) => norm(`${c.subject} ${c.title} ${c.student_name} ${c.last_body}`).includes(q)) : list;
       if (M.unreadOnly) shown = shown.filter((c) => c.unread);
+      const pinOn = M.box === "inbox" && !M.lateOnly;
+      if (pinOn) { const pinned = M.pins.map((id) => shown.find((c) => c.id === id)).filter(Boolean); shown = [...pinned, ...shown.filter((c) => !pinned.includes(c))]; }
       if (M.lateOnly) shown = shown.filter((c) => M.wait[c.id]).sort((a, b) => String(M.wait[a.id].waiting_since).localeCompare(String(M.wait[b.id].waiting_since)));
       if (M.conv && !list.some((c) => c.id === M.conv) && !(M.flagsOnly && flags.some((f) => f.conversation_id === M.conv))) M.conv = null;
       // Familias: en computadora, lista y conversación lado a lado (sin el panel de detalles del personal).
@@ -284,7 +297,8 @@
       const groups = !["scheduled", "drafts"].includes(M.box);
       let last = "";
       const items = M.flagsOnly ? flagItems(M.followOnly ? flags.filter((f) => f.status === "seguimiento") : flags) : shown.map((c) => {
-        const g = groups ? groupOf(c.last_at) : "";
+        const pinned = pinOn && M.pins.includes(c.id);
+        const g = pinned ? "📌 Fijados" : groups ? groupOf(c.last_at) : "";
         const head = g && g !== last ? `<div class="msg-group">${g}</div>` : "";
         last = g;
         const w = M.box === "inbox" ? M.wait[c.id] : null;
@@ -294,7 +308,7 @@
         return `${head}<button class="msg-item ${c.id === M.conv ? "on" : ""} ${c.unread ? "unread" : ""} ${w?.overdue ? "late" : ""}" data-conv="${c.id}">
           ${avatar(c)}
           <span class="msg-item-main">
-            <span class="msg-item-top"><span class="msg-who">${esc(c.title)}</span><span class="msg-when">${when(c.pending_at ?? c.last_at)}</span></span>
+            <span class="msg-item-top"><span class="msg-who">${esc(c.title)}</span><span class="msg-when">${M.box === "inbox" ? `<span class="msg-pin ${M.pins.includes(c.id) ? "on" : ""}" role="button" tabindex="0" data-pin="${c.id}" title="${M.pins.includes(c.id) ? "Desfijar" : "Fijar arriba (hasta 3)"}" aria-label="${M.pins.includes(c.id) ? "Desfijar" : "Fijar"}">📌</span>` : ""}${when(c.pending_at ?? c.last_at)}</span></span>
             <span class="msg-subj">${esc(c.subject)}</span>
             <span class="msg-item-bot"><span class="msg-prev">${c.student_name ? esc(c.student_name) + " · " : ""}${esc(c.last_body ?? "")}</span>
               ${c.has_attachments ? `<span class="msg-tag" title="Tiene adjuntos">📎</span>` : ""}${tag}${c.unread ? `<span class="msg-unread">${c.unread}</span>` : ""}</span>
@@ -315,6 +329,8 @@
       $$("[data-box]", el).forEach((b) => (b.onclick = () => {
         const k = b.dataset.box; M.unreadOnly = k === "unread"; M.lateOnly = k === "late"; M.followOnly = k === "follow"; M.flagsOnly = k === "flags" || M.followOnly; M.box = ["unread", "late", "flags", "follow"].includes(k) ? "inbox" : k; M.conv = null; MSG.inbox(el);
       }));
+      $$("[data-pin]", el).forEach((p) => (p.onclick = (e) => { e.stopPropagation(); run(() => togglePin(el, p.dataset.pin)); }));
+      $$("[data-pin]", el).forEach((p) => (p.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); p.click(); } }));
       $$("[data-conv]", el).forEach((b) => (b.onclick = () => openConv(el, b.dataset.conv)));
       let t; $("#msg-q", el).oninput = (e) => { clearTimeout(t); t = setTimeout(() => { M.q = e.target.value; MSG.inbox(el).then(() => { const i = $("#msg-q", el); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }); }, 300); };
       $("#msg-new", el)?.addEventListener("click", () => (isFamily() ? composeFamily(el) : composeStaff(el)));
