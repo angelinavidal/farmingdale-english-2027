@@ -1434,3 +1434,8 @@ button.msg-person.add { border: 1px dashed #C9C9C4; background: #fff; color: var
   #portal-main .msg-wrap.narrow .msg-body { max-height: none; }
   .pt-nav { padding-inline: max(0px, calc((100% - 900px) / 2)); }
 }
+
+/* "Materia" al lado de su selector, todo centrado en la línea media */
+.toolbar:has(> .inline-lbl) { align-items: center; }
+label.inline-lbl { display: flex; align-items: center; gap: .6rem; }
+label.inline-lbl > select { margin-top: 0; width: auto; }
