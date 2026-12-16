@@ -27,15 +27,24 @@
     const { F, famData, box, courseSelect } = X();
     F.famCourse ??= F.course;
     const q = norm(F.famQuery.trim());
-    const famOf = (sid) => famData.links.filter((l) => l.student_id === sid).map((l) => l.family_id);
+    // Índices para no cruzar responsables × vínculos en cada fila (eran millones de comparaciones).
+    const famsBy = new Map(), gBy = new Map();
+    famData.links.forEach((l) => famsBy.set(l.student_id, [...(famsBy.get(l.student_id) ?? []), l.family_id]));
+    famData.guardians.forEach((g) => gBy.set(g.family_id, [...(gBy.get(g.family_id) ?? []), g]));
+    const famOf = (sid) => famsBy.get(sid) ?? [];
+    const guardiansOf = (sid) => famOf(sid).flatMap((f) => gBy.get(f) ?? []);
     let rows;
     if (q) {
       const hit = new Set(famData.guardians.filter((g) => norm(`${g.last_name} ${g.first_name} ${g.dni ?? ""} ${g.email ?? ""}`).includes(q)).map((g) => g.family_id));
       rows = famData.all.filter((s) => norm(s.full_name).includes(q) || famOf(s.id).some((f) => hit.has(f))).slice(0, 200);
     } else rows = famData.all.filter((s) => s.course_id === F.famCourse);
     const ids = rows.map((s) => s.id);
-    const gids = famData.guardians.filter((g) => ids.some((id) => famOf(id).includes(g.family_id))).map((g) => g.id);
-    const [sum, acc] = await Promise.all([summaries(ids), gids.length ? fa().rpc("guardian_access", { p_guardian_ids: gids }).then(check) : []]);
+    const gids = [...new Set(ids.flatMap((id) => guardiansOf(id).map((g) => g.id)))];
+    // Al volver de un legajo sin haber guardado nada, se reusa lo último que se pidió para esta lista.
+    const key = ids.join(","), c = L.listCache;
+    const [sum, acc] = c && c.key === key ? [c.sum, c.acc]
+      : await Promise.all([summaries(ids), gids.length ? fa().rpc("guardian_access", { p_guardian_ids: gids }).then(check) : []]);
+    L.listCache = { key, sum, acc };
     const withUser = new Set((acc ?? []).filter((a) => a.user_id).map((a) => a.guardian_id));
     const keep = (s) => !L.filter || (L.filter === "incomplete" ? (sum[s.id]?.pct ?? 0) < 100 : sum[s.id]?.file_status === L.filter);
     box().innerHTML = `${window.LEGDOC?.switcher() ?? ""}
@@ -43,7 +52,7 @@
         <label>Buscar alumno, responsable, DNI o email <input id="ff-q" value="${esc(F.famQuery)}" placeholder="Ej.: Pérez"></label>
         <label>Mostrar <select id="lg-filter">${[["", "Todos"], ["incomplete", "Incompletos"], ...Object.entries(STATE).map(([k, v]) => [k, v[0]])].map(([k, l]) => `<option value="${k}" ${k === L.filter ? "selected" : ""}>${l}</option>`).join("")}</select></label></div>
       <div class="table-wrap"><table><thead><tr><th>Alumno</th><th>Curso</th><th>Completo</th><th>Legajo</th><th class="num">Documentos</th><th class="num">Cuentas</th></tr></thead><tbody>
-      ${rows.filter(keep).map((s) => { const m = sum[s.id], g = famData.guardians.filter((x) => famOf(s.id).includes(x.family_id));
+      ${rows.filter(keep).map((s) => { const m = sum[s.id], g = [...new Set(guardiansOf(s.id))];
         return `<tr><td class="name"><button class="link" data-leg="${s.id}">${esc(s.full_name)}</button></td><td>${esc(s.course_id)}</td>
           <td style="white-space:nowrap">${m ? bar(m.pct) : "—"}</td><td>${m ? chip(m.file_status) : "—"}</td><td class="num">${m ? `${m.docs_done}/${m.docs_total}` : "—"}</td>
           <td class="num">${g.length ? `${g.filter((x) => withUser.has(x.id)).length}/${g.length}` : '<span class="warn-t">sin familia</span>'}</td></tr>`; }).join("")
@@ -332,6 +341,7 @@
       if (!F.famStudent && window.LEGDOC?.active()) return window.LEGDOC.render();   // docentes: no usan las familias
       // Las familias se vuelven a pedir salvo al navegar dentro del legajo (después de guardar, sí se piden).
       const reuse = L.reuse && famData.guardians.length; L.reuse = false;
+      if (!reuse) L.listCache = null;   // hubo un guardado o se entra de nuevo: datos frescos
       await Promise.all([reuse ? null : X().loadFamilies(), X().allStudents()]);
       const s = F.famStudent && famData.all.find((x) => x.id === F.famStudent);
       if (!s && window.LEGDOC?.active()) return window.LEGDOC.render();
