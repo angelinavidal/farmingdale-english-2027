@@ -181,27 +181,31 @@
   const currentView = () => NAV_VIEWS.find((v) => $("#view-" + v) && !$("#view-" + v).hidden);
 
   // ---------- avisos: mensajes sin leer y consultas de admisión atrasadas ----------
-  let alertCache = null, alertAt = 0;
-  async function alerts(force) {
-    if (!force && alertCache && Date.now() - alertAt < 60000) return alertCache;
+  let alertCache = null, alertAt = 0, alertBusy = null;
+  function alerts(force) {
+    if (!force && alertCache && Date.now() - alertAt < 60000) return Promise.resolve(alertCache);
+    if (alertBusy) return alertBusy;
+    return (alertBusy = loadAlerts().finally(() => (alertBusy = null)));
+  }
+  async function loadAlerts() {
     const out = { unread: 0, convs: [], late: 0, total: 0, overdue: [], flags: [] };
     // Son consultas de fondo: no prenden la barra de "cargando" (carga.js).
     window.NX_QUIET = (window.NX_QUIET | 0) + 1;
     try {
+      // Admisiones atrasadas: se pide a la vez que los mensajes.
+      const lim = new Date(Date.now() - 7 * 86400000).toLocaleDateString("sv-SE");
+      const lateP = target("admisiones") ? sb.schema("familias").from("admission_applicants").select("id", { count: "exact", head: true }).eq("step", "inquiry").lt("step_since", lim) : null;
       if (target("mensajes")) {
         const fa = sb.schema("familias");
-        const [a, b, w] = await Promise.all([fa.rpc("inbox", { p_box: "inbox" }), fa.rpc("inbox", { p_box: "announcements" }),
-          S.profile?.role === "familia" ? { data: [] } : fa.rpc("unanswered")]);
+        const [a, b, w, fl] = await Promise.all([fa.rpc("inbox", { p_box: "inbox" }), fa.rpc("inbox", { p_box: "announcements" }),
+          S.profile?.role === "familia" ? { data: [] } : fa.rpc("unanswered"),
+          S.profile?.role === "direccion" ? fa.rpc("flagged_messages", { p_all: false }) : { data: [] }]);
         out.overdue = (w.data ?? []).filter((x) => x.overdue);
-        if (S.profile?.role === "direccion") out.flags = ((await fa.rpc("flagged_messages", { p_all: false })).data ?? []).filter((f) => f.status === "pendiente");
+        out.flags = (fl.data ?? []).filter((f) => f.status === "pendiente");
         const rows = [...(a.data ?? []), ...(b.data ?? [])].filter((c) => c.unread).sort((x, y) => String(y.last_at ?? "").localeCompare(String(x.last_at ?? "")));
         out.unread = rows.reduce((n, c) => n + c.unread, 0); out.convs = rows;
       }
-      if (target("admisiones")) {
-        const lim = new Date(Date.now() - 7 * 86400000).toLocaleDateString("sv-SE");
-        const r = await sb.schema("familias").from("admission_applicants").select("id", { count: "exact", head: true }).eq("step", "inquiry").lt("step_since", lim);
-        out.late = r.count ?? 0;
-      }
+      if (lateP) out.late = (await lateP).count ?? 0;
     } catch { /* sin conexión: se muestra lo que haya */ } finally { window.NX_QUIET = Math.max(0, (window.NX_QUIET | 0) - 1); }
     out.total = out.unread + out.late + out.overdue.length + out.flags.length;
     alertCache = out; alertAt = Date.now();
@@ -216,6 +220,7 @@
   function actLevels() {
     const uid = S.user?.id;
     if (!uid || role() !== "direccion") return [];
+    if (levelsFor !== uid && Array.isArray(S.dirLevels) && S.sectionsAt) { levelsFor = uid; levels = S.dirLevels; }   // ya vinieron al entrar
     if (levelsFor !== uid) {
       levelsFor = uid; levels = undefined;
       sb.rpc("act_my_levels").then(({ data }) => {
