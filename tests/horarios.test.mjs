@@ -19,7 +19,7 @@ alter table storage.objects enable row level security;
 grant usage on schema storage to authenticated, anon; grant select, insert, update, delete on storage.objects to authenticated, anon;
 `);
 // Solo lo necesario: base (001–002), auditoría (011), niveles de cursos (035), secciones (025) y 074.
-for (const f of ["001_esquema", "002_permisos", "011_planificacion", "025_super_admin", "035_niveles_cursos", "074_horarios"]) {
+for (const f of ["001_esquema", "002_permisos", "011_planificacion", "025_super_admin", "035_niveles_cursos", "074_horarios", "075_horarios_docente_cursos"]) {
   try { await db.exec(readFileSync(`${P}/supabase/migrations/${f}.sql`, "utf8")); }
   catch (e) { console.log("ERROR en " + f + ": " + e.message); process.exit(1); }
 }
@@ -80,6 +80,11 @@ ok((await one(U.doc, `select count(*)::int n from hor_clases`)).n === 3, "docent
 ok((await one(U.dir, `select count(*)::int n from hor_clases where version_id=${v}`)).n === 3, "el borrador sigue para editar");
 ok((await as(U.dir, `delete from hor_clases where version_id=${pub}`)).error, "lo publicado no se toca a mano");
 ok((await one(U.dir, `select count(*)::int n from hor_cursos(2027)`)).n > 0 && (await one(U.doc, `select count(*)::int n from hor_cursos(2027)`)).n > 1, "docente ve la lista de cursos para la grilla");
+// 075: cada docente ve solo sus cursos
+ok((await one(U.doc2, `select string_agg(id, ',') l from hor_cursos(2027)`)).l === "J2A", "Beto solo ve su curso (J2A) en la lista");
+ok((await one(U.doc2, `select count(*)::int n from hor_clases where course_id <> 'J2A'`)).n === 0, "Beto no ve clases de otros cursos");
+ok((await one(U.doc2, `select count(*)::int n from hor_asignaciones where course_id <> 'J2A'`)).n === 0, "Beto no ve el plan de otros cursos");
+ok((await one(U.doc2, `select count(*)::int n from hor_clases where course_id = 'J2A'`)).n > 0, "Beto ve el horario completo de J2A");
 ok((await one(U.fam, `select count(*)::int n from hor_cursos(2027)`)).n === 0, "usuario sin rol no ve cursos");
 ok((await one(U.fam, `select count(*)::int n from hor_clases`)).n === 0, "usuario sin rol no ve el horario");
 
