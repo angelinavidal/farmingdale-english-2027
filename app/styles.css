@@ -615,8 +615,8 @@ button.chip.linkchip { border: 0; cursor: pointer; font-weight: 600; }
 .msg-chips button { border-radius: 99px; padding: .26rem .7rem; font-size: .83rem; color: var(--muted); }
 .msg-chips button.on { background: var(--navy); border-color: var(--navy); color: #fff; }
 .msg-chips button b { margin-left: .3rem; font-weight: 700; }
-.msg-chips:has(.msg-more) { flex-wrap: nowrap; gap: .3rem; padding-left: .85rem; padding-right: .85rem; }
-.msg-chips:has(.msg-more) button, .msg-more summary { padding: .26rem .5rem; font-size: .8rem; white-space: nowrap; }
+.msg-chips:has(.msg-more) { flex-wrap: nowrap; gap: .25rem; padding-left: .75rem; padding-right: .75rem; }
+.msg-chips:has(.msg-more) button, .msg-more summary { padding: .26rem .45rem; font-size: .8rem; white-space: nowrap; }
 .msg-more { position: relative; margin-left: auto; }
 .msg-more summary { list-style: none; cursor: pointer; border: 1px solid var(--line); border-radius: 99px; padding: .26rem .7rem; font-size: .83rem; color: var(--muted); background: #fff; white-space: nowrap; }
 .msg-more summary::-webkit-details-marker { display: none; }
