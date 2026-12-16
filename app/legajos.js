@@ -284,6 +284,9 @@
     const { famData, box, F } = X();
     const fams = famData.links.filter((l) => l.student_id === s.id).map((l) => famData.families.find((f) => f.id === l.family_id)).filter(Boolean);
     const gs = famData.guardians.filter((g) => fams.some((f) => f.id === g.family_id));
+    // Hermanos: los otros chicos de sus grupos familiares (los activos; los dados de baja no figuran).
+    const sibs = [...new Set(famData.links.filter((l) => fams.some((f) => f.id === l.family_id) && l.student_id !== s.id).map((l) => l.student_id))]
+      .map((id) => famData.all.find((x) => x.id === id)).filter(Boolean);
     const teachersP = window.LEGDOC ? window.LEGDOC.studentPanel(s).catch(() => "") : "";
     // Los datos de la pestaña abierta se piden junto con el resto, no después.
     const sec = L.sec;   // si se cambia de pestaña mientras carga, este dibujo sigue con la suya
@@ -317,10 +320,12 @@
       <div class="leg-layout"><div id="lg-body"></div><aside>
         <div class="panel"><h2>Responsables</h2>${gs.map((g) => `<p>${esc(g.last_name)}, ${esc(g.first_name)}<br>${role(g, "emergency") ? '<span class="chip alert" title="Emergencia">E</span>' : ""}${withUser.has(g.id) ? '<span class="chip ok" title="Con cuenta">U</span>' : ""}${role(g, "can_pick_up") ? '<span class="chip info" title="Puede retirar">R</span>' : ""}</p>`).join("") || '<p class="hint">Sin cargar</p>'}
           <p class="hint">${withUser.size}/${gs.length} con cuenta · E emergencia · U usuario · R retiro</p><button data-sec="1">Gestionar invitaciones</button></div>
+        <div class="panel"><h2>Hermanos en el colegio</h2>${sibs.map((h) => `<p><button class="link" data-sib="${h.id}">${esc(h.full_name)}</button><br><span class="hint">${esc(X().courseName(h.course_id))}</span></p>`).join("") || `<p class="hint">${fams.length ? "No tiene hermanos en el colegio." : "Sin familia cargada."}</p>`}</div>
         ${teachers}
         <div class="panel"><h2>Pendiente (${m.pending.length})</h2>${m.pending.length ? `<ul>${m.pending.map((p) => `<li><button class="link" data-sec="${p.s}">${esc(p.label)}</button></li>`).join("")}</ul>` : '<p class="hint">Nada pendiente.</p>'}</div>
       </aside></div>`;
     $("#lg-back").onclick = () => { F.famStudent = null; L.reuse = true; X().renderFam(); };
+    $$("[data-sib]").forEach((b) => (b.onclick = () => { F.famStudent = b.dataset.sib; L.reuse = true; X().renderFam(); window.scrollTo(0, 0); }));
     window.LEGDOC?.bindStudentPanel(s);
     $("[data-ficha]")?.addEventListener("click", () => window.FICHA?.open(s));
     $("[data-att]").onclick = () => { F.tab = "asis"; F.view = "cal"; F.course = s.course_id; F.calWho = s.id; $$("[data-fam-tab]").forEach((x) => x.classList.toggle("active", x.dataset.famTab === "asis")); X().renderFam(); };
