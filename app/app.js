@@ -1767,7 +1767,13 @@ async function renderAlumnos() {
   }));
   $$("[data-toggle]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); run(async () => {
     const s = st.find((x) => x.id === b.dataset.toggle);
-    if (s.active && !confirm(`¿Dar de baja a ${s.full_name}? Sus notas se conservan.`)) return;
+    if (s.active) {
+      // Padres que se quedan sin hijos en el colegio: su cuenta se desactiva con la baja (migración 072).
+      const left = (await sb.schema("familias").rpc("parents_left_without_kids", { p_student: s.id })).data ?? [];
+      const extra = left.length ? `\n\nNo tiene hermanos en el colegio: también se desactiva el acceso de ${left.map((p) => p.full_name).join(", ")}. Si lo reactivás, vuelven a tener acceso.` : "";
+      if (!confirm(`¿Dar de baja a ${s.full_name}? Sus notas se conservan.${extra}`)) return;
+      if (left.length) toast(`Baja hecha. Se desactivó el acceso de ${left.length === 1 ? "1 padre" : left.length + " padres"}.`);
+    }
     check(await sb.from("students").update({ active: !s.active }).eq("id", s.id));
     await loadCourse();
   }); }));
