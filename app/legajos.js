@@ -322,6 +322,7 @@
   window.LEG = {
     async render() {
       const { F, famData } = X();
+      if (!F.famStudent && window.LEGDOC?.active()) return window.LEGDOC.render();   // docentes: no usan las familias
       await Promise.all([X().loadFamilies(), X().allStudents()]);
       const s = F.famStudent && famData.all.find((x) => x.id === F.famStudent);
       if (!s && window.LEGDOC?.active()) return window.LEGDOC.render();
