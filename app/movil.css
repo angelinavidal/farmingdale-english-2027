@@ -226,3 +226,12 @@ button.mv-link:disabled { text-decoration: none; color: var(--muted); }
 .mv-pick small { display: block; color: var(--muted); }
 .mv-pick input { width: 1.15rem; height: 1.15rem; flex: none; margin: 0; }
 .mv-pick span { flex: 1; text-align: left; }
+
+/* Familias: notas y asistencia desde el menú */
+.mv-grade { border-bottom: 1px solid #e5e7eb; padding: .55rem 0; }
+.mv-grade summary { display: flex; justify-content: space-between; gap: 1rem; cursor: pointer; list-style: none; }
+.mv-grade summary::-webkit-details-marker { display: none; }
+.mv-grade ul { margin: .5rem 0 0; padding-left: 1.1rem; font-size: .92em; }
+.mv-monthnav { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.mv-monthnav button { border: 1px solid #d1d5db; background: #fff; border-radius: 10px; width: 2.4rem; height: 2.4rem; font-size: 1.3rem; }
+.mv-menu button small { color: #6b7280; }

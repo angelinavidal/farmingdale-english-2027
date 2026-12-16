@@ -462,7 +462,7 @@ const SECTION_LIST = [
   ["mensajes", "Mensajes", "Mensajes, comunicados y calendario (personal del colegio)", [["fam_msg", "Mensajes"], ["fam_cal", "Calendario"]]],
   ["familias", "Families & Attendance", "Incluye el portal de los padres", [
     ["fam_asis", "Asistencia"], ["fam_fam", "Legajos / Contactos"],
-    ["fam_inf", "Informes mensuales"], ["fam_app", "App familias"], ["fam_imp", "Importar Excel"], ["fam_cfg", "Ajustes"]]],
+    ["fam_inf", "Informes mensuales"], ["fam_notas", "Notas en el portal de padres"], ["fam_app", "App familias"], ["fam_imp", "Importar Excel"], ["fam_cfg", "Ajustes"]]],
   ["actos", "Eventos Escolares", "Directivos y responsables de cada evento"],
   ["admisiones", "Admisiones", "Postulantes y matriculación (Dirección y Preceptoría)"],
   ["vacantes", "Vacantes", "Cupos y lista de espera (Dirección y Preceptoría)"],
