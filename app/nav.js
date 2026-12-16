@@ -9,6 +9,8 @@
   const NAV_VIEWS = ["hub", "super", "plan", "admin", "app", "fam", "actos", "adm", "leg"];
   const P = {
     hub: '<path d="M4 11l8-7 8 7v9h-5v-6h-6v6H4z"/>',
+    alumnos: '<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c3 2 9 2 12 0v-5"/>',
+    docentes: '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/>',
     eval: '<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>',
     plan: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
     mensajes: '<path d="M4 5h16v11H8l-4 4z"/>',
@@ -33,7 +35,7 @@
   // Entradas del menú. "kind" agrupa la tarjeta de Inglés y la de Castellano en una sola entrada.
   const NAV = [
     ["", [["hub", "Inicio"]]],
-    ["Académico", [["eval", "Evaluación y seguimiento"], ["plan", "Planificación"], ["milegajo", "Mi legajo"]]],
+    ["Académico", [["eval", "Evaluación y seguimiento"], ["plan", "Planificación"], ["alumnos", "Alumnos"], ["docentes", "Docentes"], ["milegajo", "Mi legajo"]]],
     ["Familias", [["mensajes", "Mensajes"], ["f:asis", "Asistencia"], ["f:fam", "Legajos"], ["f:inf", "Informes mensuales"], ["f:app", "App de familias"], ["f:imp", "Importar Excel"]]],
     ["Ingresos", [["admisiones", "Admisiones"], ["vacantes", "Vacantes"]]],
     ["Colegio", [["actos", "Eventos escolares"]]],
@@ -48,6 +50,9 @@
   function target(key) {
     if (key === "hub") return { go: "hub" };
     if (key === "super") return S.isSuper ? { go: "super" } : null;
+    // Alumnos y Docentes: atajos solo para directivos (Dirección).
+    if (key === "alumnos") { const v = variants("eval"); return role() === "direccion" && v.length ? { go: v[0], alumnos: true } : null; }
+    if (key === "docentes") { const t = role() === "direccion" && window.LEGDOC ? target("f:fam") : null; return t && { ...t, docentes: true }; }
     if (key === "milegajo") return role() === "docente" && window.LEGDOC ? { go: "milegajo" } : null;
     if (key.startsWith("f:")) {
       const t = key.slice(2), v = variants("fam");
@@ -61,16 +66,17 @@
   const label = (key, l) => (key === "f:fam" && !staff() ? "Contactos" : l);
 
   // Qué entrada está activa (se marca al navegar y al cambiar de pestaña dentro de Familias).
-  let active = "hub";
+  let active = "hub", pin = null;   // pin: vino del atajo Alumnos o Docentes
   function activeFromView(view) {
     if (view === "hub") return "hub";
-    if (view === "app") return "eval";
+    if (view === "app") return pin === "alumnos" && S.tab === "alumnos" ? "alumnos" : "eval";
     if (view === "plan") return "plan";
     if (view === "admin") return "admin";
     if (view === "super") return "super";
     if (view === "actos") return "actos";
     if (view === "leg") return "milegajo";
     if (view === "adm") return $("#adm-brand")?.textContent === "Vacantes" ? "vacantes" : "admisiones";
+    if (view === "fam" && pin === "docentes" && window.LEGDOC?.active()) return "docentes";
     if (view === "fam") return window.FAMX?.F.mode === "msg" ? "mensajes" : "f:" + (window.FAMX?.F.tab ?? "asis");
     return active;
   }
@@ -146,7 +152,10 @@
     if (t.famTab && window.FAMX) { const F = window.FAMX.F; F.tab = t.famTab; F.famStudent = opts.student ?? null; F.repOpen = null; if (opts.query != null) F.famQuery = opts.query; }
     if (opts.conv !== undefined) window.MSG?.focus(opts.conv);
     remember(key);
-    goSection(t.go);
+    pin = t.alumnos ? "alumnos" : t.docentes ? "docentes" : null;
+    if (t.docentes) window.LEGDOC.toTeachers();
+    if (t.alumnos) { await enterEvaluaciones(t.go === "eval_es" ? "es" : "en"); if (S.course) await openCourse(S.course, "alumnos"); }
+    else goSection(t.go);
     if (opts.then) whenReady(opts.then.ready, opts.then.run);
   }
   // Espera (hasta 4 s) a que aparezca algo en pantalla y después hace la acción (p. ej., abrir "Nuevo mensaje").
