@@ -4,7 +4,7 @@
  * (panel "Docentes del curso") se vuelve al de cada docente asignado. Los permisos los aplica la base. */
 "use strict";
 (function () {
-  const T = { who: "alu", id: null, sec: 0, q: "", backStudent: null, backTeacher: null, self: false };
+  const T = { who: "alu", id: null, sec: 0, q: "", stage: "all", backStudent: null, backTeacher: null, self: false };
   const X = () => window.FAMX;
   const SECS = ["Personal", "Cursos", "Actividad diaria", "Evaluaciones", "Planificaciones", "Actos", "Documentos Inst."];
   const REQ = ["dni", "birth_date", "phone", "address", "emergency_name", "emergency_phone", "degree", "hire_date"];
@@ -56,15 +56,23 @@
     const { users, access, recs } = await load();
     const q = norm(T.q.trim());
     const acc = (id) => access.filter((a) => a.user_id === id);
-    const rows = users.filter((u) => !q || norm(`${u.full_name} ${u.email} ${recs[u.id]?.dni ?? ""} ${acc(u.id).map((a) => a.course_id).join(" ")}`).includes(q))
+    const all = users.filter((u) => !q || norm(`${u.full_name} ${u.email} ${recs[u.id]?.dni ?? ""} ${acc(u.id).map((a) => a.course_id).join(" ")}`).includes(q))
       .sort((a, b) => b.active - a.active || (acc(b.id).length > 0) - (acc(a.id).length > 0) || name(a, recs[a.id]).localeCompare(name(b, recs[b.id])));
+    // Nivel de cada docente según sus cursos (un docente puede estar en más de uno).
+    const stageOfCourse = (id) => (S.courses ?? []).find((c) => c.id === id)?.stage ?? "primaria";
+    const inStage = (u, st) => acc(u.id).some((a) => stageOfCourse(a.course_id) === st);
+    const STAGES = [["jardin", "Jardín"], ["primaria", "Primaria"], ["secundaria", "Secundaria"]];
+    const groups = T.stage === "all" ? [...STAGES.map(([k, l]) => [l, all.filter((u) => inStage(u, k))]), ["Sin cursos asignados", all.filter((u) => !acc(u.id).length)]].filter(([, l]) => l.length)
+      : [[STAGES.find(([k]) => k === T.stage)[1], all.filter((u) => inStage(u, T.stage))]];
     box().innerHTML = `${switcher()}
+      <div class="seg leg-who">${[["all", "Todos", all.length], ...STAGES.map(([k, l]) => [k, l, all.filter((u) => inStage(u, k)).length])].map(([k, l, n]) => `<button data-tstage="${k}" class="${T.stage === k ? "on" : ""}">${l} (${n})</button>`).join("")}</div>
       <div class="toolbar"><label>Buscar docente, email, DNI o curso <input id="td-q" value="${esc(T.q)}" placeholder="Ej.: J3A"></label></div>
-      ${table(["Docente", "Rol", "Cursos", "Completo", "Situación"], rows.map((u) => { const r = recs[u.id];
+      ${(groups.length ? groups : [["", []]]).map(([title, rows]) => (title ? `<h2>${esc(title)} · ${rows.length}</h2>` : "") + table(["Docente", "Rol", "Cursos", "Completo", "Situación"], rows.map((u) => { const r = recs[u.id];
         return `<tr class="${u.active ? "" : "inactive"}"><td class="name"><button class="link" data-teacher="${u.id}">${esc(name(u, r))}</button><br><span class="hint">${esc(shownUser(u.email))}</span></td>
           <td>${esc(roleLabelOf(u) ?? "")}</td><td>${acc(u.id).map((a) => `<span class="chip ${a.can_edit ? "edit" : ""}" title="${DEPT[a.department] ?? ""}">${a.department === "es" ? "Cast. " : ""}${esc(a.course_id)}</span>`).join("") || '<span class="hint">ninguno</span>'}</td>
-          <td style="white-space:nowrap">${bar(pct(r))}</td><td>${EMP[r?.employment_status ?? "active"]}${u.active ? "" : " · sin acceso"}</td></tr>`; }), "Sin resultados.")}`;
+          <td style="white-space:nowrap">${bar(pct(r))}</td><td>${EMP[r?.employment_status ?? "active"]}${u.active ? "" : " · sin acceso"}</td></tr>`; }), "Sin resultados.")).join("")}`;
     bindSwitch();
+    $$("[data-tstage]").forEach((b) => (b.onclick = () => { T.stage = b.dataset.tstage; list(); }));
     let t; $("#td-q").oninput = (e) => { clearTimeout(t); t = setTimeout(async () => { T.q = e.target.value; await list(); const i = $("#td-q"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 300); };
     $$("[data-teacher]").forEach((b) => (b.onclick = () => openTeacher(b.dataset.teacher)));
   }
@@ -258,6 +266,8 @@
   window.LEGDOC = {
     active: () => dir() && T.who === "doc",
     switcher, bindSwitch, studentPanel, bindStudentPanel,
+    // Atajo "Docentes" del menú: abre la lista de legajos docentes.
+    toTeachers() { T.who = "doc"; T.id = null; T.self = false; T.backStudent = null; if (window.FAMX) window.FAMX.F.famStudent = null; },
     async render() { T.self = false; await X().allStudents(); return T.id ? detail() : list(); },
     // Pantalla "Mi legajo": cada docente ve el suyo, sin editar.
     async enterSelf(keepSec = false) {
