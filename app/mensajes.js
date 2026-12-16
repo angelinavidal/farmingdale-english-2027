@@ -161,18 +161,76 @@
   // ============================================================
   // Exportar (Dirección): CSV para Excel e impresión
   // ============================================================
-  async function exportCsv(conv) {
-    const rows = check(await fa().rpc("export_messages", { p_conv: conv ?? null })) ?? [];
+  // Exportar todo: un ZIP con la planilla (CSV para Excel) y una carpeta por conversación con sus adjuntos.
+  // Los archivos subidos van tal cual; los informes y la asistencia, como página (.html) que se abre con el navegador.
+  async function exportAll() {
+    const rows = check(await fa().rpc("export_messages", { p_conv: null })) ?? [];
     if (!rows.length) return toast("No hay mensajes para exportar.", true);
-    const head = ["Tipo", "Asunto", "Familia", "Alumno", "Destinatarios", "Fecha", "Autor", "Mensaje", "Adjuntos", "Estado"];
-    const line = (r) => [r.tipo, r.asunto, r.familia, r.alumno, r.tipo === "Comunicado" ? deptNames(r.destinatarios) : r.destinatarios, full(r.fecha), r.autor, r.mensaje, r.adjuntos, r.estado]
+    const clean = (t, n = 60) => String(t ?? "").replace(/[\\/:*?"<>|\r\n\t]+/g, " ").replace(/\s+/g, " ").trim().slice(0, n) || "sin nombre";
+    // Una carpeta por conversación (asunto + familia), sin nombres repetidos.
+    const folders = {}, used = new Set();
+    for (const r of rows) if (!folders[r.conversation_id]) {
+      let f = clean(r.asunto + (r.familia ? ` (${r.familia})` : r.tipo === "Comunicado" ? " (comunicado)" : ""), 80), k = 2;
+      while (used.has(f)) f = `${f.replace(/ \d+$/, "")} ${k++}`;
+      used.add(f); folders[r.conversation_id] = f;
+    }
+    const jobs = [], names = new Set();
+    for (const r of rows) {
+      r.paths = [];
+      for (const a of r.archivos ?? []) {
+        const label = a.path ? a.name : a.kind === "report" ? `Informe ${monthName(a.month)}${a.department === "es" ? " Castellano" : ""} - ${a.student_name ?? ""}` : `Asistencia ${monthName(a.month)} - ${a.student_name ?? ""}`;
+        const ext = a.path ? "" : ".html";
+        let n = `adjuntos/${folders[r.conversation_id]}/${iso(new Date(r.fecha ?? Date.now()))} ${clean(label, 90)}${ext}`, k = 2;
+        while (names.has(n)) n = n.replace(/(\.[^./]+)?$/, (e) => ` (${k++})${e}`);
+        names.add(n); r.paths.push(n); jobs.push({ name: n, a });
+      }
+    }
+    const css = await fetch($('link[rel="stylesheet"]')?.href ?? "styles.css").then((x) => x.text()).catch(() => "");
+    const page = (title, body) => `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${css}</style></head><body style="padding:2rem;max-width:900px;margin:auto">${body}</body></html>`;
+    const L = { absent: "Ausente", late: "Llegó tarde", early_leave: "Se retiró antes" };
+    async function fileFor({ a }) {
+      if (a.path) {
+        const { data, error } = await sb.storage.from(BUCKET).download(a.path);
+        if (error) throw error;
+        return new Uint8Array(await data.arrayBuffer());
+      }
+      if (a.kind === "report") {
+        const dept = a.department ?? "en";
+        const rep = check(await fa().from("monthly_reports").select("*").eq("student_id", a.student_id).eq("month", a.month).eq("department", dept).maybeSingle());
+        const data = rep?.status === "Approved" ? rep.snapshot : check(await fa().rpc("report_data", { p_student: a.student_id, p_month: a.month, p_dept: dept }));
+        return page(`Informe ${monthName(a.month)}`, window.famReportHTML(data, rep));
+      }
+      const d0 = parse(a.month), m1 = iso(new Date(d0.getFullYear(), d0.getMonth() + 1, 0));
+      const att = await fetchAll(() => fa().from("attendance").select("date, status, justified, reason").eq("student_id", a.student_id).gte("date", a.month).lte("date", m1));
+      return page(`Asistencia ${monthName(a.month)}`, `<h2>Asistencia de ${esc(monthName(a.month).toLowerCase())}</h2><p>${esc(a.student_name ?? "")}</p>
+        ${att.length ? `<ul>${att.sort((x, y) => (x.date < y.date ? -1 : 1)).map((x) => `<li>${fmtDate(x.date)} · ${L[x.status] ?? x.status}${x.justified ? " (justificada)" : ""}${x.reason ? " — " + esc(x.reason) : ""}</li>`).join("")}</ul>` : "<p>Asistencia perfecta en el mes.</p>"}`);
+    }
+    // Descarga de a 4 a la vez, mostrando el avance.
+    const box = modal(`<h3>Exportar todo</h3><p id="ex-st">Preparando ${jobs.length} adjuntos…</p><progress id="ex-bar" max="${jobs.length || 1}" value="0" style="width:100%"></progress>
+      <div class="toolbar"><span class="spacer"></span><button data-cancel>Cancelar</button></div>`);
+    let stop = false, done = 0;
+    $("[data-cancel]", box).onclick = () => { stop = true; box.remove(); };
+    const out = [], failed = [];
+    for (let i = 0; i < jobs.length && !stop; i += 4) {
+      await Promise.all(jobs.slice(i, i + 4).map(async (j) => {
+        try { out.push({ name: j.name, data: await fileFor(j) }); }
+        catch { failed.push(j.name); }
+        done++; const b = $("#ex-bar", box); if (b) { b.value = done; $("#ex-st", box).textContent = `Descargando adjuntos: ${done} de ${jobs.length}`; }
+      }));
+    }
+    if (stop) return toast("Exportación cancelada");
+    const head = ["Tipo", "Asunto", "Familia", "Alumno", "Destinatarios", "Fecha", "Autor", "Mensaje", "Adjuntos", "Archivo en el ZIP", "Estado"];
+    const line = (r) => [r.tipo, r.asunto, r.familia, r.alumno, r.tipo === "Comunicado" ? deptNames(r.destinatarios) : r.destinatarios, full(r.fecha), r.autor, r.mensaje, r.adjuntos,
+      r.paths.filter((p) => !failed.includes(p)).join(" | "), r.estado]
       .map((c) => `"${String(c ?? "").replace(/"/g, '""')}"`).join(";");
     const csv = "﻿" + [head.join(";"), ...rows.map(line)].join("\r\n");
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-    a.download = conv ? `mensaje_${(rows[0].asunto || "conversacion").replace(/[^\w]+/g, "_").slice(0, 40)}.csv` : `mensajes_${iso(new Date())}.csv`;
-    a.click();
-    toast(`Exportados ${rows.length} mensajes`);
+    const day = iso(new Date());
+    const files = [{ name: "mensajes.csv", data: csv }, ...out.sort((x, y) => x.name.localeCompare(y.name))];
+    if (failed.length) files.push({ name: "NO SE PUDIERON DESCARGAR.txt", data: failed.join("\r\n") });
+    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(window.makeZip(files)), download: `mensajes_${day}.zip` });
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    box.remove();
+    toast(`Exportados ${rows.length} mensajes y ${out.length} adjuntos${failed.length ? ` (${failed.length} no se pudieron descargar)` : ""}`, failed.length > 0);
   }
   function printThread(th, head) {
     let pb = $("#print-all");
@@ -209,7 +267,7 @@
     if (isDirRole()) { const [unread, late] = all.splice(1), [flags, follow] = more.splice(0, 2); all.push(flags, late); more.unshift(unread, follow); }
     const act = more.find((x) => x.on), pend = isDirRole() ? (unreadN || 0) + (followN || 0) : (flagN || 0) + (followN || 0);
     const extra = isDirRole() ? `<div class="msg-more-opts"><label class="msg-switch"><input type="checkbox" id="msg-mine" ${M.onlyMine ? "checked" : ""}><span></span>Solo donde me copiaron</label>
-      <button class="link" id="msg-export-all" title="Descarga todos los mensajes en un archivo CSV (se abre con Excel)">Exportar todo (CSV)</button></div>` : "";
+      <button class="link" id="msg-export-all" title="Descarga un ZIP con todos los mensajes (planilla para Excel) y sus adjuntos">Exportar todo (ZIP)</button></div>` : "";
     return `<div class="msg-chips">${all.map((x) => x.html).join("")}${more.length || extra ? `<details class="msg-more">
       <summary class="${act || M.onlyMine ? "on" : ""}">${act ? act.label : "Más"}${!act && pend ? `<b>${pend}</b>` : ""}${M.onlyMine ? " · copiado" : ""} ▾</summary>
       <div class="msg-more-pop">${more.map((x) => x.html).join("")}${extra}</div></details>` : ""}</div>`;
@@ -338,7 +396,7 @@
       const more = $(".msg-more", el);
       if (more) document.addEventListener("click", function off(e) { if (!more.isConnected) return document.removeEventListener("click", off); if (!more.contains(e.target)) more.open = false; });
       $("#msg-mine", el)?.addEventListener("change", (e) => { M.onlyMine = e.target.checked; M.conv = null; MSG.inbox(el); });
-      $("#msg-export-all", el)?.addEventListener("click", () => run(() => exportCsv(null)));
+      $("#msg-export-all", el)?.addEventListener("click", () => run(exportAll));
       if (M.conv) await renderThread(el, $("#msg-main", el), list.find((c) => c.id === M.conv));
       else { const i = $("#msg-info", el); if (i) i.innerHTML = `<p class="msg-none">Elegí una conversación para ver sus detalles.</p>`; }
       window.dispatchEvent(new CustomEvent("msg-unread", { detail: { conv: M.conv } }));

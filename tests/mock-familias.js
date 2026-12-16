@@ -287,7 +287,7 @@
           out.push({ conversation_id: c.id, tipo: c.kind === "announcement" ? "Comunicado" : c.family_id ? "Mensaje" : "Interno", asunto: c.subject,
             familia: F("families").find((x) => x.id === c.family_id)?.name ?? null, alumno: T.students.find((x) => x.id === c.student_id)?.full_name ?? null,
             destinatarios: (c.kind === "announcement" ? audLabel(c.audience) + " · " : "") + F("conv_staff").filter((x) => x.conversation_id === c.id).map((x) => name(x.user_id)).join(", "),
-            fecha: m.send_at, autor: name(m.author_id), mensaje: m.body, adjuntos: m.attachments.map((a) => a.name ?? a.kind).join(" | "), estado: m.status === "sent" ? "Enviado" : m.status === "scheduled" ? "Programado" : "Borrador" });
+            fecha: m.send_at, autor: name(m.author_id), mensaje: m.body, adjuntos: m.attachments.map((a) => a.name ?? a.kind).join(" | "), estado: m.status === "sent" ? "Enviado" : m.status === "scheduled" ? "Programado" : "Borrador", archivos: m.attachments ?? [] });
       return { data: out, error: null };
     }
     if (f === "share_reports") {
