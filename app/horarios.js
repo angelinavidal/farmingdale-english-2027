@@ -189,7 +189,7 @@
   }
   function grilla() {
     const d = H.d, v = version();
-    const opts = H.mode === "curso" ? d.cursos.map((c) => [c.id, c.name]) : H.mode === "docente" ? d.docentes.filter((x) => x.activo).map((x) => [x.id, x.nombre]) : d.aulas.filter((x) => x.activa).map((x) => [x.id, x.nombre]);
+    const opts = H.mode === "curso" ? d.cursos.map((c) => [c.id, c.name]) : H.mode === "docente" ? d.docentes.filter((x) => x.activo && (dir() || x.id === d.me?.id || d.asig.some((a) => docsOf(a).includes(x.id)))).map((x) => [x.id, x.nombre]) : d.aulas.filter((x) => x.activa).map((x) => [x.id, x.nombre]);
     if (!opts.some(([k]) => String(k) === String(H.sel))) H.sel = (H.mode === "curso" && d.cursos.find((c) => d.asig.some((a) => a.course_id === c.id))?.id) || (opts[0]?.[0] ?? null);
     const pub = d.versiones.find((x) => x.estado === "publicado");
     box().innerHTML = `${setupHint()}
