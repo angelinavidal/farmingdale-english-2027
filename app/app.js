@@ -1417,7 +1417,7 @@ async function renderTrimestrales(subject = S.tgSubject ?? S.subjects[0]?.id) {
 
   main().innerHTML = `
     <div class="toolbar">
-      <label>Materia <select id="t-subject">${S.subjects.map((s) => `<option value="${s.id}" ${s.id === subject ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label>
+      <label class="inline-lbl">Materia <select id="t-subject">${S.subjects.map((s) => `<option value="${s.id}" ${s.id === subject ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label>
       <div class="hint" style="align-self:center">${isEs() ? "Forma parte del promedio general." : sub?.in_official_avg ? "Forma parte del promedio oficial de Inglés." : "No forma parte del promedio oficial (queda registrada igual)."}</div>
       <div class="spacer"></div>
     </div>
