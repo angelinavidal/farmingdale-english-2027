@@ -40,7 +40,7 @@ window.courseOptions = (list, val) => {
   return stages.map((s) => `<optgroup label="${{ jardin: "Jardín", primaria: "Primaria", secundaria: "Secundaria" }[s]}">${list.filter((c) => (c.stage ?? "primaria") === s).map(opt).join("")}</optgroup>`).join("");
 };
 const courseOptions = window.courseOptions;
-const ROLE_LABEL = { direccion: "Dirección", docente: "Docente", consulta: "Consulta", impresion: "Impresión", preceptoria: "Preceptoría", familia: "Familia" };
+const ROLE_LABEL = { direccion: "Dirección", docente: "Docente", consulta: "Consulta", impresion: "Impresión", preceptoria: "Preceptoría", familia: "Padres" };
 const S = {
   user: null, profile: null, access: [], courses: [], subjects: [],
   course: null, term: 1, tab: "general", students: [],
@@ -594,7 +594,7 @@ function roleOptions(cur, { family = false, labels = ROLE_FULL } = {}) {
   const custom = S.customRoles.filter((c) => okBase(c.base_role) || cur === "c:" + c.id).map((c) => `<option value="c:${c.id}" ${cur === "c:" + c.id ? "selected" : ""}>${esc(c.name)} (${esc(ROLE_LABEL[c.base_role])})</option>`).join("");
   return base + (custom ? `<optgroup label="Roles personalizados">${custom}</optgroup>` : "");
 }
-const ROLE_FULL = { docente: "Docente", consulta: "Consulta (solo lectura)", impresion: "Impresión (solo lista de impresión)", preceptoria: "Preceptoría (asistencia y familias)", direccion: "Dirección", familia: "Familia (padre, madre o tutor)" };
+const ROLE_FULL = { docente: "Docente", consulta: "Consulta (solo lectura)", impresion: "Impresión (solo lista de impresión)", preceptoria: "Preceptoría (asistencia y familias)", direccion: "Dirección", familia: "Padres (padre, madre o tutor)" };
 // "c:<id>" → rol base + id del rol personalizado; un rol de siempre → sin rol personalizado.
 function pickRole(v) {
   if (!v.startsWith("c:")) return { role: v, custom_role_id: null };
@@ -2020,8 +2020,9 @@ function editUser(u, acc) {
     <div class="row">
       <label>Nombre <input id="u-name" value="${esc(u.full_name)}"></label>
       <label>Rol <select id="u-role" ${self ? "disabled" : ""}>
-        ${roleOptions(u.custom_role_id ? "c:" + u.custom_role_id : u.role, { labels: ROLE_LABEL })}</select></label>
+        ${roleOptions(u.custom_role_id ? "c:" + u.custom_role_id : u.role, { family: true, labels: ROLE_LABEL })}</select></label>
     </div>
+    <p class="hint" id="u-fam-hint" hidden>Rol Padres: entra al portal de familias y ve mensajes, notas y asistencia <b>solo de sus hijos</b>. Para que los vea, su email tiene que estar cargado como responsable en el legajo del alumno (Legajos → Responsables) y la cuenta se vincula al invitarlo desde <b>App de familias</b>.</p>
     <div id="u-courses">
       <div class="hint">Cursos por departamento (Dirección ve y edita todos; no hace falta asignarle). Una docente puede tener un curso en Inglés, en Castellano o en los dos.</div>
       ${grid("en")}${grid("es")}
@@ -2039,7 +2040,7 @@ function editUser(u, acc) {
   box.scrollIntoView({ behavior: "smooth" });
   // Dirección y Preceptoría ven todos los cursos e Impresión no usa cursos: a ninguno se le asignan cursos.
   const baseRole = () => pickRole($("#u-role").value).role;
-  const syncRole = () => ($("#u-courses").hidden = ["direccion", "impresion", "preceptoria"].includes(baseRole()));
+  const syncRole = () => { $("#u-courses").hidden = ["direccion", "impresion", "preceptoria", "familia"].includes(baseRole()); $("#u-fam-hint").hidden = baseRole() !== "familia"; };
   $("#u-role").onchange = () => {
     // Un usuario de consulta nunca edita: se fuerzan sus cursos a solo lectura.
     if (baseRole() === "consulta") $$("[data-course]", box).forEach((s) => s.value === "edit" && (s.value = "read"));
@@ -2057,7 +2058,7 @@ function editUser(u, acc) {
   $("#u-save").onclick = () => run(async () => {
     const { role, custom_role_id } = self ? { role: u.role, custom_role_id: u.custom_role_id } : pickRole($("#u-role").value);
     check(await sb.from("profiles").update({ full_name: $("#u-name").value.trim() || null, ...(self ? {} : { role, custom_role_id }) }).eq("id", u.id));
-    const want = ["direccion", "impresion", "preceptoria"].includes(role) ? [] : $$("[data-course]", box).filter((s) => s.value).map((s) => ({ user_id: u.id, course_id: s.dataset.course, department: s.dataset.dept, can_edit: role === "docente" && s.value === "edit" }));
+    const want = ["direccion", "impresion", "preceptoria", "familia"].includes(role) ? [] : $$("[data-course]", box).filter((s) => s.value).map((s) => ({ user_id: u.id, course_id: s.dataset.course, department: s.dataset.dept, can_edit: role === "docente" && s.value === "edit" }));
     const wantKeys = want.map((w) => w.department + ":" + w.course_id);
     for (const d of ["en", "es"]) {
       const remove = acc.filter((a) => (a.department ?? "en") === d && !wantKeys.includes(d + ":" + a.course_id)).map((a) => a.course_id);
