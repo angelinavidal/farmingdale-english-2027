@@ -1414,3 +1414,7 @@ button.msg-person.add { border: 1px dashed #C9C9C4; background: #fff; color: var
 .pt-grades tr.pt-ev td { text-align: left; border-bottom: 1px solid var(--line, #e5e7eb); padding-top: 0; }
 .pt-grades summary { cursor: pointer; color: var(--accent, #2f6f5e); font-size: .9em; }
 .pt-evrow { display: flex; justify-content: space-between; gap: 1rem; padding: .3rem 0; border-top: 1px dashed var(--line, #e5e7eb); }
+
+/* Buscador de responsables (padres sin email) */
+.gp { margin: .4rem 0 .8rem; }
+.gp-row { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; padding: .35rem 0; border-bottom: 1px solid var(--line, #e5e7eb); }

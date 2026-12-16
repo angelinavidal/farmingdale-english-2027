@@ -584,6 +584,16 @@
     }
     FAMCTX = ctx;
     const mr = msgRpc(f, args, ctx); if (mr) return mr;
+    if (f === "link_guardian") {
+      if (R.role !== "direccion") return err("Solo Dirección.");
+      const p = T.profiles.find((x) => x.id === args.p_user);
+      if (p?.role !== "familia") return err("La cuenta tiene que tener un rol de padres.");
+      const g = F("guardians").find((x) => x.id === args.p_guardian);
+      if (!g) return err("No se encontró ese responsable.");
+      if (args.p_link === false) { if (g.user_id === args.p_user) g.user_id = null; }
+      else { if (g.user_id && g.user_id !== args.p_user) return err("Ese responsable ya tiene otra cuenta."); g.user_id = args.p_user; }
+      return { data: null, error: null };
+    }
     if (f === "my_grades") {
       if (R.role !== "familia") return err("Solo para familias.");
       if (!myKids(ctx).includes(args.p_student)) return err("Alumno no vinculado a tu cuenta.");

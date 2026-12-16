@@ -422,7 +422,9 @@
         if (n === "admin-users" && body.action === "create") {
           if (T.profiles.some((p) => p.email === body.email)) return { data: { error: "Ya existe un usuario con ese email" }, error: null };
           const id = uuid(); T.profiles.push({ id, email: body.email, full_name: body.full_name || null, role: body.role, active: true, must_change_password: true });
-          let linked = 0; if (body.role === "familia") (T["familias.guardians"] ?? []).filter((g) => (g.email ?? "").toLowerCase() === body.email).forEach((g) => { g.user_id ??= id; linked++; });
+          let linked = 0;
+          if (body.role === "familia" && body.guardian_id) (T["familias.guardians"] ?? []).filter((g) => g.id === body.guardian_id && !g.user_id).forEach((g) => { g.user_id = id; linked++; });
+          else if (body.role === "familia") (T["familias.guardians"] ?? []).filter((g) => (g.email ?? "").toLowerCase() === body.email).forEach((g) => { g.user_id ??= id; linked++; });
           return { data: { ok: true, user_id: id, linked }, error: null };
         }
         if (n === "moderate-messages") {
