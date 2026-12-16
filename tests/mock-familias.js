@@ -279,6 +279,14 @@
       return { data: T.profiles.filter((p) => p.active && ROLE_ORD[p.role]).sort((a, b) => ROLE_ORD[a.role] - ROLE_ORD[b.role] || (a.full_name ?? "").localeCompare(b.full_name ?? ""))
         .map((p) => ({ user_id: p.id, name: p.full_name || p.email, role: p.role, courses: T.course_access.filter((a) => a.user_id === p.id).map((a) => a.course_id).sort().join(", ") || null })), error: null };
     }
+    if (f === "parents_left_without_kids") {
+      if (!["direccion", "preceptoria"].includes(role)) return { data: [], error: null };
+      const fams = F("family_students").filter((x) => x.student_id === args.p_student).map((x) => x.family_id);
+      const users = [...new Set(F("guardians").filter((g) => fams.includes(g.family_id) && g.user_id).map((g) => g.user_id))];
+      const out = users.filter((u) => !F("guardians").filter((g) => g.user_id === u).some((g) => F("family_students").some((x) => x.family_id === g.family_id && x.student_id !== args.p_student && T.students.find((s) => s.id === x.student_id)?.active)))
+        .map((u) => ({ user_id: u, full_name: T.profiles.find((p) => p.id === u)?.full_name ?? u }));
+      return { data: out, error: null };
+    }
     if (f === "export_messages") {
       if (role !== "direccion") return { data: [], error: null };
       const out = [];
