@@ -838,6 +838,14 @@ button.chip.linkchip { border: 0; cursor: pointer; font-weight: 600; }
 .leg-bar i.low { background: #d08a00; }
 .leg-head { display: flex; gap: .7rem; align-items: center; flex-wrap: wrap; }
 .leg-head h2 { margin: 0; }
+.leg-sibs { display: flex; flex-direction: column; gap: .4rem; }
+.leg-sib { display: flex; align-items: center; gap: .65rem; width: 100%; text-align: left; padding: .5rem .6rem; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.leg-sib:hover { border-color: var(--school); background: var(--hl); }
+.leg-sib-av { flex: none; width: 32px; height: 32px; border-radius: 50%; background: #E9EDEB; color: #0B1F1D; display: grid; place-items: center; font-size: .75rem; font-weight: 700; }
+.leg-sib-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.leg-sib-txt b { font-weight: 600; font-size: .9rem; color: var(--text); }
+.leg-sib-txt small { color: var(--muted); font-size: .8rem; }
+.leg-sib-go { flex: none; color: var(--muted); font-size: 1.2rem; }
 .leg-av { width: 46px; height: 46px; border-radius: 50%; background: #E9EDEB; color: #0B1F1D; display: grid; place-items: center; font-weight: 700; }
 .leg-secs { display: flex; gap: .2rem; overflow-x: auto; border-bottom: 1px solid var(--line); margin-bottom: 1rem; }
 .leg-secs button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; white-space: nowrap; color: var(--muted); }
