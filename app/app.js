@@ -546,7 +546,7 @@ function editRole(r) {
     <h2>${r ? "Editar rol" : "Nuevo rol"}</h2>
     <div class="row">
       <label>Nombre <input id="r-name" maxlength="60" value="${esc(r?.name ?? "")}" placeholder="Ej.: Coordinación de Primaria"></label>
-      <label>Rol base <select id="r-base">${BASE_ROLES.map((b) => `<option value="${b}" ${(r?.base_role ?? "docente") === b ? "selected" : ""}>${ROLE_LABEL[b]}</option>`).join("")}</select></label>
+      <label>Rol base <select id="r-base">${[...BASE_ROLES, "familia"].map((b) => `<option value="${b}" ${(r?.base_role ?? "docente") === b ? "selected" : ""}>${ROLE_LABEL[b]}</option>`).join("")}</select></label>
     </div>
     <p class="hint" id="r-base-hint"></p>
     <label>Descripción (opcional) <input id="r-desc" maxlength="200" value="${esc(r?.description ?? "")}"></label>
@@ -590,13 +590,16 @@ function editRole(r) {
 function roleOptions(cur, { family = false, labels = ROLE_FULL } = {}) {
   // El directivo de nivel solo da roles Docente o Consulta (y los personalizados con esa base).
   const okBase = (r) => !S.dirScoped || ["docente", "consulta"].includes(r) || cur === r;
-  const base = [...BASE_ROLES, ...(family ? ["familia"] : [])].filter(okBase).map((r) => `<option value="${r}" ${cur === r ? "selected" : ""}>${esc(labels[r] ?? ROLE_LABEL[r])}</option>`).join("");
-  const custom = S.customRoles.filter((c) => okBase(c.base_role) || cur === "c:" + c.id).map((c) => `<option value="c:${c.id}" ${cur === "c:" + c.id ? "selected" : ""}>${esc(c.name)} (${esc(ROLE_LABEL[c.base_role])})</option>`).join("");
-  return base + (custom ? `<optgroup label="Roles personalizados">${custom}</optgroup>` : "");
+  // Solo roles personalizados. Un usuario que todavía tiene un rol de siempre lo ve marcado, para no cambiárselo sin querer.
+  const list = S.customRoles.filter((c) => (okBase(c.base_role) && (family || c.base_role !== "familia")) || cur === "c:" + c.id);
+  const legacy = cur && !cur.startsWith("c:") ? `<option value="${cur}" selected>${esc(labels[cur] ?? ROLE_LABEL[cur])} (sin rol personalizado)</option>` : "";
+  return legacy + list.map((c) => `<option value="c:${c.id}" ${cur === "c:" + c.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")
+    || `<option value="" disabled selected>Primero creá un rol en Roles personalizados</option>`;
 }
 const ROLE_FULL = { docente: "Docente", consulta: "Consulta (solo lectura)", impresion: "Impresión (solo lista de impresión)", preceptoria: "Preceptoría (asistencia y familias)", direccion: "Dirección", familia: "Padres (padre, madre o tutor)" };
 // "c:<id>" → rol base + id del rol personalizado; un rol de siempre → sin rol personalizado.
 function pickRole(v) {
+  if (!v) throw new Error("Elegí un rol.");
   if (!v.startsWith("c:")) return { role: v, custom_role_id: null };
   const c = S.customRoles.find((x) => x.id === v.slice(2));
   return { role: c?.base_role ?? "docente", custom_role_id: c?.id ?? null };
@@ -1917,13 +1920,13 @@ async function renderAdmin() {
       <div class="row">
         <label>Usuario o email <input id="i-email" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="lperez o nombre@mail.com"></label>
         <label>Nombre <input id="i-name"></label>
-        <label>Rol <select id="i-role">${roleOptions("docente", { family: true })}</select></label>
+        <label>Rol <select id="i-role">${roleOptions("c:" + ((S.customRoles.find((c) => c.base_role === "docente") ?? S.customRoles[0])?.id ?? ""), { family: true })}</select></label>
       </div>
       <div class="row">
         <label>Contraseña provisoria <input id="i-pass" autocomplete="off" minlength="8"></label>
         <div style="align-self:end;margin-bottom:.7rem"><button id="i-gen" type="button">Generar otra</button></div>
       </div>
-      <p class="hint" id="i-famhint" hidden>Familia: el email tiene que ser el de un tutor cargado en Families &amp; Attendance; la cuenta queda vinculada a sus hijos.</p>
+      <p class="hint" id="i-famhint" hidden>Padres: el email tiene que ser el de un tutor cargado en Families &amp; Attendance; la cuenta queda vinculada a sus hijos.</p>
       <div class="toolbar"><button class="primary" id="i-create">Crear usuario</button><span class="spacer"></span>
         <button class="link" id="i-send" title="Le llega un mail para elegir su contraseña">o enviar una invitación por mail</button></div>
       <div id="i-done"></div>
@@ -1952,7 +1955,7 @@ async function renderAdmin() {
   const genPass = () => { const abc = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789"; const r = crypto.getRandomValues(new Uint32Array(10)); return [...r].map((x) => abc[x % abc.length]).join(""); };
   $("#i-pass").value = genPass();
   $("#i-gen").onclick = () => ($("#i-pass").value = genPass());
-  $("#i-role").onchange = () => ($("#i-famhint").hidden = $("#i-role").value !== "familia");
+  $("#i-role").onchange = () => ($("#i-famhint").hidden = pickRole($("#i-role").value).role !== "familia");
   $("#i-create").onclick = () => run(async () => {
     const raw = $("#i-email").value.trim().toLowerCase(), password = $("#i-pass").value.trim(), { role, custom_role_id } = pickRole($("#i-role").value);
     if (!raw) return toast("Escribí un nombre de usuario o un email.", true);
@@ -1978,7 +1981,7 @@ async function renderAdmin() {
   $("#i-send").onclick = () => run(async () => {
     const email = $("#i-email").value.trim();
     if (!email.includes("@")) return toast("Para invitar por mail hace falta un email. Sin email, usá “Crear usuario”.", true);
-    if ($("#i-role").value === "familia") return toast("A las familias se las invita desde Families & Attendance → App familias.", true);
+    if (pickRole($("#i-role").value).role === "familia") return toast("A las familias se las invita desde Families & Attendance → App familias.", true);
     const { role, custom_role_id } = pickRole($("#i-role").value);
     const r = await adminCall({ action: "invite", email, full_name: $("#i-name").value.trim(), role, redirect_to: location.origin + location.pathname });
     if (r.user_id) check(await sb.from("profiles").update({ custom_role_id }).eq("id", r.user_id));
