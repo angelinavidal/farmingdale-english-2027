@@ -2,6 +2,7 @@
 // Acciones:
 //   { action: "create", email, password, full_name, role }     → crea el usuario con contraseña provisoria, SIN mail
 //                                                                 (al entrar la tiene que cambiar). Familia: se vincula a sus tutores.
+//                                                                 Padres sin email: guardian_id = el responsable del legajo que es (068).
 //   { action: "invite", email, full_name, role, redirect_to }  → envía invitación por mail
 //   { action: "set_active", user_id, active }                  → habilita / desactiva (y bloquea el login)
 //   { action: "reset_password", email, redirect_to }           → manda mail para nueva contraseña
@@ -116,7 +117,12 @@ Deno.serve(async (req) => {
       if (!email.includes("@")) return json({ error: "Email inválido" }, 400);
       if (password.length < 8) return json({ error: "La contraseña provisoria tiene que tener al menos 8 caracteres" }, 400);
       if (!["direccion", "docente", "consulta", "impresion", "preceptoria", "familia"].includes(role)) return json({ error: "Rol inválido" }, 400);
-      if (role === "familia") {
+      const guardianId = body.guardian_id ? String(body.guardian_id) : null;
+      if (role === "familia" && guardianId) {
+        const { data: g } = await admin.schema("familias").from("guardians").select("id, user_id").eq("id", guardianId).maybeSingle();
+        if (!g) return json({ error: "No se encontró ese responsable" }, 400);
+        if (g.user_id) return json({ error: "Ese responsable ya tiene una cuenta" }, 400);
+      } else if (role === "familia") {
         const { data: g } = await admin.schema("familias").from("guardians").select("id").ilike("email", email).limit(1);
         if (!g?.length) return json({ error: "No hay ningún tutor cargado con ese email (cargalo primero en Families & Attendance)" }, 400);
       }
@@ -128,7 +134,10 @@ Deno.serve(async (req) => {
       });
       if (pErr) return json({ error: pErr.message }, 400);
       let linked = 0;
-      if (role === "familia") {
+      if (role === "familia" && guardianId) {
+        const { data: up } = await admin.schema("familias").from("guardians").update({ user_id: userId }).eq("id", guardianId).is("user_id", null).select("id");
+        linked = up?.length ?? 0;
+      } else if (role === "familia") {
         const { data: n } = await admin.schema("familias").rpc("link_family_user", { p_user: userId, p_email: email });
         linked = Number(n ?? 0);
       }

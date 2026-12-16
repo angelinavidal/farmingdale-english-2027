@@ -120,6 +120,37 @@ function bindScoreInputs(root) {
 }
 
 // Llama a la Edge Function de administración y muestra su mensaje de error real.
+// Buscador de responsables del legajo (padres sin email, 068): muestra cada tutor con sus hijos.
+let guardianData = null;
+async function loadGuardians(force = false) {
+  if (guardianData && !force) return guardianData;
+  const fx = sb.schema("familias");
+  const [gs, links, sts] = await Promise.all([
+    fetchAll(() => fx.from("guardians").select("id, first_name, last_name, email, user_id, family_id")),
+    fetchAll(() => fx.from("family_students").select("family_id, student_id")),
+    fetchAll(() => sb.from("students").select("id, full_name, course_id, active")),
+  ]);
+  const st = Object.fromEntries(sts.map((x) => [x.id, x]));
+  guardianData = gs.map((g) => ({ ...g, kids: links.filter((l) => l.family_id === g.family_id).map((l) => st[l.student_id]).filter((x) => x?.active) }));
+  return guardianData;
+}
+const guardianLine = (g) => `<b>${esc(`${g.last_name ?? ""}, ${g.first_name ?? ""}`)}</b>${g.kids.length ? ` <span class="hint">· ${g.kids.map((k) => `${esc(k.full_name)} (${esc(k.course_id)})`).join(", ")}</span>` : ' <span class="hint">· sin alumnos</span>'}`;
+// Pinta el buscador en el, y llama a onPick(g) al elegir. Los que ya tienen cuenta no se pueden elegir.
+async function guardianPicker(el, onPick, { selfId = null } = {}) {
+  const list = await loadGuardians();
+  const norm = (t) => String(t ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  el.innerHTML = `<label>Buscar responsable (apellido, nombre o alumno) <input class="gp-q" autocomplete="off" placeholder="Ej.: Biondi"></label><div class="gp-res"></div>`;
+  const paint = () => {
+    const q = norm($(".gp-q", el).value.trim());
+    const hits = q.length < 2 ? [] : list.filter((g) => norm(`${g.last_name} ${g.first_name} ${g.kids.map((k) => k.full_name).join(" ")}`).includes(q)).slice(0, 8);
+    $(".gp-res", el).innerHTML = hits.map((g) => { const taken = g.user_id && g.user_id !== selfId;
+      return `<div class="gp-row">${guardianLine(g)} ${taken ? '<span class="chip">ya tiene cuenta</span>' : `<button class="link" data-gp="${g.id}">Elegir</button>`}</div>`; }).join("")
+      || (q.length >= 2 ? '<p class="hint">Ningún responsable con ese nombre. Cargalo primero en el legajo del alumno (Responsables).</p>' : "");
+    $$("[data-gp]", el).forEach((b) => (b.onclick = () => onPick(list.find((g) => g.id === b.dataset.gp))));
+  };
+  $(".gp-q", el).oninput = paint;
+}
+
 async function adminCall(body) {
   const { data, error } = await sb.functions.invoke("admin-users", { body });
   if (error) {
@@ -1907,10 +1938,10 @@ async function renderAdmin() {
     loadCustomRoles(),
   ]);
   const accBy = {}; access.forEach((a) => (accBy[a.user_id] ??= []).push(a));
-  // Las cuentas de familias se administran desde Families & Attendance (no se listan acá).
-  const famCount = allUsers.filter((u) => u.role === "familia").length;
+  // Las cuentas de padres también se listan (rol Padres, 067): desde Editar se vinculan con sus hijos.
+  const famCount = 0;
   // El Super Administrador no aparece en el listado (salvo para él mismo).
-  const users = allUsers.filter((u) => u.role !== "familia" && !hidden.has(u.id));
+  const users = allUsers.filter((u) => !hidden.has(u.id));
 
   main().innerHTML = `
     <div class="panel">
@@ -1926,7 +1957,8 @@ async function renderAdmin() {
         <label>Contraseña provisoria <input id="i-pass" autocomplete="off" minlength="8"></label>
         <div style="align-self:end;margin-bottom:.7rem"><button id="i-gen" type="button">Generar otra</button></div>
       </div>
-      <p class="hint" id="i-famhint" hidden>Padres: el email tiene que ser el de un tutor cargado en Families &amp; Attendance; la cuenta queda vinculada a sus hijos.</p>
+      <p class="hint" id="i-famhint" hidden>Padres: con <b>email</b>, tiene que ser el de un responsable cargado en el legajo y la cuenta se vincula sola con sus hijos. <b>Sin email</b> (solo un usuario, ej. pbiondi), elegí abajo qué responsable es.</p>
+      <div id="i-guardian" class="gp" hidden></div>
       <div class="toolbar"><button class="primary" id="i-create">Crear usuario</button><span class="spacer"></span>
         <button class="link" id="i-send" title="Le llega un mail para elegir su contraseña">o enviar una invitación por mail</button></div>
       <div id="i-done"></div>
@@ -1955,17 +1987,30 @@ async function renderAdmin() {
   const genPass = () => { const abc = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789"; const r = crypto.getRandomValues(new Uint32Array(10)); return [...r].map((x) => abc[x % abc.length]).join(""); };
   $("#i-pass").value = genPass();
   $("#i-gen").onclick = () => ($("#i-pass").value = genPass());
-  $("#i-role").onchange = () => ($("#i-famhint").hidden = pickRole($("#i-role").value).role !== "familia");
+  let pickedGuardian = null;
+  const syncFam = () => {
+    const fam = pickRole($("#i-role").value).role === "familia", noMail = !$("#i-email").value.includes("@");
+    $("#i-famhint").hidden = !fam;
+    const box = $("#i-guardian"), show = fam && noMail;
+    if (show && box.hidden) { pickedGuardian = null; run(() => guardianPicker(box, (g) => { pickedGuardian = g;
+      box.innerHTML = `<div class="gp-row">Responsable: ${guardianLine(g)} <button class="link" id="gp-change">Cambiar</button></div>`;
+      if (!$("#i-name").value.trim()) $("#i-name").value = `${g.first_name ?? ""} ${g.last_name ?? ""}`.trim();
+      $("#gp-change").onclick = () => { box.hidden = true; syncFam(); }; })); }
+    box.hidden = !show;
+  };
+  $("#i-role").onchange = syncFam;
+  $("#i-email").addEventListener("input", syncFam);
   $("#i-create").onclick = () => run(async () => {
     const raw = $("#i-email").value.trim().toLowerCase(), password = $("#i-pass").value.trim(), { role, custom_role_id } = pickRole($("#i-role").value);
     if (!raw) return toast("Escribí un nombre de usuario o un email.", true);
     if (!raw.includes("@") && !/^[a-z0-9][a-z0-9._-]{2,39}$/.test(raw))
       return toast("El usuario va sin espacios ni acentos: letras, números, punto o guion (mínimo 3). Ej.: lperez", true);
-    if (!raw.includes("@") && role === "familia") return toast("Las familias necesitan el email del tutor (así se vinculan con sus hijos).", true);
+    if (!raw.includes("@") && role === "familia" && !pickedGuardian) return toast("Sin email, elegí qué responsable del legajo es (así se vincula con sus hijos).", true);
     if (!raw.includes("@") && !$("#i-name").value.trim()) return toast("Sin email, escribí también el nombre de la persona.", true);
     const email = toLogin(raw), login = raw;
     if (password.length < 8) return toast("La contraseña provisoria tiene que tener al menos 8 caracteres.", true);
-    const r = await adminCall({ action: "create", email, password, full_name: $("#i-name").value.trim(), role });
+    const r = await adminCall({ action: "create", email, password, full_name: $("#i-name").value.trim(), role, ...(role === "familia" && !raw.includes("@") && pickedGuardian ? { guardian_id: pickedGuardian.id } : {}) });
+    guardianData = null;
     if (custom_role_id) check(await sb.from("profiles").update({ custom_role_id }).eq("id", r.user_id));
     $("#i-done").innerHTML = `<div class="banner-info">Usuario creado${r.linked ? ` y vinculado a ${r.linked} tutor${r.linked > 1 ? "es" : ""}` : ""}. Pasale estos datos (la contraseña no se vuelve a mostrar):<br>
       Usuario: <b>${esc(login)}</b> · Contraseña provisoria: <b>${esc(password)}</b> <button class="link" id="i-copy">Copiar</button></div>`;
@@ -2025,6 +2070,7 @@ function editUser(u, acc) {
       <label>Rol <select id="u-role" ${self ? "disabled" : ""}>
         ${roleOptions(u.custom_role_id ? "c:" + u.custom_role_id : u.role, { family: true, labels: ROLE_LABEL })}</select></label>
     </div>
+    <div id="u-guardians" hidden></div>
     <p class="hint" id="u-fam-hint" hidden>Rol Padres: entra al portal de familias y ve mensajes, notas y asistencia <b>solo de sus hijos</b>. Para que los vea, su email tiene que estar cargado como responsable en el legajo del alumno (Legajos → Responsables) y la cuenta se vincula al invitarlo desde <b>App de familias</b>.</p>
     <div id="u-courses">
       <div class="hint">Cursos por departamento (Dirección ve y edita todos; no hace falta asignarle). Una docente puede tener un curso en Inglés, en Castellano o en los dos.</div>
@@ -2043,7 +2089,20 @@ function editUser(u, acc) {
   box.scrollIntoView({ behavior: "smooth" });
   // Dirección y Preceptoría ven todos los cursos e Impresión no usa cursos: a ninguno se le asignan cursos.
   const baseRole = () => pickRole($("#u-role").value).role;
-  const syncRole = () => { $("#u-courses").hidden = ["direccion", "impresion", "preceptoria", "familia"].includes(baseRole()); $("#u-fam-hint").hidden = baseRole() !== "familia"; };
+  const syncRole = () => { $("#u-courses").hidden = ["direccion", "impresion", "preceptoria", "familia"].includes(baseRole()); $("#u-fam-hint").hidden = baseRole() !== "familia";
+    $("#u-guardians").hidden = !(baseRole() === "familia" && u.role === "familia"); };
+  // Padres ya guardados: con qué responsables está vinculada la cuenta (y vincular otro, para quien no tiene email).
+  const paintGuardians = async () => {
+    if (u.role !== "familia") return;
+    const el = $("#u-guardians"), mine = (await loadGuardians(true)).filter((g) => g.user_id === u.id);
+    el.innerHTML = `<h3>Hijos vinculados</h3>${mine.map((g) => `<div class="gp-row">${guardianLine(g)} <button class="link" data-unlink="${g.id}">Desvincular</button></div>`).join("") || '<p class="hint">Todavía no está vinculado a ningún responsable: no ve a ningún alumno.</p>'}
+      <div class="gp" id="u-gp"></div>`;
+    $$("[data-unlink]", el).forEach((b) => (b.onclick = () => run(async () => {
+      check(await sb.schema("familias").rpc("link_guardian", { p_guardian: b.dataset.unlink, p_user: u.id, p_link: false })); toast("Desvinculado"); paintGuardians(); })));
+    await guardianPicker($("#u-gp"), (g) => run(async () => {
+      check(await sb.schema("familias").rpc("link_guardian", { p_guardian: g.id, p_user: u.id, p_link: true })); toast("Vinculado"); paintGuardians(); }), { selfId: u.id });
+  };
+  run(paintGuardians);
   $("#u-role").onchange = () => {
     // Un usuario de consulta nunca edita: se fuerzan sus cursos a solo lectura.
     if (baseRole() === "consulta") $$("[data-course]", box).forEach((s) => s.value === "edit" && (s.value = "read"));
