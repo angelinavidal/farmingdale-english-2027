@@ -1570,3 +1570,35 @@ body.side-mini .sn-fold { display: none; }
 .reu-bar { display: flex; justify-content: space-between; margin-top: .8rem; }
 .reu-old { margin-top: 1.2rem; color: var(--muted); }
 @media (max-width: 640px) { .reu-meet { flex-wrap: wrap; } .reu-acts { flex-direction: row; } }
+
+/* Inicio (083): dos columnas arriba (pendientes | reuniones y favoritos) y secciones compactas abajo. */
+#nx-home .nx-hello p { margin-bottom: 1rem; }
+.nx-dash { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 1rem; margin-bottom: 1.4rem; align-items: start; }
+.nx-panel { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: .9rem 1rem; }
+.nx-side { display: grid; gap: 1rem; }
+.nx-panel .nx-todo { margin-bottom: .5rem; }
+.nx-panel .nx-todo:last-child { margin-bottom: 0; }
+.nx-panel .nx-todo button { border-color: #ECEDE8; }
+.nx-panel .nx-sect { display: flex; align-items: center; justify-content: space-between; }
+.nx-panel .nx-sect .link { text-transform: none; letter-spacing: 0; font-size: 12.5px; }
+.nx-panel .nx-hint { margin: 0; }
+.nx-favs { display: flex; flex-wrap: wrap; gap: .4rem; }
+.nx-favs button { display: inline-flex; align-items: center; gap: .4rem; border: 1px solid var(--line); background: #fbfcfa; border-radius: 999px; padding: .35rem .75rem; font-size: 13px; }
+.nx-favs button b { font-weight: 500; }
+.nx-favs svg { width: 15px; height: 15px; }
+.nx-mday h4 { margin: .5rem 0 .3rem; font-size: 12.5px; color: var(--school, var(--navy)); font-weight: 600; }
+.nx-mday:first-child h4 { margin-top: 0; }
+.nx-mrow { display: flex; gap: .7rem; width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid #F0F1EC; border-radius: 0; padding: .5rem 0; align-items: flex-start; }
+.nx-mrow:hover { background: #fafbf8; }
+.nx-mtime { font-weight: 600; font-variant-numeric: tabular-nums; min-width: 2.9rem; }
+.nx-minfo { min-width: 0; flex: 1; }
+.nx-minfo b { font-weight: 500; }
+.nx-minfo small { color: var(--muted); font-size: 12px; }
+.nx-mwhy { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 12.5px; color: var(--muted); margin-top: .15rem; }
+/* Secciones: más columnas y tarjetas más bajas. */
+.nx-areas { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: .8rem; }
+.nx-area h3 { margin: 0 0 .35rem; }
+.nx-area button { padding: .45rem .6rem; margin-bottom: .3rem; }
+.nx-area button small { display: none; }
+.nx-area .nx-tile { width: 28px; height: 28px; }
+@media (max-width: 1000px) { .nx-dash { grid-template-columns: 1fr; } }
