@@ -248,6 +248,19 @@
     await signOutHere();
   });
 
+  // Personal: la misma barra de íconos que el Inicio de la app (nav.js), con Mensajes marcado.
+  function tabBar() {
+    const bar = $("#mv-tabbar"); if (!bar || role() === "familia") return;
+    const keys = otherSections().map(([k]) => k);
+    const IC = { hub: '<path d="M4 11l8-7 8 7v9h-5v-6h-6v6H4z"/>', mensajes: '<path d="M4 5h16v11H8l-4 4z"/>', asis: '<path d="M5 12l4 4 10-10"/>',
+      fam: '<path d="M6 3h9l4 4v14H6zM14 3v5h5"/>', menu: '<path d="M4 6h16M4 12h16M4 18h16"/>' };
+    const tabs = [["hub", "Inicio", "./?seccion=hub", IC.hub], ["mensajes", "Mensajes", null, IC.mensajes],
+      ["f:asis", "Asistencia", "./?seccion=f:asis", IC.asis], ["f:fam", "Legajos", "./?seccion=f:fam", IC.fam]].filter(([k]) => k === "mensajes" || keys.includes(k));
+    bar.innerHTML = tabs.map(([k, l, href, ic]) => `<a ${href ? `href="${href}"` : 'class="on" aria-current="page"'}><svg viewBox="0 0 24 24" aria-hidden="true">${ic}</svg><span>${l}</span></a>`).join("")
+      + `<a href="./?seccion=hub&menu=1"><svg viewBox="0 0 24 24" aria-hidden="true">${IC.menu}</svg><span>Menú</span></a>`;
+    bar.hidden = false;
+    document.body.classList.add("mv-has-tabs");
+  }
   function viewAsBar() {
     if (!VIEW_AS.on || $("#view-as-bar")) return;
     const bar = document.createElement("div");
@@ -282,6 +295,7 @@
     await run(async () => {
       S.profile = check(await sb.from("profiles").select("*").eq("id", S.user.id).maybeSingle());
       viewAsBar();
+      tabBar();
       // Todos arrancan en su Inicio: las familias en el del portal; el personal en el Inicio nuevo (barra de íconos abajo,
       // con Mensajes como una pestaña más, que vuelve acá con ?bandeja).
       if (!new URLSearchParams(location.search).has("bandeja")) return location.replace(S.profile.role === "familia" ? "./?seccion=inicio" : "./?seccion=hub");

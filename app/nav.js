@@ -144,6 +144,11 @@
     $("#sn-mini", side).onclick = () => { localStorage.setItem("nx-mini", mini() ? "0" : "1"); document.body.classList.toggle("side-mini", mini()); paintSide(); };
     paintTabbar();
     paintUnread();
+    // Desde la barra de Mensajes del celular, "Menú" llega con ?menu=1: se abre el panel una vez.
+    if (PHONE && !side.hidden && new URLSearchParams(location.search).get("menu") === "1") {
+      history.replaceState(null, "", location.pathname + "?seccion=hub");
+      document.body.classList.add("side-drawer"); paintTabbar();
+    }
   }
   function paintTabbar() {
     const bar = $("#nx-tabbar"); if (!bar) return;

@@ -235,3 +235,12 @@ button.mv-link:disabled { text-decoration: none; color: var(--muted); }
 .mv-monthnav { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
 .mv-monthnav button { border: 1px solid #d1d5db; background: #fff; border-radius: 10px; width: 2.4rem; height: 2.4rem; font-size: 1.3rem; }
 .mv-menu button small { color: #6b7280; }
+
+/* Personal: barra de íconos abajo en la lista de Mensajes (igual que en el Inicio de la app). */
+.mv-tabbar:not([hidden]) { flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: #fff; border-top: 1px solid var(--line); padding-bottom: var(--bot); }
+.mv-tabbar a { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: .5rem 0 .55rem; font-size: .72rem; color: var(--muted); text-decoration: none; }
+.mv-tabbar a.on { color: var(--navy-2); font-weight: 700; }
+.mv-tabbar svg { width: 23px; height: 23px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.mv-has-tabs .mv-list { padding-bottom: 90px; }
+.mv-has-tabs .mv-fab { bottom: calc(80px + var(--bot)); }
+.mv-has-tabs .mv-toast { bottom: calc(150px + var(--bot)); }
