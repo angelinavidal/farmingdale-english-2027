@@ -1512,3 +1512,12 @@ label.inline-lbl > select { margin-top: 0; width: auto; }
 .msg-modal-box.hor-wide { max-width: 860px; width: 95vw; }
 .bad-t { color: var(--accent); }
 @media (max-width: 900px) { .hor-layout { flex-direction: column; } .hor-bank { width: 100%; position: static; } .hor-cols { grid-template-columns: 1fr; } }
+
+/* Secciones del menú plegables */
+.sn-fold { display: flex; align-items: center; gap: .35rem; width: 100%; background: none; border: 0; cursor: pointer; text-align: left; font: inherit; font-size: 11.5px; color: #9A9A93; font-weight: 500; border-radius: 6px; }
+.sn-fold:hover { color: #55554f; background: rgba(0,0,0,.035); }
+.sn-fold span { flex: 1; }
+.sn-fold svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; transition: transform .15s; }
+.sn-fold.shut svg { transform: rotate(-90deg); }
+.sn-fold em { font-style: normal; font-size: 10.5px; background: rgba(0,0,0,.06); border-radius: 999px; padding: 0 .4rem; }
+body.side-mini .sn-fold { display: none; }
