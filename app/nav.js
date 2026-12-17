@@ -93,15 +93,21 @@
   side.hidden = true;
   document.body.prepend(side);
   const mini = () => localStorage.getItem("nx-mini") === "1";
+  const foldKey = () => "nx-fold-" + (S.user?.id ?? "");
+  function folded() { try { return JSON.parse(localStorage.getItem(foldKey()) || "[]"); } catch { return []; } }
   function paintSide() {
     const favs = favorites().filter((k) => target(k));
     const item = (k, l) => { const lb = label(k, l);
       return `<button class="sn-item ${active === k ? "on" : ""}" data-nav="${k}" title="${esc(lb)}">${ic(k.startsWith("f:") ? k.slice(2) : k)}<span class="sn-t">${esc(lb)}</span>${k === "mensajes" ? '<em class="sn-count sn-late" data-late hidden title="Mensajes de familias sin responder hace más de 24 h hábiles"></em><em class="sn-count" data-unread hidden></em>' : ""}</button>`; };
-    const favHtml = favs.length ? `<div class="sn-group">Favoritos</div>${favs.map((k) => item(k, labelOf(k))).join("")}` : "";
+    // Cada sección del menú se puede plegar (se recuerda por usuario). La opción activa se ve aunque su sección esté plegada.
+    const shut = mini() || matchMedia("(max-width: 900px)").matches ? [] : folded();   // con el menú achicado se ven todos los íconos
+    const head = (g, n) => `<button class="sn-group sn-fold ${shut.includes(g) ? "shut" : ""}" data-fold="${esc(g)}" aria-expanded="${!shut.includes(g)}" title="${shut.includes(g) ? "Mostrar" : "Ocultar"} ${esc(g)}"><span>${esc(g)}</span>${shut.includes(g) && n ? `<em>${n}</em>` : ""}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>`;
+    const block = (g, list) => (g ? head(g, list.length) : "") + list.filter(([k]) => !g || !shut.includes(g) || active === k).map(([k, l]) => item(k, l)).join("");
+    const favHtml = favs.length ? block("Favoritos", favs.map((k) => [k, labelOf(k)])) : "";
     const groups = favHtml + NAV.map(([g, items]) => {
       const its = items.filter(([k]) => target(k) && !favs.includes(k));
       if (!its.length) return "";
-      return `${g ? `<div class="sn-group">${g}</div>` : ""}${its.map(([k, l]) => item(k, l)).join("")}`;
+      return block(g, its);
     }).join("");
     const name = S.profile?.full_name || S.profile?.email || "";
     const roleTxt = S.isSuper ? "Super administrador" : S.customRole?.name ?? ROLE_LABEL[role()] ?? "";
@@ -118,6 +124,7 @@
         <div class="sn-nexo"><img src="img/nexo-isotipo.svg" alt=""><span class="sn-t">nexo</span></div>
       </div>`;
     $$("[data-nav]", side).forEach((b) => (b.onclick = () => navigate(b.dataset.nav)));
+    $$("[data-fold]", side).forEach((b) => (b.onclick = () => { const g = b.dataset.fold, f = folded(); localStorage.setItem(foldKey(), JSON.stringify(f.includes(g) ? f.filter((x) => x !== g) : [...f, g])); paintSide(); }));
     $("#sn-logout", side).onclick = () => $(".logout")?.click();
     $("#sn-find", side).onclick = openFind;
     $("#sn-mini", side).onclick = () => { localStorage.setItem("nx-mini", mini() ? "0" : "1"); document.body.classList.toggle("side-mini", mini()); paintSide(); };
