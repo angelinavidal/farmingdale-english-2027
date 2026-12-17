@@ -1672,3 +1672,7 @@ body.is-phone .att-phone .toolbar .spacer { display: none; }
 .att-m-bar span { flex: 1; font-size: 12.5px; color: var(--muted); }
 body.is-phone .nx-side .nx-panel:has(> .nx-hint:only-of-type) { display: none; }
 body.is-phone .att-phone .toolbar label:first-child { flex: 1 1 100%; } body.is-phone .att-phone .toolbar label:first-child select { width: 100%; }
+/* Celular del personal: encabezado fijo y sólido, con una franja del mismo color detrás de la barra de estado
+   (sin esto, al hacer scroll el contenido pasaba por detrás de la hora y la batería y se veía borroso). */
+body.is-phone.has-side .topbar { position: sticky; top: 0; z-index: 30; background: #fff; }
+body.is-phone.has-side::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top, 0px); background: #fff; z-index: 31; }
