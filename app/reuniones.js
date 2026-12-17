@@ -116,11 +116,23 @@
         ${list.filter((m) => m.status === "cancelada").map((m) => `<p>${esc(shortDay(m.day))} ${hm(m.start_time)} · ${esc(m.student_name)} · <span class="pt-muted">${esc(m.reason)}</span></p>`).join("")}</details>` : ""}
     </div>`;
     $$("[data-reu-tab-go]", main).forEach((b) => (b.onclick = () => { R.tab = b.dataset.reuTabGo; enter(); }));
-    $$("[data-reu-cancel]", main).forEach((b) => (b.onclick = () => run(async () => {
-      if (!confirm("¿Cancelar esta reunión? Avisale a la familia por Mensajes.")) return;
-      check(await sb.rpc("meeting_cancel", { p_id: b.dataset.reuCancel })); toast("Reunión cancelada"); agenda();
-    })));
+    $$("[data-reu-cancel]", main).forEach((b) => (b.onclick = () => cancelWithNote(on.find((m) => m.id === b.dataset.reuCancel))));
     $$("[data-reu-ficha]", main).forEach((b) => (b.onclick = () => window.FICHA.open(b.dataset.reuFicha)));
+  }
+
+  // Cancelar desde la agenda: el directivo escribe un mensaje que va en el aviso de cancelación a la familia.
+  function cancelWithNote(mt) {
+    if (!mt) return;
+    const m = modal("Cancelar la reunión", `<p><b>${esc(longDay(mt.day))} · ${hm(mt.start_time)} h</b> · ${esc(mt.student_name)}<br><span class="pt-muted">Pidió: ${esc(mt.requester_name)} · Motivo: ${esc(mt.reason)}</span></p>
+      <label>Mensaje para la familia <small class="pt-muted">(va en el aviso de cancelación que les llega por Mensajes)</small>
+        <textarea id="reu-note" rows="5" maxlength="1000" placeholder="Por ejemplo: Tuve que cancelar por una reunión de equipo. Les propongo vernos el jueves a las 10; pueden reservar ese horario desde el portal."></textarea></label>
+      <p class="pt-muted" style="font-size:.85rem">Al aviso se agrega que pueden reservar otro horario desde el Inicio del portal.</p>
+      <div class="reu-bar"><button data-x>Volver</button><button class="danger" id="reu-cancel-ok">Cancelar la reunión y avisar</button></div>`);
+    const ta = $("#reu-note", m.body); ta.focus();
+    $("#reu-cancel-ok", m.body).onclick = () => run(async () => {
+      check(await sb.rpc("meeting_cancel", { p_id: mt.id, p_note: ta.value.trim() || null }));
+      m.close(); toast("Reunión cancelada: la familia recibió el aviso"); agenda();
+    });
   }
 
   async function horarios() {
