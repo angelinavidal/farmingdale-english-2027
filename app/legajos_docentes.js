@@ -15,7 +15,7 @@
   const AREA = { assessments: "Evaluaciones", assessment_scores: "Notas de evaluaciones", item_scores: "Notas por ítem", term_grades: "Notas del trimestre",
     report_marks: "Report cards", report_comments: "Comentarios de report cards", concept_marks: "Conceptos", students: "Alumnos",
     units: "Unidades (planificación)", week_plans: "Planificación semanal", timetables: "Horarios", attendance: "Asistencia", attendance_days: "Asistencia (día tomado)",
-    messages: "Mensajes", events: "Calendario", acts: "Actos", act_tasks: "Tareas de actos", act_requests: "Pedidos de actos",
+    messages: "Mensajes", events: "Calendario", acts: "Actos", act_people: "Responsables de actos", act_tasks: "Tareas de actos", act_requests: "Pedidos de actos", act_notices: "Avisos de actos",
     student_records: "Legajo del alumno", student_health: "Salud del alumno", student_documents: "Documentos del alumno", guardians: "Responsables",
     monthly_reports: "Informes mensuales", profiles: "Usuarios", course_access: "Asignación de cursos", staff_records: "Legajo docente" };
   const dir = () => S.profile?.role === "direccion";
@@ -140,7 +140,33 @@
     const tot = d.activity.reduce((n, a) => n + a.total, 0);
     return card("Actividad diaria <span class=\"hint\">· últimos 90 días, según el registro de cambios</span>",
       kpis([[days.length, "días con actividad"], [tot, "cambios"], [days[0] ? fdate(days[0]) : "—", "último día"]]) +
-      table(["Día", "Sección", "#Altas", "#Cambios", "#Bajas"], d.activity.map((a) => `<tr><td>${fdate(a.day)}</td><td>${esc(AREA[a.table_name] ?? a.table_name)}</td><td class="num">${a.inserts}</td><td class="num">${a.updates}</td><td class="num">${a.deletes}</td></tr>`), "Sin actividad registrada."));
+      table(["Día", "Sección", "#Altas", "#Cambios", "#Bajas"], d.activity.map((a) => `<tr${dir() ? ` class="clickable" data-act-day="${a.day}" data-act-tab="${esc(a.table_name)}" title="Ver el detalle"` : ""}><td>${fdate(a.day)}</td><td>${esc(AREA[a.table_name] ?? a.table_name)}</td><td class="num">${a.inserts}</td><td class="num">${a.updates}</td><td class="num">${a.deletes}</td></tr>`), "Sin actividad registrada."));
+  }
+
+  // Detalle de una fila de Actividad (solo Dirección): los cambios de ese día y sección, como en el Registro de cambios.
+  async function detalleActividad(u, day, tab) {
+    const PAGE = 100;
+    const m = document.createElement("div");
+    m.className = "msg-modal";
+    m.innerHTML = `<div class="msg-modal-box" style="width:min(960px,100%)"><div class="toolbar" style="justify-content:space-between;align-items:center">
+      <h3 style="margin:0">${esc(AREA[tab] ?? tab)} · ${fdate(day)}</h3><button type="button" class="ghost" data-close>Cerrar</button></div>
+      <div data-body><p class="hint">Cargando…</p></div></div>`;
+    document.body.appendChild(m);
+    m.addEventListener("click", (e) => { if (e.target === m || e.target.closest("[data-close]")) m.remove(); });
+    const rows = [];
+    const load = async () => {
+      const got = check(await sb.rpc("audit_feed", { p_limit: PAGE, p_offset: rows.length, p_user: u.id, p_people_only: true, p_day: day, p_table: tab })) ?? [];
+      rows.push(...got);
+      $("[data-body]", m).innerHTML = rows.length ? `<div class="table-wrap"><table class="log-table">
+          <thead><tr><th>Hora</th><th>Qué hizo</th><th>Detalle del cambio</th></tr></thead>
+          <tbody>${rows.map((r) => `<tr><td class="name">${new Date(r.at).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" })}</td>
+            <td>${LOG_ACTION[r.action] ?? esc(r.action)} ${LOG_TABLE[r.table_name] ?? esc(AREA[r.table_name] ?? r.table_name)}${r.item ? `<br><b>${esc(r.item)}</b>` : ""}${r.place ? `<br><span class="hint">${esc(r.place)}</span>` : ""}</td>
+            <td class="log-changes">${logChanges(r) || '<span class="hint">—</span>'}</td></tr>`).join("")}</tbody></table></div>
+          ${got.length === PAGE ? `<div class="toolbar"><button type="button" data-more>Ver ${PAGE} cambios más</button></div>` : ""}`
+        : `<div class="empty">Sin cambios registrados.</div>`;
+      $("[data-more]", m)?.addEventListener("click", () => run(load));
+    };
+    await load();
   }
 
   function evaluaciones(d) {
@@ -257,6 +283,7 @@
     body.innerHTML = await [() => personal(u, r), () => cursos(u, d), () => actividad(d), () => evaluaciones(d), () => planificaciones(d), () => actos(d), () => documentos(u, docsP)][T.sec]();
     if (T.sec === 0) bindPersonal(u);
     if (T.sec === 6) bindDocumentos(u);
+    if (T.sec === 2 && dir()) $$("[data-act-day]", body).forEach((tr) => (tr.onclick = () => run(() => detalleActividad(u, tr.dataset.actDay, tr.dataset.actTab))));
     $$("[data-course]", body).forEach((b) => (b.onclick = () => run(() => openCourseFrom(u, b.dataset.course, b.dataset.dept))));
   }
 
