@@ -97,7 +97,7 @@
 
   // ---------- entrada al módulo ----------
   // Lo que usa Legajos (legajos.js).
-  window.FAMX = { get F() { return F; }, get famData() { return famData; }, box, courseSelect: (...a) => courseSelect(...a), courseName: (id) => courseName(id),
+  window.FAMX = { asisCourses: () => asisCourses(), canTake: (id) => canTake(id), get F() { return F; }, get famData() { return famData; }, box, courseSelect: (...a) => courseSelect(...a), courseName: (id) => courseName(id),
     loadFamilies: () => loadFamilies(), allStudents: () => allStudents(), renderFamilyDetail: (sid) => renderFamilyDetail(sid), renderFam: () => renderFam() };
 
   // mode "msg" = tarjeta Mensajes (Mensajes + Calendario); "fam" = Families & Attendance (lo demás).
@@ -181,7 +181,19 @@
       const pend = missing ? S.courses.filter((c) => canTake(c.id) && !missing.some((m) => m.course_id === c.id)) : [];
       const counts = { absent: 0, late: 0, early_leave: 0 };
       Object.values(byDay).forEach((r) => counts[r.status]++);
-      body = `
+      const phone = document.body.classList.contains("is-phone");
+      const OPTS = [["P", "Presente", "✓"], ["absent", "Ausente", "A"], ["late", "Tarde", "T"], ["early_leave", "Retiro", "R"]];
+      if (phone) body = `
+        <div class="att-m-stats"><b>${longDate(d)}</b><span class="att-m-c ok">${st.length - counts.absent} presentes</span><span class="att-m-c bad">${counts.absent} ausentes</span>${counts.late ? `<span class="att-m-c warn">${counts.late} tarde</span>` : ""}${counts.early_leave ? `<span class="att-m-c warn">${counts.early_leave} retiros</span>` : ""}</div>
+        ${edit ? `<p class="att-m-tip">Todos arrancan presentes: tocá solo a quien falta, llegó tarde o se retiró. Se guarda solo.</p>` : `<p class="hint">Solo lectura.</p>`}
+        <div class="att-m-list">${st.map((s, i) => { const r = byDay[s.id], cur = r?.status ?? "P"; return `<div class="att-m-row st-${cur}" data-sid="${s.id}">
+          <div class="att-m-top"><span class="att-m-i">${i + 1}</span><b>${esc(s.full_name)}</b><small>${num(tot(s.id, y0, y1))} en el año</small></div>
+          <div class="att-m-seg">${OPTS.map(([k, l, ic]) => `<button data-att="${k}" class="st-${k} ${cur === k ? "on" : ""}" ${edit ? "" : "disabled"} aria-label="${l}"><i>${ic}</i>${l}</button>`).join("")}</div>
+          ${r ? `<div class="att-m-extra"><label class="check"><input type="checkbox" data-just ${r.justified ? "checked" : ""} ${edit ? "" : "disabled"}> Justificada</label>
+            <input data-reason maxlength="300" value="${esc(r.reason)}" placeholder="Motivo (opcional)" ${edit ? "" : "disabled"}></div>` : ""}
+        </div>`; }).join("")}</div>
+        ${edit ? `<div class="att-m-bar"><span>${taken ? "Tomada " + (taken.taken_at ? fmtTs(taken.taken_at) : "✓") : "Sin confirmar"}</span><button class="primary" id="fa-take">${taken ? "Tomada ✓" : "Confirmar asistencia"}</button></div>` : ""}`;
+      else body = `
         ${edit && pend.length ? `<div class="banner-info">Cursos sin asistencia tomada este día: ${pend.map((c) => `<button class="chip linkchip" data-goto-course="${c.id}">${esc(c.name)}</button>`).join(" ")}</div>` : ""}
         <div class="stats"><span>${longDate(d)}</span><span><b>${st.length - counts.absent}</b> presentes</span><span><b>${counts.absent}</b> ausentes</span><span><b>${counts.late}</b> tarde</span><span><b>${counts.early_leave}</b> retiros</span>
           <span>${taken ? `<span class="chip edit">Asistencia tomada ${taken.taken_at ? "· " + fmtTs(taken.taken_at) : ""}</span>` : `<span class="chip warn">Sin tomar</span>`}</span></div>
@@ -202,7 +214,7 @@
       // Guardado inmediato de cada cambio.
       setTimeout(() => {
         const markTaken = () => fa().from("attendance_days").upsert({ course_id: F.course, date: d }).then(check);
-        $$("tr[data-sid]", box()).forEach((tr) => {
+        $$("[data-sid]", box()).forEach((tr) => {
           const sid = tr.dataset.sid, cur = byDay[sid];
           $$("[data-att]", tr).forEach((b) => (b.onclick = () => run(async () => {
             const k = b.dataset.att;
@@ -220,6 +232,7 @@
       });
     }
     box().innerHTML = head(nav) + body;
+    box().classList.toggle("att-phone", document.body.classList.contains("is-phone"));
     bind();
     $("#fa-date").onchange = (e) => { if (e.target.value) { F.date = e.target.value; F.calMonth = monthStart(F.date); renderFam(); } };
     const step = (n) => { let x = addDays(F.date, n); while (isWeekend(x)) x = addDays(x, n); F.date = x; F.calMonth = monthStart(x); renderFam(); };

@@ -8,13 +8,13 @@
   const PHONE = !!window.FD_IS_PHONE;
   if (PHONE) {
     document.body.classList.add("is-phone");
-    const burger = document.createElement("button");
-    burger.id = "nx-burger"; burger.type = "button"; burger.textContent = "☰ Menú";
-    burger.onclick = () => document.body.classList.toggle("side-drawer");
-    document.body.appendChild(burger);
+    // Barra de íconos abajo (como el portal de las familias): Inicio, Mensajes, Asistencia, Legajos y Menú.
+    const bar = document.createElement("nav");
+    bar.id = "nx-tabbar"; bar.hidden = true;
+    document.body.appendChild(bar);
     // Tocar una opción o fuera del panel lo cierra.
     document.addEventListener("click", (e) => {
-      if (!document.body.classList.contains("side-drawer") || e.target.closest("#nx-burger")) return;
+      if (!document.body.classList.contains("side-drawer") || e.target.closest("#nx-tabbar")) return;
       if (e.target.closest("[data-nav], .sn-item") || !e.target.closest("#side-nav")) document.body.classList.remove("side-drawer");
     }, true);
   }
@@ -142,7 +142,23 @@
     $("#sn-logout", side).onclick = () => $(".logout")?.click();
     $("#sn-find", side).onclick = openFind;
     $("#sn-mini", side).onclick = () => { localStorage.setItem("nx-mini", mini() ? "0" : "1"); document.body.classList.toggle("side-mini", mini()); paintSide(); };
+    paintTabbar();
     paintUnread();
+  }
+  function paintTabbar() {
+    const bar = $("#nx-tabbar"); if (!bar) return;
+    bar.hidden = side.hidden;
+    const tabs = [["hub", "Inicio"], ["mensajes", "Mensajes"], ["f:asis", "Asistencia"], ["f:fam", "Legajos"]].filter(([k]) => target(k));
+    const open = document.body.classList.contains("side-drawer");
+    bar.innerHTML = tabs.map(([k, l]) => `<button data-tab="${k}" class="${!open && active === k ? "on" : ""}">${ic(k.startsWith("f:") ? k.slice(2) : k)}<span>${l}</span>${k === "mensajes" ? '<em class="nx-tb-badge" data-unread hidden></em>' : ""}</button>`).join("")
+      + `<button data-tab="menu" class="${open ? "on" : ""}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Menú</span></button>`;
+    $$("[data-tab]", bar).forEach((b) => (b.onclick = () => {
+      const k = b.dataset.tab;
+      if (k === "menu") { document.body.classList.toggle("side-drawer"); return paintTabbar(); }
+      document.body.classList.remove("side-drawer");
+      if (k === "mensajes") return (location.href = "mensajes.html");   // la bandeja pensada para el teléfono
+      navigate(k);
+    }));
   }
   let seen = null;
   function paintUnread(force) {
@@ -428,6 +444,7 @@
       </div>
       <div class="nx-sect">Todas tus secciones</div><div class="nx-areas">${areas}</div>`;
     if (isDir) paintDirHome(home);
+    if (PHONE && target("f:asis") && window.FAMX?.asisCourses) paintAttToday(home);
     $$("[data-nav]", home).forEach((b) => (b.onclick = () => navigate(b.dataset.nav)));
     $("[data-late-go]", home)?.addEventListener("click", () => { window.MSG?.showLate(); navigate("mensajes"); });
     $("[data-flags-go]", home)?.addEventListener("click", () => { window.MSG?.showFlags(); navigate("mensajes"); });
@@ -440,6 +457,22 @@
     });
     bindActions($(".nx-actions", home));
     paintUnread();
+  }
+  // Celular: cursos donde le toca tomar asistencia hoy, con su estado. Tocar un curso abre la lista.
+  async function paintAttToday(home) {
+    const X = window.FAMX, courses = X.asisCourses().filter((c) => X.canTake(c.id));
+    if (!courses.length) return;
+    const panel = document.createElement("section");
+    panel.className = "nx-panel nx-att"; panel.innerHTML = '<div class="nx-sect">Asistencia de hoy</div><p class="nx-hint">Cargando…</p>';
+    $(".nx-dash", home)?.prepend(panel);
+    const now = new Date(), today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    let done = [];
+    try { const r = await sb.schema("familias").from("attendance_days").select("course_id").eq("date", today); done = (r.data ?? []).map((x) => x.course_id); } catch { /* sin conexión */ }
+    const weekend = [0, 6].includes(now.getDay());
+    const pend = courses.filter((c) => !done.includes(c.id)).length;
+    panel.innerHTML = `<div class="nx-sect">Asistencia de hoy ${weekend ? "" : `<span class="nx-att-sum ${pend ? "warn" : "ok"}">${pend ? pend + " sin tomar" : "Completa"}</span>`}</div>
+      ${weekend ? '<p class="nx-hint">Hoy no hay clases.</p>' : `<div class="nx-att-list">${courses.map((c) => `<button data-att-course="${c.id}" class="${done.includes(c.id) ? "done" : ""}"><b>${esc(c.name)}</b><span>${done.includes(c.id) ? "Tomada ✓" : "Tomar"}</span></button>`).join("")}</div>`}`;
+    $$("[data-att-course]", panel).forEach((b) => (b.onclick = () => { X.F.course = b.dataset.attCourse; X.F.date = today; X.F.view = "lista"; navigate("f:asis"); }));
   }
   // Inicio de Dirección (083): aprobaciones pendientes de su área y reuniones con familias de los próximos días.
   async function paintDirHome(home) {
