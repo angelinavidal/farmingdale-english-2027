@@ -77,7 +77,7 @@
           <button data-open-att="${c.id}" ${tabOn("asistencia") ? "" : "hidden"}>Ver asistencia</button>
         </div>
       </section>`).join("")}
-      </div><aside class="pt-aside"><div id="pt-events"></div>
+      </div><aside class="pt-aside"><div id="pt-meet"></div><div id="pt-events"></div>
       <section class="pt-card"><h2>Mis datos</h2>
         ${h.guardians.map((g) => `<p><b>${esc(g.name)}</b> · ${esc(g.relation)} · Familia ${esc(g.family)}<br><span class="pt-muted">${esc(g.email ?? "")}${g.phone ? " · " + esc(g.phone) : ""}</span></p>`).join("")}
         <p class="pt-muted">Si algún dato está mal, avisale a Preceptoría para que lo corrija.</p>
@@ -90,6 +90,7 @@
       $("#pt-events").innerHTML = (evs.length && tabOn("calendario") ? `<section class="pt-card"><h2>Próximos eventos</h2>${evs.slice(0, 4).map((e) => `<p><b>${new Date(e.starts_at).toLocaleDateString("es-AR", { weekday: "short", day: "numeric", month: "numeric" })}</b> · ${esc(e.title)}</p>`).join("")}
             <button class="link" data-ptab="calendario">Ver el calendario</button></section>` : "");
     });
+    if (window.REU) run(() => window.REU.familyCard($("#pt-meet"), h.children));
     $$("[data-open-report]").forEach((b) => (b.onclick = () => { const [kid, m] = b.dataset.openReport.split("|"); P.kid = kid; P.tab = "informes"; P.report = m; renderPortal(); }));
     $$("[data-open-att]").forEach((b) => (b.onclick = () => { P.kid = b.dataset.openAtt; P.tab = "asistencia"; renderPortal(); }));
   }

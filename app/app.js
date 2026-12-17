@@ -202,7 +202,7 @@ const subjectName = (id) => (S.allSubjects ?? S.subjects).find((s) => s.id === i
 const avgSubjects = () => S.subjects.filter((s) => s.in_official_avg);
 
 function show(view) {
-  for (const v of ["login", "password", "pending", "hub", "super", "plan", "admin", "app", "fam", "portal", "actos", "adm", "leg", "hor", "disc", "pday"]) $("#view-" + v).hidden = v !== view;
+  for (const v of ["login", "password", "pending", "hub", "super", "plan", "admin", "app", "fam", "portal", "actos", "adm", "leg", "hor", "disc", "pday", "reu"]) $("#view-" + v).hidden = v !== view;
 }
 
 // ---------- usuarios sin email ----------
@@ -380,7 +380,7 @@ function showViewAsBar() {
 function paintWho() {
   const name = S.profile?.full_name || S.profile?.email || "";
   const role = S.isSuper ? "Super Administrador" : S.customRole?.name ?? ROLE_LABEL[S.profile?.role] ?? "";
-  for (const p of ["", "super-", "hub-", "plan-", "admin-", "fam-", "actos-", "adm-", "leg-", "hor-", "disc-", "pday-"]) {
+  for (const p of ["", "super-", "hub-", "plan-", "admin-", "fam-", "actos-", "adm-", "leg-", "hor-", "disc-", "pday-", "reu-"]) {
     $("#" + p + "who-name").textContent = name;
     $("#" + p + "who-role").textContent = role;
   }
@@ -433,7 +433,7 @@ async function loadSections() {
 // Una sección se ve si el Super Administrador la dejó habilitada y, con rol personalizado, si el rol la incluye.
 // Las tarjetas de Castellano (036) se ven solo si el rol personalizado las incluye (las elige el Super Administrador).
 const ES_SECTIONS = ["familias_es", "admin_es", "eval_es", "plan_es"];
-window.sectionOn = (key) => !!S.isSuper || (["disciplina", "plandia"].includes(key) ? S.sections?.[key] !== false : S.sections?.[key] !== false && (ES_SECTIONS.includes(key)
+window.sectionOn = (key) => !!S.isSuper || (["disciplina", "plandia", "reuniones"].includes(key) ? S.sections?.[key] !== false : S.sections?.[key] !== false && (ES_SECTIONS.includes(key)
   ? (S.customRole?.sections ?? []).includes(key)
   : (!S.customRole || (S.customRole.sections ?? []).includes(key))));
 // ---------- Ciclo lectivo y trimestres (Ajustes · migración 057) ----------
@@ -497,6 +497,7 @@ const roleSections = (role) => ({
   horarios: ["direccion", "docente", "consulta", "preceptoria"].includes(role),
   disciplina: ["direccion", "preceptoria"].includes(role),
   plandia: role === "direccion",
+  reuniones: role === "direccion",
 });
 function paintHubCards() {
   const allowed = roleSections(S.profile?.role);
@@ -775,6 +776,7 @@ function goSection(target) {
   else if (target === "horarios" && roleSections(role).horarios) window.HOR.enter();
   else if (target === "disciplina" && roleSections(role).disciplina && window.DISC) window.DISC.enter();
   else if (target === "plandia" && roleSections(role).plandia && window.PLANDIA) window.PLANDIA.enter();
+  else if (target === "reuniones" && roleSections(role).reuniones && window.REU) window.REU.enter();
   else if (target === "admisiones" && ["direccion", "preceptoria"].includes(role)) window.ADM.enter("adm");
   else if (target === "vacantes" && ["direccion", "preceptoria"].includes(role)) window.ADM.enter("vac");
   else if (target === "admin") enterAdmin();
