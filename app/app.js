@@ -357,7 +357,7 @@ async function start() {
     const r = S.profile.role;
     // Desde el celular se llega acá solo eligiendo una sección en Mensajes (?seccion=...).
     const want = new URLSearchParams(location.search).get("seccion");
-    if (window.FD_IS_PHONE) showPhoneBack();
+    if (window.FD_IS_PHONE && r !== "familia") showPhoneBack();   // la familia ya tiene Mensajes en la barra de abajo del portal
     if (want && r !== "familia") goSection(want);
     else if (r === "familia") enterPortal();
     else if (r === "impresion" && sectionOn("planificacion")) enterPlan();

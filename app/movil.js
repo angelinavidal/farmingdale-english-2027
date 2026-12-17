@@ -267,6 +267,8 @@
     await run(async () => {
       S.profile = check(await sb.from("profiles").select("*").eq("id", S.user.id).maybeSingle());
       viewAsBar();
+      // Las familias arrancan en el Inicio del portal (cada hijo, faltas, informes, eventos), con Mensajes como una pestaña más.
+      if (S.profile.role === "familia" && !new URLSearchParams(location.search).has("bandeja")) return location.replace("./?seccion=inicio");
       if (!S.profile || !S.profile.active || !S.profile.role) return note("Tu cuenta todavía no está habilitada. Consultá con el colegio.");
       if (S.profile.must_change_password) {
         $("#password-intro").textContent = "Tu contraseña es provisoria: elegí una nueva para seguir.";
