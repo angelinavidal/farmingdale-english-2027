@@ -1,0 +1,544 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Horarios · Manual de uso · Nexo</title>
+<style>
+  @page { size: A4; margin: 0; }
+  * { box-sizing: border-box; }
+  :root { --t: #0F766E; --t2: #0B5A54; --tl: #e6f3f1; --gold: #F59E0B; --red: #c8102e; --ink: #1b2a3a; --mut: #667385; --line: #dfe5ea; --ok: #2f9e5b; --warn: #e0a100; }
+  body { margin: 0; font-family: Inter, -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif; color: var(--ink); font-size: 10.5pt; line-height: 1.42; -webkit-print-color-adjust: exact; print-color-adjust: exact; background: #e9ecef; }
+  .page { width: 210mm; height: 297mm; padding: 13mm 14mm 16mm; position: relative; overflow: hidden; background: #fff; margin: 0 auto 6mm; page-break-after: always; break-after: page; }
+  @media print { body { background: #fff; } .page { margin: 0; } }
+  .page:last-child { page-break-after: auto; break-after: auto; }
+  h1, h2, h3 { margin: 0; letter-spacing: -.2pt; }
+  p { margin: 0 0 2.5mm; }
+
+  /* encabezado de página */
+  .ph { display: flex; align-items: center; gap: 4mm; margin-bottom: 6mm; }
+  .ph .n { width: 13mm; height: 13mm; border-radius: 3.5mm; background: var(--t); color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 17pt; flex: none; }
+  .ph h2 { font-size: 21pt; color: var(--t2); }
+  .ph p { margin: .6mm 0 0; color: var(--mut); font-size: 10.5pt; }
+  .foot { position: absolute; left: 14mm; right: 14mm; bottom: 8mm; display: flex; justify-content: space-between; color: var(--mut); font-size: 8.5pt; border-top: 1px solid var(--line); padding-top: 2.5mm; }
+
+  /* bloques de texto */
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; }
+  .cols.r { grid-template-columns: 1.25fr 1fr; }
+  .box { border: 1px solid var(--line); border-radius: 4mm; padding: 4mm 4.5mm; background: #fff; }
+  .box h3 { font-size: 12pt; color: var(--t2); margin-bottom: 2mm; }
+  .tip { background: #fff8e8; border: 1px solid #f6dfa5; border-radius: 3.5mm; padding: 3mm 4mm; font-size: 9.8pt; }
+  .tip b:first-child { color: #9a6a00; }
+  .note { background: var(--tl); border-radius: 3.5mm; padding: 3mm 4mm; font-size: 9.8pt; color: var(--t2); }
+  ol.st { margin: 0; padding: 0; list-style: none; counter-reset: s; }
+  ol.st li { counter-increment: s; position: relative; padding: 0 0 2.6mm 9mm; }
+  ol.st li::before { content: counter(s); position: absolute; left: 0; top: -.3mm; width: 6mm; height: 6mm; border-radius: 50%; background: var(--t); color: #fff; font-weight: 700; font-size: 9pt; display: grid; place-items: center; }
+  ul.dots { margin: 0; padding-left: 4.5mm; }
+  ul.dots li { margin-bottom: 1.6mm; }
+  .k { display: inline-block; border: 1px solid #c9d2da; border-radius: 1.6mm; padding: 0 1.8mm; font-size: 9pt; background: #f7f9fb; white-space: nowrap; }
+  .k.p { background: var(--t); color: #fff; border-color: var(--t); }
+
+  /* maqueta de pantalla */
+  .scr { border: 1.5px solid #c9d2da; border-radius: 3.5mm; overflow: hidden; background: #fff; box-shadow: 0 1.5mm 4mm rgba(15,40,60,.08); font-size: 8.4pt; }
+  .scr .bar { background: var(--t); color: #fff; padding: 1.8mm 3mm; font-weight: 700; display: flex; gap: 2mm; align-items: center; }
+  .scr .bar i { font-style: normal; font-weight: 400; opacity: .8; }
+  .scr .tabs { display: flex; gap: 3.5mm; padding: 1.6mm 3mm 0; border-bottom: 1px solid var(--line); background: #fafbfc; }
+  .scr .tabs span { padding-bottom: 1.3mm; color: var(--mut); }
+  .scr .tabs span.on { color: var(--t2); font-weight: 700; border-bottom: 2px solid var(--gold); }
+  .scr .in { padding: 2.5mm 3mm; }
+  .tb { display: flex; gap: 1.6mm; align-items: center; flex-wrap: wrap; margin-bottom: 2mm; }
+  .bt { border: 1px solid #c9d2da; border-radius: 1.6mm; padding: .5mm 2mm; background: #fff; white-space: nowrap; }
+  .bt.p { background: var(--t); border-color: var(--t); color: #fff; }
+  .bt.d { color: var(--red); border-color: #f0b8c1; }
+  .seg { display: inline-flex; border: 1px solid #c9d2da; border-radius: 1.6mm; overflow: hidden; }
+  .seg span { padding: .5mm 2mm; border-right: 1px solid #c9d2da; }
+  .seg span:last-child { border-right: 0; }
+  .seg span.on { background: var(--t); color: #fff; }
+  .sel { border: 1px solid #c9d2da; border-radius: 1.6mm; padding: .5mm 5mm .5mm 2mm; position: relative; }
+  .sel::after { content: "▾"; position: absolute; right: 1.4mm; color: var(--mut); }
+  .sp { flex: 1; }
+  table.g { border-collapse: collapse; width: 100%; table-layout: fixed; }
+  table.g th, table.g td { border: 1px solid #d8dee4; padding: .8mm; vertical-align: top; height: 7.4mm; }
+  table.g th { background: #f1f4f7; font-weight: 600; height: auto; }
+  table.g th.tm { width: 13mm; text-align: left; }
+  table.g th.tm small { display: block; font-weight: 400; color: var(--mut); font-size: 7pt; }
+  table.g tr.br td, table.g tr.br th { background: #f6f7f8; color: var(--mut); text-align: center; height: auto; padding: .3mm; font-size: 7.5pt; }
+  .c { border-radius: 1.2mm; padding: .5mm 1mm; line-height: 1.15; font-size: 7.6pt; position: relative; }
+  .c b { display: block; }
+  .c small { color: #4c5a69; font-size: 6.8pt; }
+  .c.fx::after { content: "📌"; position: absolute; right: .4mm; top: .2mm; font-size: 6pt; }
+  .c.wn { outline: 1.5px solid var(--red); }
+  .slot { display: grid; place-items: center; height: 100%; min-height: 5.6mm; border-radius: 1.2mm; font-weight: 700; font-size: 9pt; }
+  .slot.ok { background: #e1f4e8; color: var(--ok); border: 1px dashed var(--ok); }
+  .slot.sf { background: #fff3cf; color: #a07300; border: 1px dashed var(--warn); }
+  .slot.no { background: #f6f6f6; color: #b9c0c7; }
+  .fr { display: grid; place-items: center; min-height: 5.6mm; border-radius: 1.2mm; font-size: 7.4pt; border: 1px solid #d8dee4; background: #fff; color: var(--mut); }
+  .fr.pf { background: #fff3cf; border-color: #f1d27a; color: #8a6400; }
+  .fr.bl { background: #fbe1e5; border-color: #f0aab6; color: var(--red); font-weight: 600; }
+  table.l { border-collapse: collapse; width: 100%; }
+  table.l th, table.l td { border-bottom: 1px solid #e6eaee; padding: 1mm 1.2mm; text-align: left; }
+  table.l th { color: var(--mut); font-weight: 600; font-size: 7.8pt; }
+  table.l td.n, table.l th.n { text-align: right; }
+  .dot { display: inline-block; width: 2.4mm; height: 2.4mm; border-radius: 50%; margin-right: 1.2mm; vertical-align: -.2mm; }
+  .lk { color: var(--t2); text-decoration: underline; }
+  .chip { display: inline-block; border-radius: 99px; padding: 0 2mm; font-size: 7.6pt; font-weight: 600; }
+  .chip.ok { background: #e1f4e8; color: #1f7a45; } .chip.wr { background: #fff1cc; color: #8a6400; } .chip.ar { background: #eef1f4; color: var(--mut); }
+  .modal { border: 1.5px solid #c9d2da; border-radius: 3.5mm; background: #fff; box-shadow: 0 2.5mm 7mm rgba(15,40,60,.16); padding: 3mm 3.5mm; font-size: 8.4pt; }
+  .modal h4 { margin: 0 0 1.5mm; font-size: 10.5pt; }
+  .rd { display: block; margin: .8mm 0; } .rd::before { content: "○ "; color: var(--mut); } .rd.on::before { content: "● "; color: var(--t); }
+  .cb { display: block; margin: .8mm 0; } .cb::before { content: "☐ "; color: var(--mut); } .cb.on::before { content: "☑ "; color: var(--t); }
+  .bank { border: 1px solid var(--line); border-radius: 2.5mm; padding: 2mm; font-size: 7.8pt; }
+  .bank h5 { margin: 0 0 1mm; font-size: 9pt; }
+  .bi { border: 1px solid #d8dee4; border-left: 2.2mm solid var(--c); border-radius: 1.4mm; padding: .8mm 1.5mm; margin-bottom: 1.2mm; }
+  .bi b { display: block; } .bi small { color: var(--mut); } .bi span { display: block; color: var(--t2); font-weight: 600; font-size: 7.4pt; }
+  .bi.on { outline: 2px solid var(--gold); background: #fffaf0; }
+  .bi.done { opacity: .5; }
+  .call { position: absolute; width: 6.5mm; height: 6.5mm; border-radius: 50%; background: var(--gold); color: #fff; font-weight: 800; font-size: 9.5pt; display: grid; place-items: center; box-shadow: 0 .6mm 1.6mm rgba(0,0,0,.25); border: .6mm solid #fff; }
+  .rel { position: relative; align-self: start; }
+  .legend { display: flex; flex-direction: column; gap: 2.2mm; }
+  .legend div { display: flex; gap: 2.5mm; align-items: flex-start; }
+  .legend .call { position: static; flex: none; }
+
+  /* portada */
+  .cover { padding: 0; background: linear-gradient(165deg, #0B5A54 0%, #0F766E 48%, #ffffff 48.2%); }
+  .cover .top { color: #fff; padding: 22mm 18mm 0; }
+  .cover .brand { display: flex; align-items: center; gap: 3mm; font-weight: 700; font-size: 13pt; opacity: .95; }
+  .cover .brand .lg { width: 9mm; height: 9mm; border-radius: 2.5mm; background: #fff; color: var(--t); display: grid; place-items: center; font-weight: 900; }
+  .cover h1 { font-size: 40pt; margin: 14mm 0 3mm; letter-spacing: -.8pt; }
+  .cover .lead { font-size: 14.5pt; max-width: 150mm; opacity: .93; }
+  .cover .hero { margin: 14mm 18mm 0; }
+  .roles { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; margin: 10mm 18mm 0; }
+  .role { border: 1.5px solid var(--line); border-radius: 5mm; padding: 5mm; }
+  .role h3 { font-size: 13pt; color: var(--t2); margin-bottom: 2mm; display: flex; gap: 2.5mm; align-items: center; }
+  .role h3 span { width: 8mm; height: 8mm; border-radius: 2.5mm; background: var(--tl); display: grid; place-items: center; font-size: 12pt; }
+  .role p { color: var(--mut); margin: 0 0 1.5mm; }
+
+  /* recorrido */
+  .flow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5mm 7mm; margin-top: 3mm; }
+  .fs { border: 1.5px solid var(--line); border-radius: 4.5mm; padding: 4mm; position: relative; background: #fff; }
+  .fs .num { width: 9mm; height: 9mm; border-radius: 50%; background: var(--t); color: #fff; font-weight: 800; display: grid; place-items: center; font-size: 12pt; margin-bottom: 2mm; }
+  .fs h3 { font-size: 11.5pt; margin-bottom: 1mm; }
+  .fs .tab { display: inline-block; background: var(--tl); color: var(--t2); border-radius: 1.5mm; padding: 0 1.8mm; font-size: 8.5pt; font-weight: 600; margin-bottom: 1.6mm; }
+  .fs p { color: var(--mut); font-size: 9.5pt; margin: 0; }
+  .fs.hl { border-color: var(--gold); background: #fffaf0; }
+  .fs.hl .num { background: var(--gold); }
+  .fs:not(:nth-child(3n))::after { content: "→"; position: absolute; right: -6.2mm; top: 50%; transform: translateY(-50%); color: var(--t); font-size: 16pt; font-weight: 700; }
+  .ver { display: flex; align-items: center; gap: 4mm; margin-top: 2mm; }
+  .vb { flex: 1; border-radius: 4mm; padding: 4mm; text-align: center; }
+  .vb b { display: block; font-size: 12pt; margin-bottom: 1mm; }
+  .vb.dr { background: #fff3cf; border: 1.5px solid #f1d27a; }
+  .vb.pu { background: #e1f4e8; border: 1.5px solid #9fd8b4; }
+  .vb.ar { background: #f1f3f5; border: 1.5px solid #d8dee4; }
+  .arr { font-size: 18pt; color: var(--t); font-weight: 700; text-align: center; line-height: 1; }
+  .arr small { display: block; font-size: 8pt; color: var(--mut); font-weight: 400; }
+  .faq dt { font-weight: 700; color: var(--t2); margin-top: 2.6mm; }
+  .faq dd { margin: .6mm 0 0; }
+</style>
+</head>
+<body>
+
+<!-- ============ 1. PORTADA ============ -->
+<section class="page cover">
+  <div class="top">
+    <div class="brand"><span class="lg">n</span> nexo · Gestión escolar</div>
+    <h1>Horarios</h1>
+    <p class="lead">Manual de uso: cómo armar, publicar y consultar el horario del colegio, paso a paso.</p>
+  </div>
+  <div class="hero">
+    <div class="scr">
+      <div class="bar">Horarios <i>· Borrador 2027</i></div>
+      <div class="tabs"><span class="on">Horario</span><span>Plan de estudios</span><span>Docentes</span><span>Campana horaria</span><span>Aulas y materias</span><span>Publicar</span></div>
+      <div class="in">
+        <table class="g">
+          <tr><th class="tm">Junior 3A</th><th>Lunes</th><th>Martes</th><th>Miércoles</th><th>Jueves</th><th>Viernes</th></tr>
+          <tr><th class="tm">1° <small>07:45–08:25</small></th><td><div class="c" style="background:#dbe8f7"><b>English</b><small>M. Pérez</small></div></td><td><div class="c" style="background:#e3f1e0"><b>Maths</b><small>L. Gómez</small></div></td><td><div class="c" style="background:#dbe8f7"><b>English</b><small>M. Pérez</small></div></td><td><div class="c" style="background:#fbe9d7"><b>Science</b><small>A. Ruiz</small></div></td><td><div class="c" style="background:#dbe8f7"><b>English</b><small>M. Pérez</small></div></td></tr>
+          <tr><th class="tm">2° <small>08:25–09:05</small></th><td><div class="c" style="background:#dbe8f7"><b>English</b><small>M. Pérez</small></div></td><td><div class="c" style="background:#f1e0f5"><b>Art</b><small>S. Díaz</small></div></td><td><div class="c" style="background:#fff3c4"><b>P.E.</b><small>J. Vera</small></div></td><td><div class="c" style="background:#fbe9d7"><b>Science</b><small>A. Ruiz</small></div></td><td><div class="c" style="background:#e3f1e0"><b>Maths</b><small>L. Gómez</small></div></td></tr>
+          <tr class="br"><th class="tm"></th><td colspan="5">Recreo</td></tr>
+          <tr><th class="tm">3° <small>09:20–10:00</small></th><td><div class="c" style="background:#e3f1e0"><b>Maths</b><small>L. Gómez</small></div></td><td><div class="c" style="background:#dbe8f7"><b>English</b><small>M. Pérez</small></div></td><td><div class="c" style="background:#fff3c4"><b>P.E.</b><small>J. Vera</small></div></td><td><div class="c" style="background:#dff3f1"><b>Music</b><small>R. Sosa</small></div></td><td><div class="c" style="background:#f1e0f5"><b>Art</b><small>S. Díaz</small></div></td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="roles">
+    <div class="role"><h3><span>🏫</span>Dirección</h3><p>Carga la campana, las materias, los docentes y el plan de estudios.</p><p>Arma el horario a mano o automáticamente, lo revisa y lo publica.</p><p><b>Páginas 2 a 8.</b></p></div>
+    <div class="role"><h3><span>👩‍🏫</span>Docentes y personal</h3><p>Ven el horario publicado: por curso, por docente o por aula.</p><p>Cada docente marca en qué horarios no puede o prefiere no dar clase.</p><p><b>Página 9.</b></p></div>
+  </div>
+  <div class="foot" style="left:18mm;right:18mm"><span>Nexo · Horarios</span><span>Diciembre 2026</span></div>
+</section>
+
+<!-- ============ 2. RECORRIDO ============ -->
+<section class="page">
+  <div class="ph"><div class="n">↗</div><div><h2>El recorrido completo</h2><p>Seis pasos, siempre en este orden. Los cuatro primeros se hacen una vez por año.</p></div></div>
+
+  <div class="flow">
+    <div class="fs"><div class="num">1</div><span class="tab">Campana horaria</span><h3>Horas del día</h3><p>Días de clase, módulos, recreos y almuerzo. Una general, o una propia por nivel.</p></div>
+    <div class="fs"><div class="num">2</div><span class="tab">Aulas y materias</span><h3>Catálogos</h3><p>Las materias con su color, las aulas especiales y el aula de cada curso.</p></div>
+    <div class="fs"><div class="num">3</div><span class="tab">Docentes</span><h3>Quién enseña</h3><p>La lista de docentes, sus máximos y su disponibilidad.</p></div>
+    <div class="fs"><div class="num">4</div><span class="tab">Plan de estudios</span><h3>Qué lleva cada curso</h3><p>Materia, docente, módulos por semana, dobles y dónde se da.</p></div>
+    <div class="fs hl"><div class="num">5</div><span class="tab">Horario</span><h3>Armar el horario</h3><p>A mano, casillero por casillero, o con <b>Armar automáticamente</b>. Todo queda en el borrador.</p></div>
+    <div class="fs"><div class="num">6</div><span class="tab">Publicar</span><h3>Hacerlo oficial</h3><p>Al publicar, el personal ve el horario nuevo. El anterior queda archivado.</p></div>
+  </div>
+
+  <h3 style="margin:9mm 0 3mm;font-size:13pt;color:var(--t2)">Borrador y publicado: dos horarios a la vez</h3>
+  <div class="ver">
+    <div class="vb dr"><b>Borrador</b>Solo lo ve Dirección. Acá se hacen todos los cambios, sin apuro.</div>
+    <div class="arr">→<small>Publicar</small></div>
+    <div class="vb pu"><b>Publicado</b>Es el que ve todo el personal. No se toca directamente.</div>
+    <div class="arr">→<small>al publicar otro</small></div>
+    <div class="vb ar"><b>Archivado</b>Las versiones anteriores quedan guardadas con su fecha y su nota.</div>
+  </div>
+  <p style="margin-top:4mm">Después de publicar, el borrador sigue existiendo con el mismo contenido. Así se pueden preparar cambios (por ejemplo, para el segundo cuatrimestre) sin que el personal los vea hasta volver a publicar.</p>
+
+  <div class="cols" style="margin-top:6mm">
+    <div class="box"><h3>Dónde está</h3><p>En el inicio de Nexo, tarjeta <b>Horarios</b>, o en el menú <b>Colegio → Horarios</b>.</p><p>Arriba aparecen las pestañas. Dirección ve las seis; el resto del personal ve <b>Horario</b> y, si es docente con usuario, <b>Mi disponibilidad</b>.</p></div>
+    <div class="box"><h3>¿Está vacío?</h3><p>Si falta la campana o el plan de estudios, la pestaña Horario muestra un aviso <b>“Para empezar…”</b> con enlaces directos a lo que falta cargar.</p><p>El año de trabajo es el que está elegido en Nexo.</p></div>
+  </div>
+  <div class="foot"><span>Nexo · Horarios · Manual de uso</span><span>2</span></div>
+</section>
+
+<!-- ============ 3. CAMPANA ============ -->
+<section class="page">
+  <div class="ph"><div class="n">1</div><div><h2>Campana horaria</h2><p>Define los días de clase y la grilla de módulos y recreos de cada nivel.</p></div></div>
+  <div class="cols r">
+    <div class="rel">
+      <div class="scr">
+        <div class="bar">Horarios</div>
+        <div class="tabs"><span>Horario</span><span>Plan de estudios</span><span>Docentes</span><span class="on">Campana horaria</span><span>Aulas y materias</span></div>
+        <div class="in">
+          <div class="tb"><span class="seg"><span class="on">General (todos los niveles)</span><span>Jardín</span><span>Primaria</span><span>Secundaria</span></span></div>
+          <div class="box" style="padding:2mm 2.5mm;margin-bottom:2mm"><b>Días de clase</b><br>☑ Lunes ☑ Martes ☑ Miércoles ☑ Jueves ☑ Viernes ☐ Sábado</div>
+          <div class="tb"><b>Módulos y recreos</b><span class="sp"></span><span class="bt">Generar…</span></div>
+          <table class="l">
+            <tr><th>#</th><th>Tipo</th><th>Inicio</th><th>Fin</th><th></th></tr>
+            <tr><td>1°</td><td><span class="sel">Módulo</span></td><td>07:45</td><td>08:25</td><td class="lk">Quitar</td></tr>
+            <tr><td>2°</td><td><span class="sel">Módulo</span></td><td>08:25</td><td>09:05</td><td class="lk">Quitar</td></tr>
+            <tr><td></td><td><span class="sel">Recreo</span></td><td>09:05</td><td>09:20</td><td class="lk">Quitar</td></tr>
+            <tr><td>3°</td><td><span class="sel">Módulo</span></td><td>09:20</td><td>10:00</td><td class="lk">Quitar</td></tr>
+            <tr><td colspan="5" style="color:var(--mut)">…</td></tr>
+          </table>
+          <div class="tb" style="margin-top:2mm"><span class="bt">+ Módulo</span><span class="bt">+ Recreo</span><span class="sp"></span><span class="bt p">Guardar campana</span></div>
+        </div>
+      </div>
+      <span class="call" style="left:2mm;top:15mm">1</span>
+      <span class="call" style="right:2mm;top:33mm">2</span>
+      <span class="call" style="right:22mm;bottom:3mm">3</span>
+    </div>
+    <div>
+      <div class="legend">
+        <div><span class="call">1</span><span><b>Elegí el nivel.</b> “General” vale para todos. Si un nivel tiene otros horarios (por ejemplo, Jardín), tocá su botón y después <b>Usar una campana propia</b>: se copia la general para que la ajustes.</span></div>
+        <div><span class="call">2</span><span><b>Generar…</b> arma la grilla en un paso: hora de entrada, cantidad y duración de los módulos, y después de qué módulos van los recreos y el almuerzo.</span></div>
+        <div><span class="call">3</span><span>Corregí lo que haga falta y tocá <b>Guardar campana</b>. Los módulos se numeran solos.</span></div>
+      </div>
+      <div class="modal" style="margin-top:5mm">
+        <h4>Generar campana</h4>
+        <table class="l"><tr><td>Entrada</td><td><b>07:45</b></td><td>Módulos</td><td><b>8</b></td><td>Duración</td><td><b>40 min</b></td></tr>
+        <tr><td colspan="3">Recreos después del módulo</td><td colspan="3"><b>2, 4, 6</b> · 15 min</td></tr>
+        <tr><td colspan="3">Almuerzo después del módulo</td><td colspan="3"><b>(opcional)</b> · 45 min</td></tr></table>
+        <div class="tb" style="margin:2mm 0 0"><span class="sp"></span><span class="bt">Cancelar</span><span class="bt p">Generar</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="cols" style="margin-top:7mm">
+    <div class="tip"><b>Ojo:</b> si cambiás la cantidad de módulos cuando ya hay un horario armado, revisá la grilla. Las clases quedan en el mismo número de módulo, aunque ese módulo ahora tenga otra hora.</div>
+    <div class="note"><b>Módulos dobles:</b> son dos módulos seguidos <b>sin recreo en el medio</b>. Por eso la ubicación de los recreos define dónde puede ir un doble.</div>
+  </div>
+  <div class="foot"><span>Nexo · Horarios · Manual de uso</span><span>3</span></div>
+</section>
+
+<!-- ============ 4. AULAS Y MATERIAS + DOCENTES ============ -->
+<section class="page">
+  <div class="ph"><div class="n">2</div><div><h2>Aulas y materias</h2><p>Los catálogos que después se usan en el plan de estudios.</p></div></div>
+  <div class="cols">
+    <div class="scr"><div class="bar">Aulas y materias</div><div class="in">
+      <div class="tb"><b>Materias</b><span class="sp"></span><span class="bt p">+ Materia</span></div>
+      <table class="l">
+        <tr><td><span class="dot" style="background:#9cc0ea"></span>English</td><td class="lk n">Editar</td></tr>
+        <tr><td><span class="dot" style="background:#a9d49f"></span>Maths</td><td class="lk n">Editar</td></tr>
+        <tr><td><span class="dot" style="background:#f2c08e"></span>Science</td><td class="lk n">Editar</td></tr>
+        <tr><td><span class="dot" style="background:#f0d36b"></span>P.E.</td><td class="lk n">Editar</td></tr>
+      </table>
+      <div class="tb" style="margin-top:3mm"><b>Aulas especiales</b><span class="sp"></span><span class="bt p">+ Aula</span></div>
+      <table class="l"><tr><th>Aula</th><th>Tipo</th><th class="n">Cursos a la vez</th></tr>
+        <tr><td>Laboratorio</td><td>Laboratorio</td><td class="n">1</td></tr>
+        <tr><td>Patio cubierto</td><td>Gimnasio / Patio</td><td class="n">2</td></tr></table>
+    </div></div>
+    <div>
+      <ul class="dots">
+        <li><b>Materias:</b> nombre y color. El color es el que se ve en la grilla, así se reconoce cada materia de un vistazo.</li>
+        <li><b>Aulas especiales:</b> laboratorio, informática, gimnasio, arte, música, taller, externa u otra. <b>Cursos a la vez</b> indica cuántos cursos pueden usarla al mismo tiempo (un patio grande puede recibir 2).</li>
+        <li><b>Aula propia de cada curso:</b> tocá <b>Crear una por curso</b> y Nexo crea “Aula Junior 1A”, “Aula Junior 1B”, etc. Es opcional: si no se carga, no se controla el aula de las materias que se dan en el aula del curso.</li>
+      </ul>
+      <div class="tip" style="margin-top:3mm"><b>No se puede borrar</b> una materia que está en el plan de algún curso. Primero hay que quitarla de ese plan.</div>
+    </div>
+  </div>
+
+  <div class="ph" style="margin-top:9mm"><div class="n">3</div><div><h2>Docentes</h2><p>Quién da clase, con qué límites y cuándo puede.</p></div></div>
+  <div class="scr"><div class="bar">Docentes</div><div class="in">
+    <div class="tb"><span style="color:var(--mut)">Los límites son opcionales.</span><span class="sp"></span><span class="bt">Traer del personal…</span><span class="bt p">+ Docente</span></div>
+    <table class="l"><tr><th>Docente</th><th>Usuario</th><th class="n">Máx. h/día</th><th class="n">Máx. h/semana</th><th class="n">Máx. días</th><th class="n">Plan</th><th class="n">Ubicados</th><th>Disponibilidad</th><th></th></tr>
+      <tr><td><b>María Pérez</b></td><td>✓ vinculado</td><td class="n">6</td><td class="n">24</td><td class="n"></td><td class="n">22</td><td class="n">22</td><td class="lk">2 bloqueos · 1 preferencias</td><td class="lk">Editar</td></tr>
+      <tr><td><b>Luis Gómez</b></td><td>✓ vinculado</td><td class="n"></td><td class="n">18</td><td class="n">4</td><td class="n" style="color:var(--red);font-weight:700">20</td><td class="n">16</td><td class="lk">Puede siempre</td><td class="lk">Editar</td></tr>
+      <tr><td><b>Ana Ruiz</b></td><td><span style="color:var(--mut)">—</span></td><td class="n"></td><td class="n"></td><td class="n"></td><td class="n">8</td><td class="n">8</td><td class="lk">Puede siempre</td><td class="lk">Editar</td></tr></table>
+  </div></div>
+  <div class="cols" style="margin-top:4mm">
+    <ol class="st">
+      <li><b>Traer del personal…</b> agrega de una vez a los docentes que ya tienen usuario en Nexo, vinculados a su cuenta.</li>
+      <li><b>+ Docente</b> para alguien sin usuario (un profesor externo, por ejemplo).</li>
+      <li>En <b>Editar</b> se ponen los máximos: módulos por día, módulos por semana y días por semana.</li>
+    </ol>
+    <ul class="dots">
+      <li><b>Plan</b> en rojo: el plan de estudios le asigna más módulos que su máximo semanal.</li>
+      <li><b>Vinculado</b> significa que el docente puede ver su horario y cargar su propia disponibilidad.</li>
+      <li>Si se elimina un docente, sus materias quedan <b>vacantes</b> y se borra su disponibilidad.</li>
+    </ul>
+  </div>
+  <div class="foot"><span>Nexo · Horarios · Manual de uso</span><span>4</span></div>
+</section>
+
+<!-- ============ 5. DISPONIBILIDAD ============ -->
+<section class="page">
+  <div class="ph"><div class="n">3</div><div><h2>Disponibilidad de los docentes</h2><p>Se marcan solo las excepciones: por defecto, cada docente puede en todos los horarios.</p></div></div>
+  <div class="cols r">
+    <div class="scr"><div class="bar">Disponibilidad · María Pérez</div><div class="in">
+      <p style="color:var(--mut);margin-bottom:2mm">Tocá cada casillero: libre → prefiere evitar → no puede.</p>
+      <table class="g">
+        <tr><th class="tm"></th><th>Lunes</th><th>Martes</th><th>Miércoles</th><th>Jueves</th><th>Viernes</th></tr>
+        <tr><th class="tm">1° <small>07:45</small></th><td><div class="fr">Libre</div></td><td><div class="fr">Libre</div></td><td><div class="fr">Libre</div></td><td><div class="fr">Libre</div></td><td><div class="fr bl">No puede</div></td></tr>
+        <tr><th class="tm">2° <small>08:25</small></th><td><div class="fr">Libre</div></td><td><div class="fr">Libre</div></td><td><div class="fr">Libre</div></td><td><div class="fr">Libre</div></td><td><div class="fr bl">No puede</div></td></tr>
+        <tr><th class="tm">3° <small>09:20</small></th><td><div class="fr">Libre</div></td><td><div class="fr pf">Evitar</div></td><td><div class="fr">Libre</div></td><td><div class="fr">Libre</div></td><td><div class="fr">Libre</div></td></tr>
+        <tr><th class="tm">4° <small>10:00</small></th><td><div class="fr">Libre</div></td><td><div class="fr">Libre</div></td><td><div class="fr">Libre</div></td><td><div class="fr">Libre</div></td><td><div class="fr">Libre</div></td></tr>
+      </table>
+      <div class="tb" style="margin:2mm 0 0"><span class="sp"></span><span class="bt">Listo</span></div>
+    </div></div>
+    <div>
+      <h3 style="font-size:12pt;color:var(--t2);margin-bottom:3mm">Un toque, tres estados</h3>
+      <div class="legend">
+        <div><span class="fr" style="width:18mm;flex:none">Libre</span><span>Puede dar clase. Es lo normal; no hace falta marcarlo.</span></div>
+        <div><span class="fr pf" style="width:18mm;flex:none">Evitar</span><span><b>Prefiere no tenerlo.</b> El armado automático lo evita si hay otra opción.</span></div>
+        <div><span class="fr bl" style="width:18mm;flex:none">No puede</span><span><b>Bloqueado.</b> El armado automático nunca pone una clase ahí.</span></div>
+      </div>
+      <p style="margin-top:4mm">Cada toque pasa al estado siguiente y se guarda en el momento. Un cuarto toque vuelve a <b>Libre</b>.</p>
+      <p>Si el docente da clase en más de un nivel con campanas distintas, arriba aparecen botones para elegir el nivel.</p>
+    </div>
+  </div>
+  <div class="cols" style="margin-top:7mm">
+    <div class="box"><h3>¿Quién la carga?</h3><p><b>Dirección:</b> en <b>Docentes</b>, tocando el enlace de la columna Disponibilidad.</p><p><b>Cada docente vinculado:</b> desde su pestaña <b>Mi disponibilidad</b> (ver página 9). Conviene pedírselo antes de armar el horario.</p></div>
+    <div class="box"><h3>¿Y si alguien ya tiene clase en un “No puede”?</h3><p>Si se carga un bloqueo después de armado el horario, la clase queda en la grilla con <b>borde rojo</b>. En Publicar se avisa cuántas clases están en horarios que el docente marcó “no puede”.</p></div>
+  </div>
+  <div class="foot"><span>Nexo · Horarios · Manual de uso</span><span>5</span></div>
+</section>
+
+<!-- ============ 6. PLAN DE ESTUDIOS ============ -->
+<section class="page">
+  <div class="ph"><div class="n">4</div><div><h2>Plan de estudios</h2><p>Para cada curso: qué materias tiene, con quién y cuántos módulos por semana.</p></div></div>
+  <div class="rel">
+    <div class="scr"><div class="bar">Plan de estudios</div><div class="in">
+      <div class="tb"><span>Curso</span><span class="sel">Junior 3A</span><span class="sp"></span><span class="bt">Copiar plan de otro curso…</span><span class="bt p">+ Materia</span></div>
+      <p style="color:var(--mut);margin-bottom:1.5mm">Total del curso: <b style="color:var(--ink)">30</b> módulos por semana de 40 disponibles en la campana de Primaria.</p>
+      <table class="l"><tr><th>Materia</th><th>Docente</th><th class="n">Módulos</th><th class="n">Dobles</th><th>Aula</th><th class="n">Máx. por día</th><th class="n">Ubicados</th><th></th></tr>
+        <tr><td><span class="dot" style="background:#9cc0ea"></span>English</td><td>María Pérez</td><td class="n">10</td><td class="n">2</td><td>Aula del curso</td><td class="n">2</td><td class="n">10</td><td class="lk">Editar</td></tr>
+        <tr><td><span class="dot" style="background:#a9d49f"></span>Maths</td><td>Luis Gómez</td><td class="n">5</td><td class="n"></td><td>Aula del curso</td><td class="n">1</td><td class="n">5</td><td class="lk">Editar</td></tr>
+        <tr><td><span class="dot" style="background:#f2c08e"></span>Science</td><td>Ana Ruiz<br><small style="color:var(--mut)">con Luis Gómez</small></td><td class="n">3</td><td class="n">1</td><td>Laboratorio</td><td class="n">1</td><td class="n">1</td><td class="lk">Editar</td></tr>
+        <tr><td><span class="dot" style="background:#f0d36b"></span>P.E.</td><td><span style="color:var(--mut)">Vacante</span></td><td class="n">2</td><td class="n">1</td><td>Gimnasio / Patio</td><td class="n">1</td><td class="n">0</td><td class="lk">Editar</td></tr></table>
+    </div></div>
+    <span class="call" style="left:-3.5mm;top:9.5mm">1</span>
+    <span class="call" style="right:44mm;top:2mm">2</span>
+    <span class="call" style="left:-3.5mm;top:16.5mm">3</span>
+  </div>
+  <div class="cols" style="margin-top:5mm">
+    <div class="legend">
+      <div><span class="call">1</span><span>Elegí el <b>curso</b>.</span></div>
+      <div><span class="call">2</span><span><b>Copiar plan de otro curso</b> ahorra trabajo: Junior 3B puede copiar de 3A. Se agregan solo las materias que todavía no tiene, y se puede elegir si copia también los docentes.</span></div>
+      <div><span class="call">3</span><span>El <b>total</b> se compara con los módulos de la campana. Si lo supera, aparece en rojo <b>“supera la campana”</b>: no va a entrar todo.</span></div>
+    </div>
+    <div class="modal">
+      <h4>Agregar materia · Junior 3A</h4>
+      <table class="l">
+        <tr><td>Materia</td><td><span class="sel">English</span></td><td>Docente</td><td><span class="sel">María Pérez</span></td></tr>
+        <tr><td>Módulos por semana</td><td><b>10</b></td><td>De esos, dobles</td><td><b>2</b></td></tr>
+        <tr><td>Máx. bloques por día</td><td><b>2</b></td><td>Dónde se da</td><td><span class="sel">Aula del curso</span></td></tr>
+        <tr><td colspan="2">Pareja pedagógica (opcional)</td><td colspan="2"><span class="sel">varios docentes</span></td></tr>
+      </table>
+      <div class="tb" style="margin:2mm 0 0"><span class="sp"></span><span class="bt">Cancelar</span><span class="bt p">Guardar</span></div>
+    </div>
+  </div>
+  <h3 style="font-size:12pt;color:var(--t2);margin:6mm 0 2.5mm">Qué significa cada dato</h3>
+  <div class="cols">
+    <ul class="dots">
+      <li><b>Módulos por semana:</b> cuántos módulos tiene la materia en total.</li>
+      <li><b>Dobles:</b> cuántos de esos van de a dos seguidos. Ejemplo: <b>5 módulos con 2 dobles</b> = <span class="k">2+2</span> + <span class="k">1</span> suelto.</li>
+      <li><b>Máx. bloques por día:</b> cuántas veces puede aparecer la materia en un mismo día (un doble cuenta como un bloque).</li>
+    </ul>
+    <ul class="dots">
+      <li><b>Dónde se da:</b> en el aula del curso o en un aula especial. Si es especial, Nexo busca una libre de ese tipo.</li>
+      <li><b>Pareja pedagógica:</b> otro docente que está en la misma clase y a la misma hora. Se controla que tampoco tenga choques.</li>
+      <li><b>Vacante:</b> la materia se puede ubicar igual, y el docente se asigna después.</li>
+    </ul>
+  </div>
+  <div class="foot"><span>Nexo · Horarios · Manual de uso</span><span>6</span></div>
+</section>
+
+<!-- ============ 7. ARMAR EL HORARIO ============ -->
+<section class="page">
+  <div class="ph"><div class="n">5</div><div><h2>Armar el horario</h2><p>Pestaña Horario, vista “Por curso”, con el Borrador elegido. Dos formas que se combinan.</p></div></div>
+  <h3 style="font-size:12.5pt;color:var(--t2);margin-bottom:2.5mm">A. A mano, casillero por casillero</h3>
+  <div class="rel" style="display:grid;grid-template-columns:1fr 44mm;gap:3mm">
+    <div class="scr"><div class="bar">Horario</div><div class="in">
+      <div class="tb"><span class="seg"><span class="on">Por curso</span><span>Por docente</span><span>Por aula</span></span><span class="sel">Junior 3A</span><span class="seg"><span class="on">Borrador</span><span>Publicado</span></span><span class="sp"></span><span class="bt p">Armar automáticamente</span><span class="bt">Vaciar…</span><span class="bt">Imprimir</span></div>
+      <table class="g">
+        <tr><th class="tm"></th><th>Lunes</th><th>Martes</th><th>Miércoles</th><th>Jueves</th><th>Viernes</th></tr>
+        <tr><th class="tm">1°</th><td><div class="c fx" style="background:#dbe8f7"><b>English</b><small>M. Pérez</small></div></td><td><div class="slot ok">+</div></td><td><div class="c" style="background:#e3f1e0"><b>Maths</b><small>L. Gómez</small></div></td><td><div class="slot ok">+</div></td><td><div class="slot no">✕</div></td></tr>
+        <tr><th class="tm">2°</th><td><div class="slot ok">+</div></td><td><div class="slot sf">+</div></td><td><div class="slot ok">+</div></td><td><div class="slot ok">+</div></td><td><div class="slot no">✕</div></td></tr>
+        <tr class="br"><th class="tm"></th><td colspan="5">Recreo</td></tr>
+        <tr><th class="tm">3°</th><td><div class="c" style="background:#fbe9d7"><b>Science</b><small>A. Ruiz · Lab.</small></div></td><td><div class="slot ok">+</div></td><td><div class="slot ok">+</div></td><td><div class="slot no">✕</div></td><td><div class="slot ok">+</div></td></tr>
+      </table>
+    </div></div>
+    <div class="bank">
+      <h5>Para ubicar</h5><p style="color:var(--mut);margin-bottom:1.5mm">18 de 30 módulos ubicados</p>
+      <div class="bi on" style="--c:#9cc0ea"><b>English</b><small>María Pérez</small><span>faltan 6 (2 dobles)</span></div>
+      <div class="bi" style="--c:#f0d36b"><b>P.E.</b><small>Vacante · Gimnasio</small><span>faltan 2 (1 doble)</span></div>
+      <div class="bi done" style="--c:#a9d49f"><b>Maths</b><small>Luis Gómez</small><span>✓ completa</span></div>
+    </div>
+    <span class="call" style="right:2mm;top:15mm">1</span>
+    <span class="call" style="left:27mm;top:31mm">2</span>
+  </div>
+  <div class="cols" style="margin-top:3.5mm">
+    <div class="legend">
+      <div><span class="call">1</span><span>En <b>Para ubicar</b>, tocá la materia. Muestra cuántos módulos le faltan y cuántos de esos son dobles.</span></div>
+      <div><span class="call">2</span><span>Tocá el casillero donde va. Si quedan dobles pendientes y el módulo siguiente está libre, Nexo pregunta si lo ubica como doble.</span></div>
+    </div>
+    <div class="legend">
+      <div><span class="slot ok" style="width:8mm;flex:none">+</span><span><b>Verde:</b> libre, sin problemas.</span></div>
+      <div><span class="slot sf" style="width:8mm;flex:none">+</span><span><b>Amarillo:</b> se puede, pero avisa (supera un máximo o el docente marcó que no puede). Pide confirmación.</span></div>
+      <div><span class="slot no" style="width:8mm;flex:none">✕</span><span><b>No se puede:</b> el curso, el docente o el aula ya están ocupados. Pasá el mouse para ver el motivo.</span></div>
+    </div>
+  </div>
+
+  <h3 style="font-size:12.5pt;color:var(--t2);margin:6mm 0 2.5mm">B. Armar automáticamente</h3>
+  <div class="cols">
+    <div class="modal">
+      <h4>Armar automáticamente</h4>
+      <span class="rd">Solo Junior 3A</span><span class="rd">Todos los cursos de Primaria</span><span class="rd on">Todo el colegio</span>
+      <span class="cb">Antes, quitar lo ubicado automáticamente que no está fijado (rehacer)</span>
+      <div class="box" style="padding:2mm;margin-top:1.5mm;background:#f7faf9"><b>412 de 420</b> módulos ubicados · respetando las preferencias de los docentes.<br><span style="color:var(--mut)">No entraron: Junior 5B · P.E. (Vacante): 2 módulos …</span></div>
+      <div class="tb" style="margin:2mm 0 0"><span class="sp"></span><span class="bt">Cancelar</span><span class="bt p">Guardar en el borrador</span></div>
+    </div>
+    <div>
+      <ol class="st">
+        <li>Tocá <span class="k p">Armar automáticamente</span> y elegí el alcance: un curso, un nivel o todo el colegio.</li>
+        <li>Tocá <b>Armar</b>. En unos segundos prueba cientos de combinaciones y se queda con la mejor.</li>
+        <li>Revisá el resultado y tocá <b>Guardar en el borrador</b>. Si no te convence, cerrá sin guardar.</li>
+      </ol>
+      <div class="note" style="margin-top:2mm"><b>Nunca</b> mueve lo que ya está ubicado. <b>Siempre</b> respeta los “no puede”, los máximos, los dobles, el máximo por día y la capacidad de las aulas. <b>Trata</b> de evitar los “prefiere evitar”.</div>
+    </div>
+  </div>
+  <div class="foot"><span>Nexo · Horarios · Manual de uso</span><span>7</span></div>
+</section>
+
+<!-- ============ 8. AJUSTAR Y PUBLICAR ============ -->
+<section class="page">
+  <div class="ph"><div class="n">5</div><div><h2>Ajustar el borrador</h2><p>Tocar una clase de la grilla abre su ficha.</p></div></div>
+  <div class="cols">
+    <div class="modal">
+      <h4>English</h4>
+      <p style="margin-bottom:2mm">Junior 3A · Lunes · módulos 1° y 2°<br>Docente: <b>María Pérez</b><br>Aula: Aula Junior 3A · ubicada a mano · 📌 fijada</p>
+      <div class="tb" style="margin:0"><span class="bt">Soltar (el armado la puede mover)</span><span class="bt d">Quitar del horario</span><span class="sp"></span><span class="bt">Cerrar</span></div>
+    </div>
+    <ul class="dots">
+      <li><b>📌 Fijada:</b> el armado automático no la toca, ni siquiera al “rehacer”. Lo que se ubica a mano queda fijado solo.</li>
+      <li><b>Soltar / Fijar:</b> cambia ese estado. Soltá una clase si querés que el armado pueda moverla.</li>
+      <li><b>Quitar del horario:</b> la saca de la grilla y vuelve a <b>Para ubicar</b>.</li>
+    </ul>
+  </div>
+  <div class="cols" style="margin-top:5mm">
+    <div class="modal">
+      <h4>Vaciar el borrador</h4>
+      <span class="rd on">Solo lo ubicado automáticamente y no fijado</span><span class="rd">Todo lo que no está fijado</span><span class="rd">Todo (también lo fijado)</span>
+      <span class="cb on">Solo Junior 3A</span>
+      <div class="tb" style="margin:2mm 0 0"><span class="sp"></span><span class="bt">Cancelar</span><span class="bt p" style="background:var(--red);border-color:var(--red)">Vaciar</span></div>
+    </div>
+    <div>
+      <p><b>Vaciar…</b> sirve para empezar de nuevo sin perder lo importante. La opción más usada es la primera: borra lo que puso el armado automático y conserva todo lo fijado.</p>
+      <div class="tip"><b>Tranquilidad:</b> vaciar afecta solo al <b>borrador</b>. El horario publicado no cambia.</div>
+    </div>
+  </div>
+
+  <div class="ph" style="margin-top:9mm"><div class="n">6</div><div><h2>Publicar</h2><p>El último paso: el personal pasa a ver este horario.</p></div></div>
+  <div class="cols r">
+    <div class="scr"><div class="bar">Publicar</div><div class="in">
+      <div class="box" style="padding:2.5mm">
+        <b style="font-size:10pt">Borrador 2027</b>
+        <p style="margin:1mm 0"><b>412</b> de 420 módulos del plan ubicados. <span style="color:var(--red)">1 en horarios que el docente marcó “no puede”.</span></p>
+        <p style="color:var(--mut);margin-bottom:1.5mm">Cursos con módulos sin ubicar: Junior 5B.</p>
+        <span>Nota de la versión (opcional)</span><div class="sel" style="margin:.8mm 0 2mm;color:var(--mut)">Ej.: cambio de horario de Educación Física</div>
+        <div class="tb" style="margin:0"><span class="bt p">Publicar</span><span class="bt">Descartar cambios (volver al publicado)</span></div>
+      </div>
+      <table class="l" style="margin-top:2mm"><tr><th>Versión</th><th>Estado</th><th>Publicado</th><th>Nota</th></tr>
+        <tr><td>#3</td><td><span class="chip wr">Borrador</span></td><td>—</td><td></td></tr>
+        <tr><td>#2</td><td><span class="chip ok">Publicado</span></td><td>02/02/27 09:14</td><td>Versión inicial</td></tr>
+        <tr><td>#1</td><td><span class="chip ar">Archivado</span></td><td>20/12/26 18:02</td><td>Prueba</td></tr></table>
+    </div></div>
+    <div>
+      <ol class="st">
+        <li>Revisá el resumen: módulos ubicados, cursos incompletos y clases en horarios bloqueados.</li>
+        <li>Escribí una <b>nota</b> que explique el cambio (queda en el historial).</li>
+        <li>Tocá <span class="k p">Publicar</span> y confirmá. Si hay cursos incompletos, Nexo lo avisa antes.</li>
+      </ol>
+      <p style="margin-top:2mm"><b>Descartar cambios</b> vuelve el borrador a lo que está publicado. Sirve para deshacer una prueba que no funcionó.</p>
+      <p>En la pestaña Horario, el botón <b>Borrador / Publicado</b> permite comparar los dos.</p>
+    </div>
+  </div>
+  <div class="foot"><span>Nexo · Horarios · Manual de uso</span><span>8</span></div>
+</section>
+
+<!-- ============ 9. DOCENTES Y PREGUNTAS ============ -->
+<section class="page">
+  <div class="ph"><div class="n">👩‍🏫</div><div><h2>Para docentes y personal</h2><p>Consultar el horario y cargar la disponibilidad.</p></div></div>
+  <div class="cols r">
+    <div class="scr"><div class="bar">Horarios</div>
+      <div class="tabs"><span class="on">Horario</span><span>Mi disponibilidad</span></div>
+      <div class="in">
+        <div class="tb"><span class="seg"><span>Por curso</span><span class="on">Por docente</span><span>Por aula</span></span><span class="sel">María Pérez</span><span class="sp"></span><span class="bt">Imprimir</span></div>
+        <table class="g">
+          <tr><th class="tm"></th><th>Lunes</th><th>Martes</th><th>Miércoles</th><th>Jueves</th><th>Viernes</th></tr>
+          <tr><th class="tm">1°</th><td><div class="c" style="background:#dbe8f7"><b>English</b><small>Junior 3A</small></div></td><td><div class="c" style="background:#dbe8f7"><b>English</b><small>Junior 1B</small></div></td><td><div class="c" style="background:#dbe8f7"><b>English</b><small>Junior 3A</small></div></td><td></td><td><div class="fr bl">No puede</div></td></tr>
+          <tr><th class="tm">2°</th><td><div class="c" style="background:#dbe8f7"><b>English</b><small>Junior 3A</small></div></td><td></td><td><div class="c" style="background:#dbe8f7"><b>English</b><small>Junior 1A</small></div></td><td><div class="c" style="background:#dbe8f7"><b>English</b><small>Junior 3A</small></div></td><td><div class="fr bl">No puede</div></td></tr>
+        </table>
+        <p style="color:var(--mut);margin:1.5mm 0 0">Carga: <b style="color:var(--ink)">22</b> de 22 módulos del plan ubicados.</p>
+      </div>
+    </div>
+    <div>
+      <ul class="dots">
+        <li>Al entrar, el docente ve <b>su propio horario</b>, en la vista <b>Por docente</b>.</li>
+        <li>Puede cambiar a <b>Por curso</b> para ver los cursos que tiene asignados, o a <b>Por aula</b>.</li>
+        <li>Solo se ve el horario <b>publicado</b>. Mientras Dirección trabaja en el borrador, nada cambia para el personal.</li>
+        <li><b>Imprimir</b> abre una versión limpia de la grilla, lista para imprimir o guardar como PDF.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="box" style="margin-top:5mm"><h3>Mi disponibilidad</h3>
+    <p>Es la misma grilla de la página 5, pero de uno mismo. Tocá los casilleros en los que <b>no podés</b> (por ejemplo, porque trabajás en otro colegio) o que <b>preferís evitar</b>. Se guarda al instante y Dirección lo ve en su lista de docentes. Solo aparece si tu usuario está vinculado a la lista de docentes de Horarios.</p></div>
+
+  <h3 style="font-size:13pt;color:var(--t2);margin:6mm 0 0">Preguntas frecuentes</h3>
+  <div class="cols">
+    <dl class="faq">
+      <dt>El armado automático dejó módulos sin ubicar.</dt>
+      <dd>Abajo lista cuáles no entraron. Revisá en este orden: disponibilidad del docente, sus máximos, que el aula especial esté libre, y que la campana tenga lugar (y pares sin recreo para los dobles).</dd>
+      <dt>Un casillero sale ✕ y no entiendo por qué.</dt>
+      <dd>Pasá el mouse por encima: muestra el motivo (curso ocupado, docente con otra clase, aula sin lugar).</dd>
+      <dt>Cambié el docente de una materia.</dt>
+      <dd>En el borrador, sus clases ya ubicadas pasan al docente nuevo. Revisá que no le genere choques.</dd>
+    </dl>
+    <dl class="faq">
+      <dt>Quiero rehacer todo sin perder lo que acomodé a mano.</dt>
+      <dd>Armar automáticamente con <b>“rehacer”</b> marcado: borra solo lo automático no fijado y vuelve a armar.</dd>
+      <dt>Publiqué con un error.</dt>
+      <dd>Corregilo en el borrador y publicá de nuevo con una nota. La versión anterior queda archivada.</dd>
+      <dt>Un docente no ve su horario.</dt>
+      <dd>Tiene que estar <b>vinculado</b> a su usuario en Docentes → Editar, y el horario tiene que estar publicado.</dd>
+    </dl>
+  </div>
+  <div class="foot"><span>Nexo · Horarios · Manual de uso</span><span>9</span></div>
+</section>
+
+</body>
+</html>

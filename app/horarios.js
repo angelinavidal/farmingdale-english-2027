@@ -169,15 +169,24 @@
   }
   const reload = () => run(async () => { await load(); render(); });
   function tabs() {
-    const t = dir() ? [["grilla", "Horario"], ["plan", "Plan de estudios"], ["docentes", "Docentes"], ["campana", "Campana horaria"], ["catalogos", "Aulas y materias"], ["versiones", "Publicar"]]
-      : [["grilla", "Horario"], ...(H.d.me ? [["midisp", "Mi disponibilidad"]] : [])];
+    const t = dir() ? [["grilla", "Horario"], ["plan", "Plan de estudios"], ["docentes", "Docentes"], ["campana", "Campana horaria"], ["catalogos", "Aulas y materias"], ["versiones", "Publicar"], ["ayuda", "Ayuda"]]
+      : [["grilla", "Horario"], ...(H.d.me ? [["midisp", "Mi disponibilidad"]] : []), ["ayuda", "Ayuda"]];
     $("#hor-tabs").innerHTML = t.map(([k, l]) => `<button data-htab="${k}" class="${H.tab === k ? "active" : ""}">${l}</button>`).join("");
     $$("[data-htab]").forEach((b) => (b.onclick = () => { H.tab = b.dataset.htab; H.pick = null; render(); }));
   }
   function render() {
     tabs();
-    const f = { grilla, plan, docentes, campana, catalogos, versiones, midisp: () => dispEditor(H.d.me.id, true) }[H.tab] ?? grilla;
+    const f = { grilla, plan, docentes, campana, catalogos, versiones, midisp: () => dispEditor(H.d.me.id, true), ayuda }[H.tab] ?? grilla;
     f();
+  }
+
+  // ---------- ayuda: el manual de uso ilustrado ----------
+  function ayuda() {
+    $("#hor-main").innerHTML = `<div class="toolbar" style="margin:.8rem 0"><div><h2 style="margin:0">Manual de uso de Horarios</h2>
+        <span class="hint">Paso a paso, con pantallas de ejemplo.</span></div><div class="spacer"></div>
+        <a href="manual_horarios.pdf" download="Manual Horarios.pdf"><button>Descargar PDF</button></a>
+        <a href="manual_horarios.html" target="_blank" rel="noopener"><button>Abrir en otra pestaña</button></a></div>
+      <iframe src="manual_horarios.html" title="Manual de Horarios" style="width:100%;height:calc(100vh - 220px);min-height:560px;border:1px solid var(--line);border-radius:12px;background:#e9ecef"></iframe>`;
   }
 
   // ---------- grilla ----------
