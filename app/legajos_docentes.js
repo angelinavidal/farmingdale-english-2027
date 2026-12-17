@@ -266,7 +266,7 @@
         <div><h2>${esc(name(u, r))}</h2><span class="hint">DNI ${esc(r.dni ?? "sin cargar")} · ${esc(roleLabelOf(u) ?? "")}${r.position ? " · " + esc(r.position) : ""}${r.hire_date ? " · ingreso " + fdate(r.hire_date) : ""}</span></div>
         <span class="spacer"></span><span class="chip">${EMP[r.employment_status ?? "active"]}</span>${u.active ? "" : ' <span class="chip warn">sin acceso</span>'}</div>
         <div class="leg-head" style="margin-top:.8rem">${bar(pct(r))}</div></div>
-      <div class="leg-secs">${SECS.map((s, i) => `<button data-tsec="${i}" class="${i === T.sec ? "on" : ""}">${s}</button>`).join("")}</div>
+      <div class="leg-secs">${[0, 1, 7, 2, 3, 4, 5, 6].map((i) => `<button data-tsec="${i}" class="${i === T.sec ? "on" : ""}">${SECS[i]}</button>`).join("")}</div>
       <div class="leg-layout"><div id="td-body"></div><aside>
         <div class="panel"><h2>Resumen</h2>
           <p><b>${d.courses.length}</b> cursos asignados</p><p><b>${d.exams.length}</b> evaluaciones cargadas</p>
