@@ -297,11 +297,12 @@
       return e.replace(new RegExp(esc(q).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), (m) => `<mark>${m}</mark>`); };
     const draw = (total) => {
       $("#tm-list").innerHTML = `<p class="hint">${total} mensaje${total === 1 ? "" : "s"}${T.mq ? " encontrados" : ""}</p>` + table(["Fecha", "Tipo", "Asunto", "Familia / alumno", "Autor", "Mensaje"],
-        rows.map((m) => `<tr><td>${fdt(m.fecha)}</td><td>${esc(m.tipo)}</td><td>${hi(m.asunto)}</td><td>${hi(m.familia ?? "")}${m.alumno ? "<br><span class=hint>" + hi(m.alumno) + "</span>" : ""}</td>
+        rows.map((m) => `<tr class="clickable" data-open-conv="${m.conversation_id}" title="Abrir en Mensajes"><td>${fdt(m.fecha)}</td><td>${esc(m.tipo)}</td><td>${hi(m.asunto)}</td><td>${hi(m.familia ?? "")}${m.alumno ? "<br><span class=hint>" + hi(m.alumno) + "</span>" : ""}</td>
           <td>${m.propio ? "<b>" + hi(m.autor) + "</b>" : hi(m.autor)}</td><td style="white-space:pre-wrap;max-width:32rem">${hi(String(m.mensaje ?? "").slice(0, 600))}</td></tr>`),
         T.mq ? "Ningún mensaje coincide con la búsqueda." : "No participa en ninguna conversación.")
         + (rows.length < total ? '<p><button id="tm-more">Ver 50 más</button></p>' : "");
       $("#tm-more")?.addEventListener("click", () => run(() => load(true)));
+      $$("[data-open-conv]").forEach((tr) => (tr.onclick = () => abrirEnMensajes(u, tr.dataset.openConv)));
     };
     const load = async (more) => {
       off = more ? off + 50 : 0;
@@ -310,6 +311,25 @@
     };
     $("#tm-q").oninput = (e) => { clearTimeout(timer); timer = setTimeout(() => { T.mq = e.target.value; run(() => load(false)); }, 350); };
     run(() => load(false));
+  }
+
+  // Abre la conversación en Mensajes y deja un botón flotante para volver a este legajo, en la misma pestaña.
+  function abrirEnMensajes(u, conv) {
+    const back = { id: u.id, self: T.self, name: name(u, cache?.recs?.[u.id]) };
+    window.NXNAV.navigate("mensajes", { conv });
+    $("#td-return")?.remove();
+    const b = document.createElement("div");
+    b.id = "td-return";
+    b.style.cssText = "position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:60;display:flex;gap:.4rem;background:#fff;border:1px solid var(--line);border-radius:999px;padding:.35rem .5rem;box-shadow:0 6px 20px rgba(0,0,0,.18)";
+    b.innerHTML = `<button class="primary" id="td-return-go">← Volver al legajo de ${esc(back.name)}</button><button id="td-return-x" title="Quitar">✕</button>`;
+    document.body.append(b);
+    $("#td-return-x").onclick = () => b.remove();
+    $("#td-return-go").onclick = () => {
+      b.remove(); T.sec = 7;
+      if (back.self) return window.LEGDOC.enterSelf(true);
+      T.who = "doc"; T.id = back.id; T.self = false; T.backStudent = null; legCache = { id: null, at: 0, d: null };
+      window.NXNAV.navigate("f:fam");
+    };
   }
 
   // Panel "Docentes del curso" en el legajo del alumno (lo llama legajos.js).
