@@ -62,7 +62,7 @@
         <label>Materia o clase<input id="df-subj" maxlength="80" placeholder="Ej.: Inglés, recreo"></label>
       </div>
       <label>Gravedad<select id="df-sev"><option value="leve">Leve</option><option value="moderada">Moderada</option><option value="grave">Grave</option></select></label>
-      <label>Qué ocurrió<textarea id="df-desc" rows="4" maxlength="2000" placeholder="Describí el hecho con objetividad: qué pasó, cuándo y con quién."></textarea></label>
+      <label>Qué ocurrió<textarea id="df-desc" data-draft="disc:${s.id}" rows="4" maxlength="2000" placeholder="Describí el hecho con objetividad: qué pasó, cuándo y con quién."></textarea></label>
       <label class="check" style="display:flex;gap:.4rem;align-items:center;margin:.5rem 0"><input type="checkbox" id="df-notify" checked> Avisar a la familia por Mensajes</label>
       <p style="display:flex;gap:.5rem;justify-content:flex-end"><button data-close>Cancelar</button><button class="primary" id="df-save">Registrar</button></p>`,
     (m, close) => {
@@ -83,6 +83,7 @@
         if (!desc) { toast("Describí lo ocurrido."); return $("#df-desc", m).focus(); }
         check(await sb.rpc("discipline_add", { p_student: s.id, p_kind: kind, p_severity: $("#df-sev", m).value, p_occurred: $("#df-date", m).value || null,
           p_subject: $("#df-subj", m).value, p_description: desc, p_notify: $("#df-notify", m).checked }));
+        window.NXNET?.clearDraft("disc:" + s.id);
         close();
         toast(kind === "amonestacion" && !isDir ? "Amonestación propuesta. Dirección la va a revisar." : "Falta registrada");
         after?.();
@@ -197,7 +198,7 @@
       ${definitive ? `<p style="background:#fdecea;padding:.6rem .8rem;border-radius:8px">El alumno queda suspendido de manera definitiva y su matriculación para el próximo año queda <b>sujeta a la aprobación expresa del director del área</b> (pestaña Rematriculación).</p>`
         : `<div style="display:grid;grid-template-columns:1fr 1fr;gap:.6rem"><label>Días<input id="ds-days" type="number" min="1" max="30" value="${cfg.suspension_days}"></label>
            <label>Desde<input id="ds-from" type="date" value="${today()}"></label></div>`}
-      <label>Observaciones<textarea id="ds-note" rows="3" maxlength="2000" placeholder="Opcional: se agrega al registro y al aviso a la familia."></textarea></label>
+      <label>Observaciones<textarea id="ds-note" data-draft="susp:${p.student_id}" rows="3" maxlength="2000" placeholder="Opcional: se agrega al registro y al aviso a la familia."></textarea></label>
       <label class="check" style="display:flex;gap:.4rem;align-items:center;margin:.5rem 0"><input type="checkbox" id="ds-notify" checked> Avisar a la familia por Mensajes</label>
       <p style="display:flex;gap:.5rem;justify-content:flex-end"><button data-close>Cancelar</button><button class="primary" id="ds-save">${definitive ? "Aplicar suspensión definitiva" : "Suspender"}</button></p>`,
     (m, close) => {
@@ -205,6 +206,7 @@
         if (definitive && !confirm(`¿Aplicar la suspensión definitiva a ${p.full_name}?`)) return;
         check(await sb.rpc("discipline_suspend", { p_student: p.student_id, p_days: definitive ? null : Number($("#ds-days", m).value) || cfg.suspension_days,
           p_starts: definitive ? today() : $("#ds-from", m).value || today(), p_definitive: definitive, p_note: $("#ds-note", m).value, p_notify: $("#ds-notify", m).checked }));
+        window.NXNET?.clearDraft("susp:" + p.student_id);
         close(); toast(definitive ? "Suspensión definitiva aplicada" : "Suspensión registrada"); render();
       });
     });

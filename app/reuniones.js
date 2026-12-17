@@ -55,7 +55,7 @@
         ${st.kid ? (withSlots.length ? `<label>¿Con quién?<select id="reu-staff"><option value="">Elegí…</option>${withSlots.map((d) => `<option value="${d.staff}" ${d.staff === st.staff ? "selected" : ""}>${esc(d.full_name)} · ${esc(d.areas)}</option>`).join("")}</select></label>`
           : `<p class="reu-empty">Los directivos del área todavía no cargaron horarios para recibir a las familias. Podés escribirles por Mensajes.</p>`) : ""}
         ${st.staff ? `<label>Motivo de la reunión <small class="pt-muted">(obligatorio: lo lee el directivo antes de recibirte)</small>
-          <textarea id="reu-why" rows="4" maxlength="600" placeholder="Contá brevemente de qué querés hablar">${esc(st.reason)}</textarea></label>
+          <textarea id="reu-why" data-draft="reu:why:${st.kid}" rows="4" maxlength="600" placeholder="Contá brevemente de qué querés hablar">${esc(st.reason)}</textarea></label>
           <button class="primary" id="reu-next" disabled>Ver horarios disponibles</button>` : ""}`;
       $("#reu-kid", m.body)?.addEventListener("change", (e) => { st.kid = e.target.value || null; st.staff = null; st.dirs = []; run(paint); });
       $("#reu-staff", m.body)?.addEventListener("change", (e) => { st.staff = e.target.value || null; run(paint); });
@@ -80,6 +80,7 @@
         const [day, start] = b.dataset.slot.split("|");
         if (!confirm(`¿Reservar el ${longDay(day)} a las ${hm(start)} h con ${dir?.full_name ?? "Dirección"}?`)) return;
         check(await sb.rpc("meeting_book", { p_student: st.kid, p_staff: st.staff, p_day: day, p_start: start, p_reason: st.reason.trim() }));
+        window.NXNET?.clearDraft("reu:why:");
         m.close(); toast("Reunión reservada"); done?.();
       })));
     };
@@ -125,12 +126,13 @@
     if (!mt) return;
     const m = modal("Cancelar la reunión", `<p><b>${esc(longDay(mt.day))} · ${hm(mt.start_time)} h</b> · ${esc(mt.student_name)}<br><span class="pt-muted">Pidió: ${esc(mt.requester_name)} · Motivo: ${esc(mt.reason)}</span></p>
       <label>Mensaje para la familia <small class="pt-muted">(va en el aviso de cancelación que les llega por Mensajes)</small>
-        <textarea id="reu-note" rows="5" maxlength="1000" placeholder="Por ejemplo: Tuve que cancelar por una reunión de equipo. Les propongo vernos el jueves a las 10; pueden reservar ese horario desde el portal."></textarea></label>
+        <textarea id="reu-note" data-draft="reu:cancel:${mt.id}" rows="5" maxlength="1000" placeholder="Por ejemplo: Tuve que cancelar por una reunión de equipo. Les propongo vernos el jueves a las 10; pueden reservar ese horario desde el portal."></textarea></label>
       <p class="pt-muted" style="font-size:.85rem">Al aviso se agrega que pueden reservar otro horario desde el Inicio del portal.</p>
       <div class="reu-bar"><button data-x>Volver</button><button class="danger" id="reu-cancel-ok">Cancelar la reunión y avisar</button></div>`);
     const ta = $("#reu-note", m.body); ta.focus();
     $("#reu-cancel-ok", m.body).onclick = () => run(async () => {
       check(await sb.rpc("meeting_cancel", { p_id: mt.id, p_note: ta.value.trim() || null }));
+      window.NXNET?.clearDraft("reu:cancel:" + mt.id);
       m.close(); toast("Reunión cancelada: la familia recibió el aviso"); agenda();
     });
   }

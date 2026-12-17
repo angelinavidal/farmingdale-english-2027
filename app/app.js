@@ -749,6 +749,12 @@ addEventListener("resize", () => fitPlanFrame());
 async function flushPlan() {
   try { await $("#plan-frame").contentWindow?.FD_FLUSH?.(); } catch { /* sin planificación abierta */ }
 }
+// Cortes de internet: lo que la planificación no pudo guardar se reintenta solo al volver la conexión (y cada 20 s),
+// y si se intenta cerrar la página con cambios sin guardar, el navegador pregunta antes.
+const planUnsaved = () => { try { return /^Not saved|^Saving/.test($("#plan-frame")?.contentDocument?.getElementById("saved")?.textContent ?? ""); } catch { return false; } };
+addEventListener("online", () => planUnsaved() && flushPlan());
+setInterval(() => { if (planUnsaved() && navigator.onLine !== false) flushPlan(); }, 20000);
+addEventListener("beforeunload", (e) => { if (planUnsaved() || (window.NXNET?.pending().length ?? 0)) { e.preventDefault(); e.returnValue = ""; } });
 // Botones de navegación: "Entrar" en las tarjetas del hub y "← Inicio" en cada módulo.
 document.addEventListener("click", async (e) => {
   const g = e.target.closest("[data-enter],[data-go]"); if (!g) return;
