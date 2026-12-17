@@ -149,7 +149,7 @@
     const m = document.createElement("div");
     m.className = "msg-modal";
     m.innerHTML = `<div class="msg-modal-box" style="width:min(960px,100%)"><div class="toolbar" style="justify-content:space-between;align-items:center">
-      <h3 style="margin:0">${esc(AREA[tab] ?? tab)} · ${fdate(day)}</h3><button type="button" class="ghost" data-close>Cerrar</button></div>
+      <h3 style="margin:0">${esc(AREA[tab] ?? tab)} · ${fdate(day)}</h3><button type="button" data-close>Cerrar</button></div>
       <div data-body><p class="hint">Cargando…</p></div></div>`;
     document.body.appendChild(m);
     m.addEventListener("click", (e) => { if (e.target === m || e.target.closest("[data-close]")) m.remove(); });
