@@ -387,15 +387,24 @@
     const day = now.toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long" });
     const term = window.CAL?.label(true) ?? "";
     const favs = favorites().filter((k) => target(k));
+    // Disciplina: solo aparece si Dirección tiene decisiones pendientes (se completa después de pintar).
+    const discBtn = S.profile?.role === "direccion" && target("disciplina") && window.DISC ? `<button data-disc-go hidden><span class="nx-tile t5">${ic("disciplina")}</span><span><b>Decisiones de disciplina</b><small id="nx-disc-sub">Sanciones y rematriculaciones por resolver</small></span><em id="nx-disc">…</em></button>` : "";
     home.innerHTML = `
       <div class="nx-hello"><div><h1>${hi}${first ? ", " + esc(first) : ""}</h1><p>${esc(day[0].toUpperCase() + day.slice(1))}${term ? " · " + esc(term) : ""}</p></div><div class="nx-actions">${actionsHtml("hub")}</div></div>
       <div class="nx-sect">Favoritos</div>${favs.length ? `<div class="nx-recent">${favs.map((k) => `<button data-nav="${k}">${ic(k.startsWith("f:") ? k.slice(2) : k)}<b>${esc(labelOf(k))}</b><svg viewBox="0 0 24 24" aria-hidden="true">${P.right}</svg></button>`).join("")}</div>` : '<p class="nx-hint">Tocá la ☆ al lado del título de cualquier sección para tenerla acá y arriba del menú.</p>'}
       ${rec.length ? `<div class="nx-sect">Seguir donde estabas</div><div class="nx-recent">${rec.map((k) => `<button data-nav="${k}">${ic(k.startsWith("f:") ? k.slice(2) : k)}<b>${esc(labelOf(k))}</b><svg viewBox="0 0 24 24" aria-hidden="true">${P.right}</svg></button>`).join("")}</div>` : ""}
-      ${target("mensajes") ? `<div class="nx-sect">Para atender</div><div class="nx-todo"><button data-nav="mensajes"><span class="nx-tile t2">${ic("mensajes")}</span><span><b>Mensajes sin leer</b><small>Familias y personal del colegio</small></span><em id="nx-unread">…</em></button>${S.profile?.role === "familia" ? "" : `<button data-late-go><span class="nx-tile t5">${ic("mensajes")}</span><span><b>Familias esperando respuesta</b><small>Mensajes sin responder hace más de 24 h hábiles</small></span><em id="nx-late">…</em></button>`}${S.profile?.role === "direccion" ? `<button data-flags-go><span class="nx-tile t5">${ic("mensajes")}</span><span><b>Mensajes marcados para revisar</b><small>Detectados por la IA o marcados por el personal</small></span><em id="nx-flags">…</em></button>` : ""}</div>` : ""}
+      ${target("mensajes") || discBtn ? `<div class="nx-sect">Para atender</div><div class="nx-todo">${discBtn}${target("mensajes") ? `<button data-nav="mensajes"><span class="nx-tile t2">${ic("mensajes")}</span><span><b>Mensajes sin leer</b><small>Familias y personal del colegio</small></span><em id="nx-unread">…</em></button>${S.profile?.role === "familia" ? "" : `<button data-late-go><span class="nx-tile t5">${ic("mensajes")}</span><span><b>Familias esperando respuesta</b><small>Mensajes sin responder hace más de 24 h hábiles</small></span><em id="nx-late">…</em></button>`}${S.profile?.role === "direccion" ? `<button data-flags-go><span class="nx-tile t5">${ic("mensajes")}</span><span><b>Mensajes marcados para revisar</b><small>Detectados por la IA o marcados por el personal</small></span><em id="nx-flags">…</em></button>` : ""}` : ""}</div>` : ""}
       <div class="nx-sect">Todas tus secciones</div><div class="nx-areas">${areas}</div>`;
     $$("[data-nav]", home).forEach((b) => (b.onclick = () => navigate(b.dataset.nav)));
     $("[data-late-go]", home)?.addEventListener("click", () => { window.MSG?.showLate(); navigate("mensajes"); });
     $("[data-flags-go]", home)?.addEventListener("click", () => { window.MSG?.showFlags(); navigate("mensajes"); });
+    const dg = $("[data-disc-go]", home);
+    if (dg) window.DISC.pendingCount().then((c) => {
+      if (!c.n || !dg.isConnected) return;
+      dg.hidden = false; dg.classList.add("late"); $("#nx-disc").textContent = c.n;
+      $("#nx-disc-sub").textContent = [c.sanciones && `${c.sanciones} sanci${c.sanciones === 1 ? "ón" : "ones"}`, c.rematricula && `${c.rematricula} rematriculaci${c.rematricula === 1 ? "ón" : "ones"}`].filter(Boolean).join(" · ") + " por resolver";
+      dg.onclick = () => { window.DISC.openTab(c.sanciones ? "pend" : "rem"); navigate("disciplina"); };
+    });
     bindActions($(".nx-actions", home));
     paintUnread();
   }
