@@ -145,6 +145,7 @@
   // ---------- sección Disciplina ----------
   async function enter() {
     show("disc"); paintWho();
+    window.scrollTo(0, 0);
     await run(async () => { await Promise.all([settings(), staffNames()]); render(); });
   }
   function tabs() {
@@ -296,5 +297,13 @@
     window.LEG.openDisciplina(s.id);
   }
 
-  window.DISC = { form, legajoTab, enter, canRegister: (courseId) => ["direccion", "preceptoria"].includes(role()) || (role() === "docente" && (S.access ?? []).some((a) => a.course_id === courseId && a.can_edit)) };
+  // Para el inicio de Dirección: decisiones pendientes (sanciones y rematriculaciones).
+  async function pendingCount() {
+    const [p, h] = await Promise.all([sb.rpc("discipline_pending").then((r) => r.data ?? [], () => []),
+      sb.from("reenrollment_holds").select("id", { count: "exact", head: true }).eq("status", "pendiente").then((r) => r.count ?? 0, () => 0)]);
+    return { n: p.length + h, sanciones: p.length, rematricula: h };
+  }
+  const openTab = (t) => { D.tab = t; };
+
+  window.DISC = { form, legajoTab, enter, pendingCount, openTab, canRegister: (courseId) => ["direccion", "preceptoria"].includes(role()) || (role() === "docente" && (S.access ?? []).some((a) => a.course_id === courseId && a.can_edit)) };
 })();
