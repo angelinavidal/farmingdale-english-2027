@@ -150,10 +150,10 @@
     bar.hidden = side.hidden;
     const tabs = [["hub", "Inicio"], ["mensajes", "Mensajes"], ["f:asis", "Asistencia"], ["f:fam", "Legajos"]].filter(([k]) => target(k));
     const open = document.body.classList.contains("side-drawer");
-    bar.innerHTML = tabs.map(([k, l]) => `<button data-tab="${k}" class="${!open && active === k ? "on" : ""}">${ic(k.startsWith("f:") ? k.slice(2) : k)}<span>${l}</span>${k === "mensajes" ? '<em class="nx-tb-badge" data-unread hidden></em>' : ""}</button>`).join("")
-      + `<button data-tab="menu" class="${open ? "on" : ""}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Menú</span></button>`;
-    $$("[data-tab]", bar).forEach((b) => (b.onclick = () => {
-      const k = b.dataset.tab;
+    bar.innerHTML = tabs.map(([k, l]) => `<button data-tb="${k}" class="${!open && active === k ? "on" : ""}">${ic(k.startsWith("f:") ? k.slice(2) : k)}<span>${l}</span>${k === "mensajes" ? '<em class="nx-tb-badge" data-unread hidden></em>' : ""}</button>`).join("")
+      + `<button data-tb="menu" class="${open ? "on" : ""}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Menú</span></button>`;
+    $$("[data-tb]", bar).forEach((b) => (b.onclick = () => {
+      const k = b.dataset.tb;
       if (k === "menu") { document.body.classList.toggle("side-drawer"); return paintTabbar(); }
       document.body.classList.remove("side-drawer");
       if (k === "mensajes") return (location.href = "mensajes.html");   // la bandeja pensada para el teléfono
