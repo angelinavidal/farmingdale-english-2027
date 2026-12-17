@@ -713,7 +713,7 @@
         <td class="name">${esc(s.full_name)}</td>
         <td><span class="chip ${REP_CLS[status]}">${REP[status]}</span>${r?.review_comment && status === "Changes requested" ? `<div class="hint">Dirección: “${esc(r.review_comment)}”</div>` : ""}
           ${r?.delivered_at ? `<div class="hint">Entregado ${fmtTs(r.delivered_at)}</div>` : ""}</td>
-        <td>${canWrite ? `<textarea data-comment rows="2" maxlength="3000" placeholder="Comentario del mes…">${esc(r?.comment)}</textarea>` : esc(r?.comment) || '<span class="muted">—</span>'}</td>
+        <td>${canWrite ? `<textarea data-comment data-draft="rep:${m}:${s.id}" rows="2" maxlength="3000" placeholder="Comentario del mes…">${esc(r?.comment)}</textarea>` : esc(r?.comment) || '<span class="muted">—</span>'}</td>
         <td class="num">${num(mTot(s.id))}</td>
         ${staff ? `<td>${shareCell(s)}</td>` : ""}
         <td class="row-actions">
@@ -736,7 +736,7 @@
       const ta = $("[data-comment]", tr);
       if (ta) ta.onchange = () => run(async () => {
         if (r?.status === "Approved" && !dir && !confirm("Este informe ya está aprobado. Si lo cambiás, vuelve a revisión de Dirección. ¿Seguir?")) { ta.value = r.comment ?? ""; return; }
-        R[sid] = await save(sid, { comment: ta.value.trim() || null }); toast("Comentario guardado");
+        R[sid] = await save(sid, { comment: ta.value.trim() || null }); window.NXNET?.clearDraft("rep:" + m + ":" + sid); toast("Comentario guardado");
         if (r?.status === "Approved" && !dir) renderFam();
       });
       $("[data-view]", tr)?.addEventListener("click", () => { F.repOpen = sid; renderFam(); });
