@@ -202,7 +202,7 @@ const subjectName = (id) => (S.allSubjects ?? S.subjects).find((s) => s.id === i
 const avgSubjects = () => S.subjects.filter((s) => s.in_official_avg);
 
 function show(view) {
-  for (const v of ["login", "password", "pending", "hub", "super", "plan", "admin", "app", "fam", "portal", "actos", "adm", "leg", "hor"]) $("#view-" + v).hidden = v !== view;
+  for (const v of ["login", "password", "pending", "hub", "super", "plan", "admin", "app", "fam", "portal", "actos", "adm", "leg", "hor", "disc"]) $("#view-" + v).hidden = v !== view;
 }
 
 // ---------- usuarios sin email ----------
@@ -380,7 +380,7 @@ function showViewAsBar() {
 function paintWho() {
   const name = S.profile?.full_name || S.profile?.email || "";
   const role = S.isSuper ? "Super Administrador" : S.customRole?.name ?? ROLE_LABEL[S.profile?.role] ?? "";
-  for (const p of ["", "super-", "hub-", "plan-", "admin-", "fam-", "actos-", "adm-", "leg-", "hor-"]) {
+  for (const p of ["", "super-", "hub-", "plan-", "admin-", "fam-", "actos-", "adm-", "leg-", "hor-", "disc-"]) {
     $("#" + p + "who-name").textContent = name;
     $("#" + p + "who-role").textContent = role;
   }
@@ -433,7 +433,7 @@ async function loadSections() {
 // Una sección se ve si el Super Administrador la dejó habilitada y, con rol personalizado, si el rol la incluye.
 // Las tarjetas de Castellano (036) se ven solo si el rol personalizado las incluye (las elige el Super Administrador).
 const ES_SECTIONS = ["familias_es", "admin_es", "eval_es", "plan_es"];
-window.sectionOn = (key) => !!S.isSuper || (S.sections?.[key] !== false && (ES_SECTIONS.includes(key)
+window.sectionOn = (key) => !!S.isSuper || (key === "disciplina" ? S.sections?.disciplina !== false : S.sections?.[key] !== false && (ES_SECTIONS.includes(key)
   ? (S.customRole?.sections ?? []).includes(key)
   : (!S.customRole || (S.customRole.sections ?? []).includes(key))));
 // ---------- Ciclo lectivo y trimestres (Ajustes · migración 057) ----------
@@ -495,6 +495,7 @@ const roleSections = (role) => ({
   actos: !!S.actAccess && !["impresion", "familia"].includes(role),
   admisiones: ["direccion", "preceptoria"].includes(role), vacantes: ["direccion", "preceptoria"].includes(role),
   horarios: ["direccion", "docente", "consulta", "preceptoria"].includes(role),
+  disciplina: ["direccion", "preceptoria"].includes(role),
 });
 function paintHubCards() {
   const allowed = roleSections(S.profile?.role);
@@ -771,6 +772,7 @@ function goSection(target) {
   else if (target === "mensajes" && role !== "impresion") enterFam("msg", hubDept());
   else if (target === "actos" && S.actAccess && role !== "impresion") window.ACTOS.enter();
   else if (target === "horarios" && roleSections(role).horarios) window.HOR.enter();
+  else if (target === "disciplina" && roleSections(role).disciplina && window.DISC) window.DISC.enter();
   else if (target === "admisiones" && ["direccion", "preceptoria"].includes(role)) window.ADM.enter("adm");
   else if (target === "vacantes" && ["direccion", "preceptoria"].includes(role)) window.ADM.enter("vac");
   else if (target === "admin") enterAdmin();
@@ -1745,15 +1747,17 @@ function exportRcCsv() {
 async function renderAlumnos() {
   if (S.ficha && S.students.some((s) => s.id === S.ficha)) return renderFicha(S.ficha);
   const st = S.students;
+  const disc = !!window.DISC?.canRegister(S.course);
   main().innerHTML = `
     <div class="toolbar"><div><h2>${esc(courseName(S.course))} · ${activeStudents().length} alumnos</h2>
       <div class="hint">Tocá un alumno para ver su ficha con todas sus notas.${isDir() ? " Los alumnos nuevos se agregan desde Admisiones → Matricular." : ""}</div></div><div class="spacer"></div>
       </div>
     <div class="table-wrap"><table>
-      <thead><tr><th>#</th><th>Apellido, Nombre</th><th class="num" title="Alumnos configurados: hacen el Tema 2 en los exámenes con dos temas">Tema 2</th>${isDir() ? "<th></th>" : ""}</tr></thead>
+      <thead><tr><th>#</th><th>Apellido, Nombre</th><th class="num" title="Alumnos configurados: hacen el Tema 2 en los exámenes con dos temas">Tema 2</th>${disc ? "<th></th>" : ""}${isDir() ? "<th></th>" : ""}</tr></thead>
       <tbody>${st.map((s, i) => `<tr class="clickable ${s.active ? "" : "inactive"}" data-ficha="${s.id}"><td class="idx">${i + 1}</td><td>${esc(s.full_name)}</td>
         <td class="num">${isDir() ? `<label class="check" style="justify-content:center;margin:0" title="Configurado: hace el Tema 2"><input type="checkbox" data-cfg="${s.id}" ${s.configured ? "checked" : ""}></label>`
           : s.configured ? '<span class="chip cfg-chip">Configurado</span>' : ""}</td>
+        ${disc ? `<td class="num"><button class="link" data-disc="${s.id}" title="Registrar una falta de disciplina">⚠ Falta</button></td>` : ""}
         ${isDir() ? `<td class="num"><button class="link" data-toggle="${s.id}">${s.active ? "Dar de baja" : "Reactivar"}</button></td>` : ""}</tr>`).join("")}</tbody>
     </table></div>
     <p class="hint">Tema 2: ${isDir() ? "marcá a los alumnos configurados; en los exámenes con dos temas el sistema les asigna el Tema 2 solo (las docentes lo ven, no lo cambian)." : "los alumnos configurados por Dirección hacen el Tema 2 en los exámenes con dos temas."}</p>`;
@@ -1777,6 +1781,7 @@ async function renderAlumnos() {
     }));
   });
   $$("tr[data-ficha]").forEach((tr) => tr.addEventListener("click", () => { S.ficha = tr.dataset.ficha; render(); }));
+  $$("[data-disc]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); window.DISC.form(S.students.find((x) => x.id === b.dataset.disc)); }));
 }
 
 // Ficha del alumno: notas trimestrales y nota oficial de los 3 trimestres,
@@ -1818,6 +1823,7 @@ async function renderFicha(id) {
       <button id="f-next" ${next ? "" : "disabled"}>Siguiente ›</button>
       <div class="spacer"></div>
       ${window.MSG?.composeFor && ["direccion", "preceptoria", "docente"].includes(S.profile?.role) && sectionOn("mensajes") ? `<button class="primary" id="f-write">✉ Escribir a la familia</button>` : ""}
+      ${window.DISC?.canRegister(s.course_id) ? `<button id="f-disc">⚠ Registrar falta</button>` : ""}
       <button onclick="window.print()">Imprimir ficha</button>
     </div>
     <div class="panel">
@@ -1846,6 +1852,7 @@ async function renderFicha(id) {
     render();
   };
   $("#f-write")?.addEventListener("click", () => window.MSG.composeFor({ course: s.course_id, student: s.id }));
+  $("#f-disc")?.addEventListener("click", () => window.DISC.form(s));
   $("#f-prev").onclick = () => { S.ficha = prev.id; render(); };
   $("#f-next").onclick = () => { S.ficha = next.id; render(); };
   window.scrollTo(0, 0);
