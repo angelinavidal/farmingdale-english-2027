@@ -1521,3 +1521,21 @@ label.inline-lbl > select { margin-top: 0; width: auto; }
 .sn-fold.shut svg { transform: rotate(-90deg); }
 .sn-fold em { font-style: normal; font-size: 10.5px; background: rgba(0,0,0,.06); border-radius: 999px; padding: 0 .4rem; }
 body.side-mini .sn-fold { display: none; }
+
+/* Mensajes en pantalla angosta (portal de familias en el celular): una sola columna que no se estira
+   con el texto, ellipsis en cada línea y el color del texto (en iPhone los botones vienen en azul). */
+.msg-wrap.narrow { grid-template-columns: minmax(0, 1fr); }
+.msg-wrap.narrow .msg-side, .msg-wrap.narrow .msg-main { min-width: 0; }
+.msg-item { color: var(--text); -webkit-tap-highlight-color: transparent; }
+.msg-item .msg-subj { color: var(--text); }
+@media (max-width: 640px) {
+  #portal-main { padding: .6rem 10px 5.5rem; }
+  #portal-main .msg-wrap { border-radius: 12px; }
+  #portal-main .msg-side-head { padding: .8rem .8rem .5rem; }
+  #portal-main .msg-item { padding: .6rem .45rem; }
+  #portal-main .msg-who { font-size: .95rem; }
+  #portal-main .msg-subj { font-size: .9rem; }
+  #portal-main .msg-prev { font-size: .82rem; }
+}
+/* Encabezado del portal en el celular: color sólido también detrás de la barra de estado (sin el borroneado). */
+.pt-top { position: sticky; top: 0; z-index: 6; padding-top: calc(.6rem + env(safe-area-inset-top, 0px)); background: var(--navy); }
