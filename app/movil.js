@@ -140,15 +140,30 @@
 
   // Otras secciones de la app completa a las que tiene acceso (misma regla que el inicio de la app completa).
   // Se abren en la app completa, que en el celular muestra un botón para volver a Mensajes.
-  const SECTIONS = [["super", "Super Administrador"], ["evaluaciones", "Student Assessment & Progress"], ["planificacion", "Curriculum & Planning"],
-    ["familias", "Families & Attendance"], ["admisiones", "Admisiones"], ["vacantes", "Vacantes"], ["admin", "Administrator"]];
+  // Mismos nombres que el menú de la app completa (nav.js); la app completa vuelve a controlar el permiso al abrir.
+  const STAFF = ["direccion", "preceptoria", "docente", "consulta"];
+  const SECTIONS = [
+    ["hub", "Inicio", STAFF, null],
+    ["f:asis", "Asistencia", ["direccion", "preceptoria", "docente"], "familias"],
+    ["f:fam", "Legajos", ["direccion", "preceptoria", "docente"], "familias"],
+    ["f:inf", "Informes mensuales", ["direccion", "preceptoria", "docente"], "familias"],
+    ["eval", "Evaluación y seguimiento", ["direccion", "docente", "consulta"], "evaluaciones"],
+    ["plan", "Planificación", ["direccion", "docente", "consulta"], "planificacion"],
+    ["plandia", "Planificación del día", ["direccion"], null],
+    ["horarios", "Horarios", ["direccion", "docente", "consulta", "preceptoria"], "horarios"],
+    ["actos", "Eventos escolares", ["direccion", "preceptoria", "docente"], "actos"],
+    ["disciplina", "Disciplina", ["direccion", "preceptoria"], null],
+    ["reuniones", "Reuniones con familias", ["direccion"], null],
+    ["admisiones", "Admisiones", ["direccion", "preceptoria"], "admisiones"],
+    ["vacantes", "Vacantes", ["direccion", "preceptoria"], "vacantes"],
+    ["milegajo", "Mi legajo", ["docente"], null],
+    ["admin", "Usuarios y roles", ["direccion"], "admin"],
+    ["super", "Super administrador", [], null]];
   function otherSections() {
     const r = role();
     if (!r || r === "familia") return [];
-    const on = (k) => S.isSuper || S.secs?.[k] !== false;
-    const ok = { super: S.isSuper, evaluaciones: !["impresion", "preceptoria"].includes(r) && on("evaluaciones"), planificacion: r !== "preceptoria" && on("planificacion"),
-      familias: r !== "impresion" && on("familias"), admisiones: ["direccion", "preceptoria"].includes(r) && on("admisiones"), vacantes: ["direccion", "preceptoria"].includes(r) && on("vacantes"), admin: r === "direccion" && on("admin") };
-    return SECTIONS.filter(([k]) => ok[k]);
+    const on = (k) => !k || S.isSuper || S.secs?.[k] !== false;
+    return SECTIONS.filter(([k, , roles, sec]) => (k === "super" ? S.isSuper : (S.isSuper || roles.includes(r)) && on(sec))).map(([k, l]) => [k, l]);
   }
 
   // Hoja que sube desde abajo (menús, selectores de destinatarios, informes).

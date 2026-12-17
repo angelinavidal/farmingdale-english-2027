@@ -1602,3 +1602,19 @@ body.side-mini .sn-fold { display: none; }
 .nx-area button small { display: none; }
 .nx-area .nx-tile { width: 28px; height: 28px; }
 @media (max-width: 1000px) { .nx-dash { grid-template-columns: 1fr; } }
+
+/* Celular (secciones abiertas desde Mensajes): el menú lateral es un panel que se abre con "☰ Menú". */
+#nx-burger { display: none; }
+body.is-phone.has-side { --side-w: 0px; }
+body.is-phone #nx-burger { display: block; position: fixed; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 60; background: #fff; color: var(--text); border: 1px solid var(--line); border-radius: 999px; padding: .7rem 1.1rem; font-weight: 600; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
+body.is-phone #side-nav { transform: translateX(-105%); transition: transform .2s ease; width: min(290px, 84vw); z-index: 55; box-shadow: 8px 0 24px rgba(0,0,0,.18); }
+body.is-phone.side-drawer #side-nav { transform: none; }
+body.is-phone.side-drawer::after { content: ""; position: fixed; inset: 0; background: rgba(0,0,0,.3); z-index: 54; }
+body.is-phone .sn-collapse { display: none; }
+body.is-phone.has-side .sn-t, body.is-phone.has-side .sn-group, body.is-phone.has-side .sn-count { display: revert; }
+body.is-phone.has-side .sn-group { display: flex; }
+body.is-phone.has-side .sn-item, body.is-phone.has-side .sn-school, body.is-phone.has-side .sn-me, body.is-phone.has-side .sn-nexo { justify-content: flex-start; }
+body.is-phone.has-side .topbar { padding: .7rem 1rem; padding-top: calc(.7rem + env(safe-area-inset-top, 0px)); }
+body.is-phone #nx-home .nx-hello { flex-wrap: wrap; }
+body.is-phone .nx-areas { grid-template-columns: 1fr; }
+body.is-phone main, body.is-phone .hub-main { padding-bottom: 5rem; }

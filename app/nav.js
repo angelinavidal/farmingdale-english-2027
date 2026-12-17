@@ -2,10 +2,22 @@
  * Reemplaza el botón "← Inicio" y las tarjetas del inicio por un menú agrupado por área, igual en todas las secciones.
  * Solo cambia cómo se navega: cada sección se sigue abriendo con goSection() / enterFam() como antes,
  * y los permisos los siguen decidiendo roleSections(), sectionOn() y la base.
- * En el celular no se usa (allí la app abre la versión de Mensajes). */
+ * En el celular (secciones abiertas desde Mensajes) el menú es un panel que se abre con el botón "☰ Menú". */
 "use strict";
 (function () {
-  if (window.FD_IS_PHONE) return;
+  const PHONE = !!window.FD_IS_PHONE;
+  if (PHONE) {
+    document.body.classList.add("is-phone");
+    const burger = document.createElement("button");
+    burger.id = "nx-burger"; burger.type = "button"; burger.textContent = "☰ Menú";
+    burger.onclick = () => document.body.classList.toggle("side-drawer");
+    document.body.appendChild(burger);
+    // Tocar una opción o fuera del panel lo cierra.
+    document.addEventListener("click", (e) => {
+      if (!document.body.classList.contains("side-drawer") || e.target.closest("#nx-burger")) return;
+      if (e.target.closest("[data-nav], .sn-item") || !e.target.closest("#side-nav")) document.body.classList.remove("side-drawer");
+    }, true);
+  }
   const NAV_VIEWS = ["hub", "super", "plan", "admin", "app", "fam", "actos", "adm", "leg", "hor", "disc", "pday", "reu"];
   const P = {
     hub: '<path d="M4 11l8-7 8 7v9h-5v-6h-6v6H4z"/>',

@@ -358,7 +358,7 @@ async function start() {
     // Desde el celular se llega acá solo eligiendo una sección en Mensajes (?seccion=...).
     const want = new URLSearchParams(location.search).get("seccion");
     if (window.FD_IS_PHONE && r !== "familia") showPhoneBack();   // la familia ya tiene Mensajes en la barra de abajo del portal
-    if (want && r !== "familia") goSection(want);
+    if (want && r !== "familia") (window.NXNAV && !want.match(/^(evaluaciones|planificacion|familias|admin)$/) ? window.NXNAV.navigate(want) : goSection(want));
     else if (r === "familia") enterPortal();
     else if (r === "impresion" && sectionOn("planificacion")) enterPlan();
     else enterHub();
@@ -484,7 +484,7 @@ function setDept(d) {
   (S.courses ?? []).forEach((c) => { c.name_en ??= c.name; c.name = courseLabel(c, d); });
   $$(".brand-sub").forEach((el) => (el.textContent = deptSub(d)));
   $("#view-admin .brand-name").textContent = d === "es" ? "Administración" : "Administrator";
-  $$(".logout").forEach((b) => (b.textContent = d === "es" ? "Salir" : "Exit"));
+  $$(".logout").forEach((b) => (b.textContent = "Salir"));
 }
 window.setDept = setDept;
 // Tarjetas del inicio a las que puede entrar cada rol (base) por sus permisos.
