@@ -156,7 +156,7 @@
       const k = b.dataset.tb;
       if (k === "menu") { document.body.classList.toggle("side-drawer"); return paintTabbar(); }
       document.body.classList.remove("side-drawer");
-      if (k === "mensajes") return (location.href = "mensajes.html");   // la bandeja pensada para el teléfono
+      if (k === "mensajes") return (location.href = "mensajes.html?bandeja=1");   // la bandeja pensada para el teléfono
       navigate(k);
     }));
   }
