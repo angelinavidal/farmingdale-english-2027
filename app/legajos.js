@@ -327,7 +327,7 @@
     $("#lg-back").onclick = () => { F.famStudent = null; L.reuse = true; X().renderFam(); };
     $$("[data-sib]").forEach((b) => (b.onclick = () => { F.famStudent = b.dataset.sib; L.reuse = true; X().renderFam(); window.scrollTo(0, 0); }));
     window.LEGDOC?.bindStudentPanel(s);
-    $("[data-ficha]")?.addEventListener("click", () => window.FICHA?.open(s));
+    $("[data-ficha]")?.addEventListener("click", () => window.FICHA?.open(s, { from: "legajo" }));
     $("[data-att]").onclick = () => { F.tab = "asis"; F.view = "cal"; F.course = s.course_id; F.calWho = s.id; $$("[data-fam-tab]").forEach((x) => x.classList.toggle("active", x.dataset.famTab === "asis")); X().renderFam(); };
     $$("#fam-main [data-sec]").forEach((b) => (b.onclick = () => { L.sec = Number(b.dataset.sec); L.reuse = true; X().renderFam(); }));
     $$("[data-state]").forEach((b) => (b.onclick = () => run(async () => {
