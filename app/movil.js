@@ -10,10 +10,25 @@
   // Se captura antes de que supabase-js limpie la dirección (links de invitación y de "olvidé mi contraseña").
   const HASH = new URLSearchParams(location.hash.slice(1));
   let ARRIVAL = HASH.get("type"); const ARRIVAL_ERROR = HASH.get("error_code") || HASH.get("error");
-  const sb = supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY);
+  // "Ver como" (Dirección abre la sesión de otro usuario en una pestaña nueva): como en la app completa, la sesión
+  // queda en sessionStorage (solo esa pestaña) y no reemplaza la de Dirección.
+  const VIEW_AS = (() => {
+    const token = HASH.get("ver-como"); let on = false;
+    try { if (token) sessionStorage.setItem("fd_view_as", "1"); on = sessionStorage.getItem("fd_view_as") === "1"; } catch { /* sin almacenamiento */ }
+    if (token) history.replaceState(null, "", location.pathname + location.search);
+    return { on, token };
+  })();
+  const sb = VIEW_AS.on
+    ? supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY, { auth: { storage: window.sessionStorage, storageKey: "fd-view-as", detectSessionInUrl: false } })
+    : supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY);
   // Salir SIEMPRE deja afuera este teléfono: si el aviso a Supabase falla (sin señal, un bloqueador), supabase-js
   // no borra la sesión guardada y al recargar seguía adentro. En ese caso se borra a mano.
   async function signOutHere() {
+    if (VIEW_AS.on) {   // "Ver como": se cierra la pestaña sin tocar la sesión de esa persona en otros dispositivos
+      try { sessionStorage.removeItem("fd-view-as"); sessionStorage.removeItem("fd_view_as"); } catch { /* nada */ }
+      window.close();
+      return location.replace("./");
+    }
     let error;
     try {
       ({ error } = await Promise.race([sb.auth.signOut({ scope: "local" }), new Promise((ok) => setTimeout(() => ok({ error: new Error("tiempo agotado") }), 6000))]));
@@ -218,7 +233,20 @@
     await signOutHere();
   });
 
+  function viewAsBar() {
+    if (!VIEW_AS.on || $("#view-as-bar")) return;
+    const bar = document.createElement("div");
+    bar.id = "view-as-bar";
+    bar.style.cssText = "position:sticky;top:0;z-index:100;background:#7c2d12;color:#fff;font-size:13px;padding:.5rem .8rem;line-height:1.4";
+    bar.innerHTML = `Viendo como <b>${esc(S.profile?.full_name || S.user?.email || "")}</b> · lo que cambies acá queda a su nombre <button data-logout style="margin-left:.4rem;font:inherit;color:#fff;background:transparent;border:1px solid #fff;border-radius:6px;padding:.1rem .5rem">Cerrar esta pestaña</button>`;
+    document.body.prepend(bar);
+  }
   async function start() {
+    if (VIEW_AS.token) {
+      const { error } = await sb.auth.verifyOtp({ type: "magiclink", token_hash: VIEW_AS.token });
+      VIEW_AS.token = null;
+      if (error) { try { sessionStorage.removeItem("fd_view_as"); } catch { /* nada */ } show("login"); $("#login-msg").textContent = "No se pudo abrir la sesión de “Ver como”: el enlace venció. Probá de nuevo desde la computadora."; return; }
+    }
     const { data: { session } } = await sb.auth.getSession();
     if (!session) {
       show("login");
@@ -238,6 +266,7 @@
     }
     await run(async () => {
       S.profile = check(await sb.from("profiles").select("*").eq("id", S.user.id).maybeSingle());
+      viewAsBar();
       if (!S.profile || !S.profile.active || !S.profile.role) return note("Tu cuenta todavía no está habilitada. Consultá con el colegio.");
       if (S.profile.must_change_password) {
         $("#password-intro").textContent = "Tu contraseña es provisoria: elegí una nueva para seguir.";
