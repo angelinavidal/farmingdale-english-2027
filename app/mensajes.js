@@ -549,7 +549,7 @@
           ? `<b>Sin responder hace ${esc(waitTxt(M.wait[th.id].waiting_since))}.</b> La familia escribió ${esc(full(M.wait[th.id].waiting_since))} y venció el plazo de 24 h hábiles.`
           : `<b>La familia espera respuesta.</b> Escribió ${esc(full(M.wait[th.id].waiting_since))}; el plazo de 24 h hábiles vence ${esc(full(M.wait[th.id].due_at).replace(/\.$/, ""))}.`}</div>` : ""}
       ${th.can_post ? `<div class="msg-reply"><div class="msg-box">
-          <textarea id="msg-txt" rows="2" placeholder="${th.kind === "announcement" ? "Agregar un mensaje al comunicado…" : "Escribí una respuesta…"}"></textarea>
+          <textarea id="msg-txt" data-draft="reply:${th.id}" rows="2" placeholder="${th.kind === "announcement" ? "Agregar un mensaje al comunicado…" : "Escribí una respuesta…"}"></textarea>
           <div class="att-tray" id="msg-tray" hidden></div>
           <div class="msg-reply-tools">
             <label class="msg-file">${ICON.clip}Archivo<input type="file" id="msg-files" multiple accept=".pdf,.jpg,.jpeg,.png" hidden></label>
@@ -645,6 +645,7 @@
       try {
         const atts = await inTime(120000, tray.upload());
         check(await sendRpc("post_message", { p_conv: th.id, p_body: text, p_attachments: atts }));
+        window.NXNET?.clearDraft("reply:" + th.id);
         MSG.inbox(root);
       } finally { const b = $("#msg-send", el); if (b) b.disabled = false; }
     });
@@ -744,7 +745,7 @@
       <p class="cm-reach" id="cm-note"></p>
       <div class="cm-step"><span>2</span>Mensaje</div>
       <input id="cm-subj" maxlength="150" placeholder="Asunto" aria-label="Asunto">
-      <textarea id="cm-body" rows="5" placeholder="Escribí el mensaje…" aria-label="Mensaje"></textarea>
+      <textarea id="cm-body" data-draft="compose:body" rows="5" placeholder="Escribí el mensaje…" aria-label="Mensaje"></textarea>
       <div class="att-tray" id="cm-tray" hidden></div>
       <div class="cm-sched" id="cm-schedrow" hidden>${ICON.clock}<span>Se envía el</span><input type="datetime-local" id="cm-when"></div>
       <div class="cm-month" id="cm-monthrow" hidden>Mes del informe / asistencia <input type="month" id="cm-month" value="${lastMonth().slice(0, 7)}"></div>

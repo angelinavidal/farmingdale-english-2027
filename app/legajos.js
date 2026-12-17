@@ -66,10 +66,10 @@
 
   // ---------- campos ----------
   const input = (k, label, v, { type = "text", req, max = 200 } = {}) =>
-    `<label>${label}${req ? " *" : ""}<input data-f="${k}" type="${type}" maxlength="${max}" value="${esc(v ?? "")}"></label>`;
+    `<label>${label}${req ? " *" : ""}<input data-f="${k}" data-draft="leg:${L.sid}:${k}" type="${type}" maxlength="${max}" value="${esc(v ?? "")}"></label>`;
   const select = (k, label, options, v, { req, empty = true } = {}) =>
-    `<label>${label}${req ? " *" : ""}<select data-f="${k}">${empty ? '<option value="">—</option>' : ""}${options.map(([o, l]) => `<option value="${esc(o)}" ${o === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
-  const area = (k, label, v) => `<label class="leg-wide">${label}<textarea data-f="${k}" rows="2" maxlength="1000">${esc(v ?? "")}</textarea></label>`;
+    `<label>${label}${req ? " *" : ""}<select data-f="${k}" data-draft="leg:${L.sid}:${k}">${empty ? '<option value="">—</option>' : ""}${options.map(([o, l]) => `<option value="${esc(o)}" ${o === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
+  const area = (k, label, v) => `<label class="leg-wide">${label}<textarea data-f="${k}" data-draft="leg:${L.sid}:${k}" rows="2" maxlength="1000">${esc(v ?? "")}</textarea></label>`;
   const same = (list) => list.map((x) => [x, x]);
   const card = (title, body) => `<div class="panel"><h2>${title}</h2>${body}</div>`;
   const form = (table, title, fields) => `<div class="panel" data-form="${table}"><h2>${title}</h2><div class="leg-fields">${fields}</div><button class="primary" data-save>Guardar</button></div>`;
@@ -80,6 +80,7 @@
       if (row.dni) row.dni = row.dni.replace(/\D/g, "");
       if (row.dni && !/^\d{6,9}$/.test(row.dni)) return toast("El DNI tiene que tener entre 6 y 9 números.", true);
       check(await fa().from(el.dataset.form).upsert(row, { onConflict: "student_id" }));
+      $$("[data-draft]", el).forEach((i) => window.NXNET?.clearDraft(i.dataset.draft));
       toast("Guardado"); X().renderFam();
     })));
   }
@@ -341,7 +342,7 @@
     else if (sec === 3) await documentos(s, body, m, secP);
     else if (sec === 5) await historial(s, body, secP);
     else if (sec === 6) { if (window.DISC) await window.DISC.legajoTab(s, body); }
-    else { body.innerHTML = [personal(s, rec), , salud(s, health), , academico(s, rec)][sec]; bindForms(s.id); }
+    else { L.sid = s.id; body.innerHTML = [personal(s, rec), , salud(s, health), , academico(s, rec)][sec]; bindForms(s.id); }
   }
 
   window.LEG = {
