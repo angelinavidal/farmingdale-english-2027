@@ -132,6 +132,13 @@
           <span class="hub-tags"><span>Cursos</span><span>Docentes</span><span>Aulas</span></span>
           <span class="hub-card-go">Entrar <span class="hub-arrow">→</span></span>
         </button>
+        <button class="hub-card" data-enter="disciplina" hidden style="--c:#b03a2e;--c-soft:#fbeae8">
+          <span class="hub-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 16H3z" /><path d="M12 10v4M12 17h.01" /></svg></span>
+          <span class="hub-card-title">Disciplina</span>
+          <span class="hub-card-text">Llamadas de atención, amonestaciones, suspensiones y rematriculación condicionada.</span>
+          <span class="hub-tags"><span>Faltas</span><span>Sanciones</span><span>Familias</span></span>
+          <span class="hub-card-go">Entrar <span class="hub-arrow">→</span></span>
+        </button>
         <button class="hub-card" data-enter="admisiones" hidden style="--c:#6d4aa8;--c-soft:#f0ebf8">
           <span class="hub-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5" /><path d="M19 7v6M16 10h6" /></svg></span>
           <span class="hub-card-title">Admisiones</span>
@@ -260,6 +267,19 @@
     <main id="actos-main"></main>
   </div>
 
+  <!-- Disciplina (079) -->
+  <div id="view-disc" hidden>
+    <header class="topbar">
+      <button class="ghost" data-go="hub">← Inicio</button>
+      <div class="brand-sm"><span class="crest-badge"><img src="img/escudo.png" alt=""></span><span class="brand-sep" aria-hidden="true"></span><span class="nexo-brand"><img src="img/nexo-isotipo-blanco.svg" alt=""><span>nexo</span></span><span class="brand-name">Disciplina</span></div>
+      <div class="spacer"></div>
+      <div class="who"><span id="disc-who-name"></span> <span id="disc-who-role" class="pill"></span></div>
+      <button class="logout ghost">Exit</button>
+    </header>
+    <nav class="tabs" id="disc-tabs"></nav>
+    <main id="disc-main"></main>
+  </div>
+
   <!-- Horarios (074) -->
   <div id="view-hor" hidden>
     <header class="topbar">
@@ -347,6 +367,7 @@
   <script src="mensajes.js"></script>
   <script src="actos.js"></script>
   <script src="horarios.js"></script>
+  <script src="disciplina.js"></script>
   <script src="admisiones.js"></script>
   <script src="castellano.js"></script>
   <script src="planificacion_es.js"></script>

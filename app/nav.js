@@ -6,7 +6,7 @@
 "use strict";
 (function () {
   if (window.FD_IS_PHONE) return;
-  const NAV_VIEWS = ["hub", "super", "plan", "admin", "app", "fam", "actos", "adm", "leg", "hor"];
+  const NAV_VIEWS = ["hub", "super", "plan", "admin", "app", "fam", "actos", "adm", "leg", "hor", "disc"];
   const P = {
     hub: '<path d="M4 11l8-7 8 7v9h-5v-6h-6v6H4z"/>',
     alumnos: '<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c3 2 9 2 12 0v-5"/>',
@@ -21,6 +21,7 @@
     imp: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
     admisiones: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M19 7v6M16 10h6"/>',
     vacantes: '<path d="M4 11V6a2 2 0 012-2h12a2 2 0 012 2v5"/><path d="M3 11h18v5H3zM6 16v4M18 16v4"/>',
+    disciplina: '<path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/>',
     horarios: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11M15 9v11"/>',
     actos: '<path d="M3 4h18v3H3z"/><path d="M5 7c0 5 1.5 9 4 13M19 7c0 5-1.5 9-4 13M9 20h6"/>',
     admin: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5M16 4.5a3.5 3.5 0 010 7M18.5 14.8c1.7.8 2.8 2.5 3 5.2"/>',
@@ -39,7 +40,7 @@
     ["Académico", [["eval", "Evaluación y seguimiento"], ["plan", "Planificación"], ["alumnos", "Alumnos"], ["docentes", "Docentes"], ["milegajo", "Mi legajo"]]],
     ["Familias", [["mensajes", "Mensajes"], ["f:asis", "Asistencia"], ["f:fam", "Legajos"], ["f:inf", "Informes mensuales"], ["f:app", "App de familias"], ["f:imp", "Importar Excel"]]],
     ["Ingresos", [["admisiones", "Admisiones"], ["vacantes", "Vacantes"]]],
-    ["Colegio", [["horarios", "Horarios"], ["actos", "Eventos escolares"]]],
+    ["Colegio", [["horarios", "Horarios"], ["actos", "Eventos escolares"], ["disciplina", "Disciplina"]]],
     ["Administración", [["admin", "Usuarios y roles"], ["f:cfg", "Ajustes"], ["super", "Super administrador"]]],
   ];
   const PAIRS = { eval: ["evaluaciones", "eval_es"], plan: ["planificacion", "plan_es"], fam: ["familias", "familias_es"], admin: ["admin", "admin_es"] };
@@ -76,6 +77,7 @@
     if (view === "super") return "super";
     if (view === "actos") return "actos";
     if (view === "hor") return "horarios";
+    if (view === "disc") return "disciplina";
     if (view === "leg") return "milegajo";
     if (view === "adm") return $("#adm-brand")?.textContent === "Vacantes" ? "vacantes" : "admisiones";
     if (view === "fam" && pin === "docentes" && window.LEGDOC?.active()) return "docentes";
@@ -368,7 +370,7 @@
   // ---------- Inicio nuevo ----------
   const SUBS = { eval: "Notas, Report Cards y alumnos", plan: "Unidades y semanas", mensajes: "Mensajes, comunicados y calendario", "f:asis": "Lista del día y calendario",
     "f:fam": "Datos, responsables y documentos", "f:inf": "Informes del mes y envío", "f:app": "Invitaciones a las familias", "f:imp": "Padres y tutores desde Excel",
-    admisiones: "Consultas y matriculación", vacantes: "Cupos y lista de espera", actos: "Agenda, lugares y avisos", horarios: "Cursos, docentes y aulas", admin: "Usuarios, roles y registro", "f:cfg": "Asistencia, días sin clase, documentos", super: "Secciones habilitadas" };
+    admisiones: "Consultas y matriculación", vacantes: "Cupos y lista de espera", actos: "Agenda, lugares y avisos", horarios: "Cursos, docentes y aulas", disciplina: "Faltas, suspensiones y rematriculación", admin: "Usuarios, roles y registro", "f:cfg": "Asistencia, días sin clase, documentos", super: "Secciones habilitadas" };
   const TILE = { "Académico": "t1", "Familias": "t2", "Ingresos": "t3", "Colegio": "t3", "Administración": "t4" };
   function paintHome() {
     const box = $("#view-hub .hub-main"); if (!box || side.hidden) return;

@@ -5,7 +5,7 @@
   const L = { sec: 0, filter: "" };
   const fa = () => sb.schema("familias");
   const X = () => window.FAMX;
-  const SECS = ["Personal", "Responsables", "Salud", "Documentos", "Académico", "Historial"];
+  const SECS = ["Personal", "Responsables", "Salud", "Documentos", "Académico", "Historial", "Disciplina"];
   const STATE = { draft: ["Borrador", ""], review: ["En revisión", "info"], observed: ["Observado", "warn"], approved: ["Aprobado", "ok"] };
   const ACAD = { active: "Activo", suspended: "Suspendido", transferred: "Transferido", graduated: "Egresado", archived: "Archivado" };
   const PICK_REL = ["Padre", "Madre", "Tutor/a Legal", "Abuelo/a", "Tío/a", "Hermano/a Mayor", "Padrino/Madrina", "Vecino/a", "Niñera", "Chofer de Transporte", "Otro Familiar", "Otro"];
@@ -340,10 +340,13 @@
     if (sec === 1) await responsables(s, body);
     else if (sec === 3) await documentos(s, body, m, secP);
     else if (sec === 5) await historial(s, body, secP);
+    else if (sec === 6) { if (window.DISC) await window.DISC.legajoTab(s, body); }
     else { body.innerHTML = [personal(s, rec), , salud(s, health), , academico(s, rec)][sec]; bindForms(s.id); }
   }
 
   window.LEG = {
+    // Desde Disciplina: abre el legajo del alumno en la pestaña Disciplina.
+    openDisciplina(id) { L.sec = 6; window.NXNAV.navigate("f:fam", { student: id }); },
     async render() {
       const { F, famData } = X();
       if (!F.famStudent && window.LEGDOC?.active()) return window.LEGDOC.render();   // docentes: no usan las familias
