@@ -6,7 +6,7 @@
 (function () {
   const T = { who: "alu", id: null, sec: 0, q: "", stage: "all", backStudent: null, backTeacher: null, self: false };
   const X = () => window.FAMX;
-  const SECS = ["Personal", "Cursos", "Actividad diaria", "Evaluaciones", "Planificaciones", "Actos", "Documentos Inst."];
+  const SECS = ["Personal", "Cursos", "Actividad diaria", "Evaluaciones", "Planificaciones", "Actos", "Documentos Inst.", "Mensajes"];
   const REQ = ["dni", "birth_date", "phone", "address", "emergency_name", "emergency_phone", "degree", "hire_date"];
   const EMP = { active: "En funciones", leave: "Con licencia", inactive: "Baja" };
   const DEPT = { en: "Inglés", es: "Castellano" };
@@ -280,11 +280,36 @@
     $("#td-back-st")?.addEventListener("click", () => { const sid = T.backStudent; T.who = "alu"; T.id = null; T.backStudent = null; X().F.famStudent = sid; X().renderFam(); });
     $$("[data-tsec]").forEach((b) => (b.onclick = () => { T.sec = Number(b.dataset.tsec); rerender(); }));
     const body = $("#td-body");
-    body.innerHTML = await [() => personal(u, r), () => cursos(u, d), () => actividad(d), () => evaluaciones(d), () => planificaciones(d), () => actos(d), () => documentos(u, docsP)][T.sec]();
+    body.innerHTML = await [() => personal(u, r), () => cursos(u, d), () => actividad(d), () => evaluaciones(d), () => planificaciones(d), () => actos(d), () => documentos(u, docsP), () => mensajesShell()][T.sec]();
     if (T.sec === 0) bindPersonal(u);
     if (T.sec === 6) bindDocumentos(u);
+    if (T.sec === 7) bindMensajes(u);
     if (T.sec === 2 && dir()) $$("[data-act-day]", body).forEach((tr) => (tr.onclick = () => run(() => detalleActividad(u, tr.dataset.actDay, tr.dataset.actTab))));
     $$("[data-course]", body).forEach((b) => (b.onclick = () => run(() => openCourseFrom(u, b.dataset.course, b.dataset.dept))));
+  }
+
+  // ---------- Mensajes: conversaciones en las que participa el docente (migración 078) ----------
+  const mensajesShell = () => card("Mensajes", `<p class="hint">Mensajes de las conversaciones en las que participa (como autor o integrante). Se buscan por asunto, familia, alumno, autor o texto.</p>
+    <p><input id="tm-q" type="search" placeholder="Buscar un mensaje…" value="${esc(T.mq ?? "")}" style="width:100%;max-width:28rem"></p><div id="tm-list"><p class="hint">Cargando…</p></div>`);
+  function bindMensajes(u) {
+    let off = 0, rows = [], timer = null;
+    const hi = (t) => { const q = (T.mq ?? "").trim(); const e = esc(t ?? ""); if (!q) return e;
+      return e.replace(new RegExp(esc(q).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), (m) => `<mark>${m}</mark>`); };
+    const draw = (total) => {
+      $("#tm-list").innerHTML = `<p class="hint">${total} mensaje${total === 1 ? "" : "s"}${T.mq ? " encontrados" : ""}</p>` + table(["Fecha", "Tipo", "Asunto", "Familia / alumno", "Autor", "Mensaje"],
+        rows.map((m) => `<tr><td>${fdt(m.fecha)}</td><td>${esc(m.tipo)}</td><td>${hi(m.asunto)}</td><td>${hi(m.familia ?? "")}${m.alumno ? "<br><span class=hint>" + hi(m.alumno) + "</span>" : ""}</td>
+          <td>${m.propio ? "<b>" + hi(m.autor) + "</b>" : hi(m.autor)}</td><td style="white-space:pre-wrap;max-width:32rem">${hi(String(m.mensaje ?? "").slice(0, 600))}</td></tr>`),
+        T.mq ? "Ningún mensaje coincide con la búsqueda." : "No participa en ninguna conversación.")
+        + (rows.length < total ? '<p><button id="tm-more">Ver 50 más</button></p>' : "");
+      $("#tm-more")?.addEventListener("click", () => run(() => load(true)));
+    };
+    const load = async (more) => {
+      off = more ? off + 50 : 0;
+      const r = check(await sb.schema("familias").rpc("staff_messages", { p_user: u.id, p_q: T.mq || null, p_limit: 50, p_offset: off })) ?? [];
+      rows = more ? rows.concat(r) : r; draw(Number(r[0]?.total ?? (more ? rows.length : 0)));
+    };
+    $("#tm-q").oninput = (e) => { clearTimeout(timer); timer = setTimeout(() => { T.mq = e.target.value; run(() => load(false)); }, 350); };
+    run(() => load(false));
   }
 
   // Panel "Docentes del curso" en el legajo del alumno (lo llama legajos.js).
