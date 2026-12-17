@@ -158,8 +158,12 @@
     return renderLista(head, bind);
   }
 
+  // Asistencia: lo descargado se guarda acá para que marcar a un alumno se vea al instante (el guardado va en segundo plano).
+  const ATT = { key: null, at: 0, rows: [], taken: {}, missing: {}, local: false };
   async function renderLista(head, bind) {
     const d = F.date, edit = canTake(F.course);
+    const yk = F.course + "|" + d.slice(0, 4), local = ATT.local && ATT.key === yk; ATT.local = false;
+    if (!local && (ATT.key !== yk || Date.now() - ATT.at > 30000)) ATT.taken = {}, ATT.missing = {};
     const [cfg, off, st] = await Promise.all([settings(), daysOff(), students(F.course)]);
     const nav = `<label>Día <input type="date" id="fa-date" value="${d}"></label>
       <button id="fa-prev" title="Día anterior">‹</button><button id="fa-next" title="Día siguiente">›</button>
@@ -169,11 +173,14 @@
     if (noClass) body = `<div class="empty">${noClass}</div>`;
     else if (!st.length) body = `<div class="empty">No hay alumnos activos en este curso.</div>`;
     else {
+      const fresh = !local && (ATT.key !== yk || Date.now() - ATT.at > 30000);
       const [rows, taken, missing] = await Promise.all([
-        yearAttendance(st.map((s) => s.id), d),
-        fa().from("attendance_days").select("*").eq("course_id", F.course).eq("date", d).maybeSingle().then(check),
-        edit && d <= todayIso() ? fa().from("attendance_days").select("course_id").eq("date", d).then(check) : Promise.resolve(null),
+        fresh ? yearAttendance(st.map((s) => s.id), d) : ATT.rows,
+        d in ATT.taken ? ATT.taken[d] : fa().from("attendance_days").select("*").eq("course_id", F.course).eq("date", d).maybeSingle().then(check),
+        !(edit && d <= todayIso()) ? null : d in ATT.missing ? ATT.missing[d] : fa().from("attendance_days").select("course_id").eq("date", d).then(check),
       ]);
+      if (fresh) { ATT.key = yk; ATT.at = Date.now(); }
+      ATT.rows = rows; ATT.taken[d] = taken; ATT.missing[d] = missing;
       const byDay = Object.fromEntries(rows.filter((r) => r.date === d).map((r) => [r.student_id, r]));
       const m0 = monthStart(d), m1 = monthEnd(d);
       const tot = (sid, from, to) => rows.filter((r) => r.student_id === sid && r.date >= from && r.date <= to).reduce((a, r) => a + weight(cfg, r.status), 0);
@@ -216,18 +223,27 @@
         const markTaken = () => fa().from("attendance_days").upsert({ course_id: F.course, date: d }).then(check);
         $$("[data-sid]", box()).forEach((tr) => {
           const sid = tr.dataset.sid, cur = byDay[sid];
-          $$("[data-att]", tr).forEach((b) => (b.onclick = () => run(async () => {
-            const k = b.dataset.att;
-            if (k === "P") { if (cur) check(await fa().from("attendance").delete().eq("student_id", sid).eq("date", d)); }
-            else check(await fa().from("attendance").upsert({ student_id: sid, date: d, status: k, justified: cur?.justified ?? false, reason: cur?.reason ?? null }));
-            await markTaken();
-            renderFam();
-          })));
+          $$("[data-att]", tr).forEach((b) => (b.onclick = () => {
+            const k = b.dataset.att, prev = ATT.rows, prevTaken = ATT.taken[d];
+            if ((cur?.status ?? "P") === k) return;
+            // 1) Se ve al instante: cambia la copia local y se redibuja sin ir a la base.
+            const rest = ATT.rows.filter((r) => !(r.student_id === sid && r.date === d));
+            ATT.rows = k === "P" ? rest : [...rest, { student_id: sid, date: d, status: k, justified: cur?.justified ?? false, reason: cur?.reason ?? null }];
+            if (!ATT.taken[d]) ATT.taken[d] = { course_id: F.course, date: d, taken_at: new Date().toISOString() };
+            ATT.local = true; renderFam();
+            // 2) Se guarda en segundo plano; si falla, se vuelve atrás y se avisa.
+            const save = k === "P" ? (cur ? fa().from("attendance").delete().eq("student_id", sid).eq("date", d) : Promise.resolve({}))
+              : fa().from("attendance").upsert({ student_id: sid, date: d, status: k, justified: cur?.justified ?? false, reason: cur?.reason ?? null });
+            Promise.all([save.then(check), prevTaken ? null : markTaken()]).catch((e) => {
+              ATT.rows = prev; ATT.taken[d] = prevTaken; ATT.local = true; renderFam();
+              toast("No se pudo guardar: " + (e.message ?? e), true);
+            });
+          }));
           const j = $("[data-just]", tr), rs = $("[data-reason]", tr);
           if (j) j.onchange = () => run(async () => { check(await fa().from("attendance").update({ justified: j.checked }).eq("student_id", sid).eq("date", d)); cur.justified = j.checked; toast("Guardado"); });
           if (rs) rs.onchange = () => run(async () => { check(await fa().from("attendance").update({ reason: rs.value.trim() || null }).eq("student_id", sid).eq("date", d)); cur.reason = rs.value.trim(); toast("Guardado"); });
         });
-        const tk = $("#fa-take"); if (tk) tk.onclick = () => run(async () => { await markTaken(); toast("Asistencia del día confirmada"); renderFam(); });
+        const tk = $("#fa-take"); if (tk) tk.onclick = () => run(async () => { await markTaken(); delete ATT.taken[d]; toast("Asistencia del día confirmada"); ATT.local = true; renderFam(); });
         $$("[data-goto-course]").forEach((b) => (b.onclick = () => { F.course = b.dataset.gotoCourse; renderFam(); }));
       });
     }
