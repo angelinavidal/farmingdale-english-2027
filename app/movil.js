@@ -19,8 +19,8 @@
     return { on, token };
   })();
   const sb = VIEW_AS.on
-    ? supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY, { auth: { storage: window.sessionStorage, storageKey: "fd-view-as", detectSessionInUrl: false } })
-    : supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY);
+    ? supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY, { auth: { storage: window.sessionStorage, storageKey: "fd-view-as", detectSessionInUrl: false }, global: { fetch: (...a) => window.NX_FETCH(...a) } })
+    : supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY, { global: { fetch: (...a) => window.NX_FETCH(...a) } });   // red.js: reintentos ante cortes
   // Salir SIEMPRE deja afuera este teléfono: si el aviso a Supabase falla (sin señal, un bloqueador), supabase-js
   // no borra la sesión guardada y al recargar seguía adentro. En ese caso se borra a mano.
   async function signOutHere() {
@@ -687,7 +687,7 @@
       foot.innerHTML = `<div class="mv-reply"><div class="mv-tray" id="r-tray" hidden></div>
         <div class="mv-reply-row">
           <label class="mv-clip" aria-label="Adjuntar archivo">${CLIP_SVG}<input type="file" id="r-files" multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"></label>
-          <textarea id="r-txt" rows="1" placeholder="${th.kind === "announcement" ? "Agregar al comunicado…" : "Mensaje"}"></textarea>
+          <textarea id="r-txt" data-draft="reply:${th.id}" rows="1" placeholder="${th.kind === "announcement" ? "Agregar al comunicado…" : "Mensaje"}"></textarea>
           <button class="mv-send" id="r-send" aria-label="Enviar">${SEND_SVG}</button></div></div>`;
       const t = tray($("#r-tray")), txt = $("#r-txt");
       const grow = () => { txt.style.height = "auto"; txt.style.height = Math.min(txt.scrollHeight, 140) + "px"; };
@@ -700,6 +700,7 @@
         try {
           const atts = await inTime(120000, t.upload());
           check(await sendRpc("post_message", { p_conv: th.id, p_body: text, p_attachments: atts }));
+          window.NXNET?.clearDraft("reply:" + th.id);
           S.list = [];
           await openThread();
         } finally { if ($("#r-send")) $("#r-send").disabled = false; }
@@ -779,7 +780,7 @@
         <button class="mv-add" id="cm-add-fam">+ Familias</button></div>
       <p class="mv-hint" id="cm-note"></p>
       <label>Asunto<input id="cm-subj" maxlength="150"></label>
-      <label>Mensaje<textarea id="cm-text"></textarea></label>
+      <label>Mensaje<textarea id="cm-text" data-draft="compose:body"></textarea></label>
       ${fileField("cm")}`);
     const t = tray($("#cm-tray"));
     $("#cm-files").onchange = (e) => { t.add([...e.target.files]); e.target.value = ""; };

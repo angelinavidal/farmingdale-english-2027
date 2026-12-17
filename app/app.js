@@ -22,8 +22,8 @@ const VIEW_AS = (() => {
 })();
 function endViewAs() { try { sessionStorage.removeItem("fd_view_as"); } catch { /* nada */ } VIEW_AS.on = false; }
 const sb = VIEW_AS.on
-  ? supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY, { auth: { storage: window.sessionStorage, storageKey: "fd-view-as", detectSessionInUrl: false } })
-  : supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY);
+  ? supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY, { auth: { storage: window.sessionStorage, storageKey: "fd-view-as", detectSessionInUrl: false }, global: { fetch: (...a) => window.NX_FETCH(...a) } })
+  : supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY, { global: { fetch: (...a) => window.NX_FETCH(...a) } });   // red.js: reintentos ante cortes
 window.FD_SB = sb;
 window.FD_COMPRESS_URL = CFG.COMPRESS_URL || "";   // la planificación (misma sesión) sube sus adjuntos con este cliente
 
@@ -696,7 +696,7 @@ let sbEs = null;
 function planClient(dept) {
   if (dept !== "es") return sb;
   if (!sbEs) sbEs = supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY, {
-    global: { headers: { "x-fd-dept": "es" } },
+    global: { headers: { "x-fd-dept": "es" }, fetch: (...a) => window.NX_FETCH(...a) },
     accessToken: async () => (await sb.auth.getSession()).data.session?.access_token ?? null,
   });
   return sbEs;

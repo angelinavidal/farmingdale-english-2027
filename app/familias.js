@@ -160,8 +160,23 @@
 
   // Asistencia: lo descargado se guarda acá para que marcar a un alumno se vea al instante (el guardado va en segundo plano).
   const ATT = { key: null, at: 0, rows: [], taken: {}, missing: {}, local: false };
+  // Marcas que quedaron sin enviar por un corte: se muestran igual (están en el dispositivo hasta que se guardan).
+  const attPending = () => (window.NXNET?.pending() ?? []).filter((p) => p.kind === "att").map((p) => p.payload);
+  function withPending(rows) {
+    const pend = attPending(); if (!pend.length) return rows;
+    const keys = new Set(pend.map((p) => p.sid + "|" + p.d));
+    return [...rows.filter((r) => !keys.has(r.student_id + "|" + r.date)),
+      ...pend.filter((p) => p.status !== "P").map((p) => ({ student_id: p.sid, date: p.d, status: p.status, justified: p.justified, reason: p.reason, pending: true }))];
+  }
+  const attHandler = async (p) => {
+    if (p.status === "P") check(await fa().from("attendance").delete().eq("student_id", p.sid).eq("date", p.d));
+    else check(await fa().from("attendance").upsert({ student_id: p.sid, date: p.d, status: p.status, justified: p.justified, reason: p.reason }));
+    check(await fa().from("attendance_days").upsert({ course_id: p.course, date: p.d }));
+  };
+  window.addEventListener("nx-flushed", () => { ATT.at = 0; if (F.tab === "asis" && !$("#view-fam")?.hidden) renderFam(); });
   async function renderLista(head, bind) {
     const d = F.date, edit = canTake(F.course);
+    if (!ATT.handled && window.NXNET) { ATT.handled = true; NXNET.handle("att", attHandler); }   // ya con sesión: envía lo pendiente
     const yk = F.course + "|" + d.slice(0, 4), local = ATT.local && ATT.key === yk; ATT.local = false;
     if (!local && (ATT.key !== yk || Date.now() - ATT.at > 30000)) ATT.taken = {}, ATT.missing = {};
     const [cfg, off, st] = await Promise.all([settings(), daysOff(), students(F.course)]);
@@ -180,7 +195,7 @@
         !(edit && d <= todayIso()) ? null : d in ATT.missing ? ATT.missing[d] : fa().from("attendance_days").select("course_id").eq("date", d).then(check),
       ]);
       if (fresh) { ATT.key = yk; ATT.at = Date.now(); }
-      ATT.rows = rows; ATT.taken[d] = taken; ATT.missing[d] = missing;
+      ATT.rows = withPending(rows); ATT.taken[d] = taken; ATT.missing[d] = missing;
       const byDay = Object.fromEntries(rows.filter((r) => r.date === d).map((r) => [r.student_id, r]));
       const m0 = monthStart(d), m1 = monthEnd(d);
       const tot = (sid, from, to) => rows.filter((r) => r.student_id === sid && r.date >= from && r.date <= to).reduce((a, r) => a + weight(cfg, r.status), 0);
@@ -235,6 +250,11 @@
             const save = k === "P" ? (cur ? fa().from("attendance").delete().eq("student_id", sid).eq("date", d) : Promise.resolve({}))
               : fa().from("attendance").upsert({ student_id: sid, date: d, status: k, justified: cur?.justified ?? false, reason: cur?.reason ?? null });
             Promise.all([save.then(check), prevTaken ? null : markTaken()]).catch((e) => {
+              if (window.NXNET?.isOffline(e)) {   // corte de internet: queda en el dispositivo y se guarda solo al volver
+                NXNET.queue("att", sid + "|" + d, { sid, d, course: F.course, status: k, justified: cur?.justified ?? false, reason: cur?.reason ?? null });
+                ATT.local = true; renderFam();
+                return;
+              }
               ATT.rows = prev; ATT.taken[d] = prevTaken; ATT.local = true; renderFam();
               toast("No se pudo guardar: " + (e.message ?? e), true);
             });
