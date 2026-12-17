@@ -387,7 +387,6 @@
     const box = $("#view-hub .hub-main"); if (!box || side.hidden) return;
     let home = $("#nx-home", box);
     if (!home) { home = document.createElement("div"); home.id = "nx-home"; box.prepend(home); }
-    const rec = recent().filter((k) => target(k) && !favorites().includes(k));
     const areas = NAV.slice(1).map(([g, items]) => {
       const its = items.filter(([k]) => target(k));
       return its.length ? `<div class="nx-area"><h3>${g}</h3>${its.map(([k, l]) => `<button data-nav="${k}"><span class="nx-tile ${TILE[g]}">${ic(k.startsWith("f:") ? k.slice(2) : k)}</span><span><b>${esc(label(k, l))}</b><small>${SUBS[k] ?? ""}</small></span></button>`).join("")}</div>` : "";
@@ -400,12 +399,23 @@
     const favs = favorites().filter((k) => target(k));
     // Disciplina: solo aparece si Dirección tiene decisiones pendientes (se completa después de pintar).
     const discBtn = S.profile?.role === "direccion" && target("disciplina") && window.DISC ? `<button data-disc-go hidden><span class="nx-tile t5">${ic("disciplina")}</span><span><b>Decisiones de disciplina</b><small id="nx-disc-sub">Sanciones y rematriculaciones por resolver</small></span><em id="nx-disc">…</em></button>` : "";
+    const isDir = S.profile?.role === "direccion";
+    const msgBtns = target("mensajes") ? `<button data-nav="mensajes"><span class="nx-tile t2">${ic("mensajes")}</span><span><b>Mensajes sin leer</b><small>Familias y personal del colegio</small></span><em id="nx-unread">…</em></button>${S.profile?.role === "familia" ? "" : `<button data-late-go><span class="nx-tile t5">${ic("mensajes")}</span><span><b>Familias esperando respuesta</b><small>Sin responder hace más de 24 h hábiles</small></span><em id="nx-late">…</em></button>`}${isDir ? `<button data-flags-go><span class="nx-tile t5">${ic("mensajes")}</span><span><b>Mensajes marcados para revisar</b><small>Detectados por la IA o por el personal</small></span><em id="nx-flags">…</em></button>` : ""}` : "";
+    const favHtml = favs.length ? `<div class="nx-favs">${favs.map((k) => `<button data-nav="${k}">${ic(k.startsWith("f:") ? k.slice(2) : k)}<b>${esc(labelOf(k))}</b></button>`).join("")}</div>` : '<p class="nx-hint">Tocá la ☆ al lado del título de cualquier sección para tenerla acá.</p>';
     home.innerHTML = `
       <div class="nx-hello"><div><h1>${hi}${first ? ", " + esc(first) : ""}</h1><p>${esc(day[0].toUpperCase() + day.slice(1))}${term ? " · " + esc(term) : ""}</p></div><div class="nx-actions">${actionsHtml("hub")}</div></div>
-      <div class="nx-sect">Favoritos</div>${favs.length ? `<div class="nx-recent">${favs.map((k) => `<button data-nav="${k}">${ic(k.startsWith("f:") ? k.slice(2) : k)}<b>${esc(labelOf(k))}</b><svg viewBox="0 0 24 24" aria-hidden="true">${P.right}</svg></button>`).join("")}</div>` : '<p class="nx-hint">Tocá la ☆ al lado del título de cualquier sección para tenerla acá y arriba del menú.</p>'}
-      ${rec.length ? `<div class="nx-sect">Seguir donde estabas</div><div class="nx-recent">${rec.map((k) => `<button data-nav="${k}">${ic(k.startsWith("f:") ? k.slice(2) : k)}<b>${esc(labelOf(k))}</b><svg viewBox="0 0 24 24" aria-hidden="true">${P.right}</svg></button>`).join("")}</div>` : ""}
-      ${target("mensajes") || discBtn ? `<div class="nx-sect">Para atender</div><div class="nx-todo">${discBtn}${target("mensajes") ? `<button data-nav="mensajes"><span class="nx-tile t2">${ic("mensajes")}</span><span><b>Mensajes sin leer</b><small>Familias y personal del colegio</small></span><em id="nx-unread">…</em></button>${S.profile?.role === "familia" ? "" : `<button data-late-go><span class="nx-tile t5">${ic("mensajes")}</span><span><b>Familias esperando respuesta</b><small>Mensajes sin responder hace más de 24 h hábiles</small></span><em id="nx-late">…</em></button>`}${S.profile?.role === "direccion" ? `<button data-flags-go><span class="nx-tile t5">${ic("mensajes")}</span><span><b>Mensajes marcados para revisar</b><small>Detectados por la IA o marcados por el personal</small></span><em id="nx-flags">…</em></button>` : ""}` : ""}</div>` : ""}
+      <div class="nx-dash ${isDir ? "dir" : ""}">
+        <section class="nx-panel"><div class="nx-sect">Para atender</div>
+          ${isDir ? '<div class="nx-todo" id="nx-approvals"></div>' : ""}
+          ${discBtn || msgBtns ? `<div class="nx-todo">${discBtn}${msgBtns}</div>` : '<p class="nx-hint">No hay nada pendiente.</p>'}
+        </section>
+        <aside class="nx-side">
+          ${isDir && target("reuniones") ? '<section class="nx-panel nx-meet"><div class="nx-sect">Reuniones con familias <button class="link" data-nav="reuniones">Ver agenda</button></div><div id="nx-meetings"><p class="nx-hint">Cargando…</p></div></section>' : ""}
+          <section class="nx-panel"><div class="nx-sect">Favoritos</div>${favHtml}</section>
+        </aside>
+      </div>
       <div class="nx-sect">Todas tus secciones</div><div class="nx-areas">${areas}</div>`;
+    if (isDir) paintDirHome(home);
     $$("[data-nav]", home).forEach((b) => (b.onclick = () => navigate(b.dataset.nav)));
     $("[data-late-go]", home)?.addEventListener("click", () => { window.MSG?.showLate(); navigate("mensajes"); });
     $("[data-flags-go]", home)?.addEventListener("click", () => { window.MSG?.showFlags(); navigate("mensajes"); });
@@ -418,6 +428,37 @@
     });
     bindActions($(".nx-actions", home));
     paintUnread();
+  }
+  // Inicio de Dirección (083): aprobaciones pendientes de su área y reuniones con familias de los próximos días.
+  async function paintDirHome(home) {
+    let d;
+    try { const r = await sb.rpc("dir_home"); if (r.error) throw r.error; d = r.data ?? {}; } catch { d = null; }
+    const box = $("#nx-approvals", home), mt = $("#nx-meetings", home);
+    if (!home.isConnected || !d) { if (mt) mt.innerHTML = '<p class="nx-hint">No se pudo cargar.</p>'; return; }
+    const plans = d.plans ?? [];
+    const item = (attr, tile, title, sub, n) => `<button ${attr} class="late"><span class="nx-tile ${tile}">${ic(tile === "t1" ? "plan" : tile === "t3" ? "fam" : "actos")}</span><span><b>${title}</b><small>${sub}</small></span><em>${n}</em></button>`;
+    const parts = [];
+    if (plans.length && target("plan")) parts.push(item('data-nav="plan"', "t1", "Planificaciones para aprobar",
+      esc(plans.slice(0, 2).map((p) => `${p.unit} · sem. ${p.week} (${p.course ?? p.grade + "º"}${p.department === "es" ? ", Castellano" : ""})`).join(" · ")) + (plans.length > 2 ? ` y ${plans.length - 2} más` : ""), plans.length));
+    if (d.records && target("f:fam")) parts.push(item("data-rec-go", "t3", "Legajos de alumnos para aprobar", "Enviados a revisión por Preceptoría o Secretaría", d.records));
+    if (d.reports && target("f:inf")) parts.push(item('data-nav="f:inf"', "t3", "Informes mensuales para aprobar", "Antes de enviarlos a las familias", d.reports));
+    if (d.notices && target("actos")) parts.push(item('data-nav="actos"', "t4", "Avisos de eventos para revisar", "Antes de enviarlos a las familias", d.notices));
+    if (box) {
+      box.innerHTML = parts.join("");
+      box.hidden = !parts.length;
+      $$("[data-nav]", box).forEach((b) => (b.onclick = () => navigate(b.dataset.nav)));
+      $("[data-rec-go]", box)?.addEventListener("click", () => window.LEG?.showReview ? window.LEG.showReview() : navigate("f:fam"));
+    }
+    if (mt) {
+      const ms = d.meetings ?? [];
+      const today = new Date(); const iso = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
+      const tom = new Date(today.getTime() + 864e5);
+      const dayLabel = (s) => s === iso(today) ? "Hoy" : s === iso(tom) ? "Mañana" : (() => { const [y, m, dd] = s.split("-").map(Number); const t = new Date(y, m - 1, dd).toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "numeric" }); return t[0].toUpperCase() + t.slice(1); })();
+      const by = ms.reduce((a, m) => ((a[m.day] ??= []).push(m), a), {});
+      mt.innerHTML = ms.length ? Object.entries(by).map(([day, list]) => `<div class="nx-mday"><h4>${esc(dayLabel(day))}</h4>${list.map((m) => `<button class="nx-mrow" data-nav="reuniones"><span class="nx-mtime">${String(m.start).slice(0, 5)}</span><span class="nx-minfo"><b>${esc(m.student)}</b> <small>${esc(m.course ?? "")} · pidió ${esc(m.requester)}</small><span class="nx-mwhy">${esc(m.reason)}</span></span></button>`).join("")}</div>`).join("")
+        : '<p class="nx-hint">No hay reuniones en los próximos 14 días.</p>';
+      $$("[data-nav]", mt).forEach((b) => (b.onclick = () => navigate(b.dataset.nav)));
+    }
   }
   const baseHub = window.enterHub;
   window.enterHub = function () {
