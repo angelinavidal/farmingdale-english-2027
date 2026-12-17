@@ -32,11 +32,16 @@
     const c = S.courses.find((x) => x.id === s.course_id);
     // Las notas (report_data) las ven Dirección y los docentes del curso; a Preceptoría no se le piden.
     const depts = S.profile?.role === "preceptoria" ? [] : ["en", "es"].filter((d) => !c || typeof courseInDept !== "function" || courseInDept(c, d));
-    const links = (await ask(fa().from("family_students").select("*").eq("student_id", s.id)).catch(() => [])) ?? [];
-    const famIds = links.map((l) => l.family_id);
+    // La familia es una cadena de 3 pedidos (vínculos → familias y responsables → acceso a la app): va en paralelo con el resto.
+    const famP = ask(fa().from("family_students").select("*").eq("student_id", s.id)).catch(() => []).then(async (links) => {
+      const famIds = (links ?? []).map((l) => l.family_id);
+      if (!famIds.length) return { fams: [], gs: [], acc: [] };
+      const [fams, gs] = await Promise.all([ask(fa().from("families").select("*").in("id", famIds)).catch(() => []), ask(fa().from("guardians").select("*").in("family_id", famIds)).catch(() => [])]);
+      const acc = (gs ?? []).length ? await ask(fa().rpc("guardian_access", { p_guardian_ids: gs.map((g) => g.id) })).catch(() => []) : [];
+      return { fams, gs, acc };
+    });
     const r = await Promise.allSettled([
-      famIds.length ? ask(fa().from("families").select("*").in("id", famIds)) : [],
-      famIds.length ? ask(fa().from("guardians").select("*").in("family_id", famIds)) : [],
+      famP,
       ask(fa().from("student_guardians").select("*").eq("student_id", s.id)),
       ask(fa().from("guardian_restrictions").select("*").eq("student_id", s.id).is("ended_at", null)),
       ask(fa().from("student_records").select("*").eq("student_id", s.id).maybeSingle()),
@@ -46,9 +51,9 @@
       ask(fa().rpc("inbox", { p_box: "inbox", p_only_mine: false })),
       ...depts.map((d) => ask(fa().rpc("report_data", { p_student: s.id, p_month: month, p_dept: d }))),
     ]);
-    const [fams, gs, sg, restr, rec, sum, cfg, att, inbox, ...reps] = r.map(ok);
+    const [fam, sg, restr, rec, sum, cfg, att, inbox, ...reps] = r.map(ok);
+    const { fams, gs, acc } = fam ?? { fams: [], gs: [], acc: [] };
     const guardians = gs ?? [];
-    const acc = guardians.length ? await ask(fa().rpc("guardian_access", { p_guardian_ids: guardians.map((g) => g.id) })).catch(() => []) : [];
     return {
       c, fams: fams ?? [], guardians, sg: sg ?? [], restr: (restr ?? []).filter((x) => x.valid_from <= t && (!x.valid_to || x.valid_to >= t)),
       rec: rec ?? {}, sum: (sum ?? [])[0] ?? null, cfg: cfg ?? { late_weight: 0.5, early_weight: 0.5, yearly_limit: 20, warn_pct: 80 },
@@ -131,7 +136,7 @@
     const { s, D } = { s: F.s, D: F.data }, el = frame();
     const fam = D?.fams.map((f) => "Familia " + f.name).join(" / ");
     el.innerHTML = `<div class="fx-top"><span class="fx-crumb">Ficha del alumno</span><span class="spacer"></span>
-        ${nav()?.target("f:fam") ? `<button id="fx-leg">${ic("leg")}Abrir legajo</button>` : ""}
+        ${F.from === "legajo" ? `<button id="fx-leg">← Volver al legajo</button>` : nav()?.target("f:fam") ? `<button id="fx-leg">${ic("leg")}Abrir legajo</button>` : ""}
         ${nav()?.target("mensajes") && D?.fams.length ? `<button id="fx-write">${ic("msg")}Escribir a la familia</button>` : ""}
         <button class="fx-x" id="fx-close" title="Cerrar (Esc)">${ic("x")}</button></div>
       <div class="fx-body">
@@ -145,8 +150,8 @@
       </div>`;
     $("#fx-close").onclick = close;
     $$("[data-fx]", el).forEach((b) => (b.onclick = () => { F.tab = b.dataset.fx; paint(); }));
-    $$("[data-conv]", el).forEach((b) => (b.onclick = () => { close(); nav().navigate("mensajes", { conv: b.dataset.conv }); }));
-    $("#fx-leg")?.addEventListener("click", () => { close(); nav().navigate("f:fam", { student: s.id }); });
+    $$("[data-conv]", el).forEach((b) => (b.onclick = () => toMessages(s, b.dataset.conv)));
+    $("#fx-leg")?.addEventListener("click", () => { close(); if (F.lastFrom !== "legajo") nav().navigate("f:fam", { student: s.id }); });
     $("#fx-write")?.addEventListener("click", () => writeFamily(s));
     $("#fx-allgrades")?.addEventListener("click", () => { close(); nav().navigate("eval", { then: { ready: () => !$("#view-app").hidden && S.students?.length && S.courses?.some((c) => c.id === s.course_id), run: () => openFicha(s.id, s.course_id, "general") } }); });
   }
@@ -163,15 +168,39 @@
       });
     } } });
   }
-  function close() { const el = $("#nx-ficha"); if (el) el.hidden = true; document.body.classList.remove("fx-open"); F.s = null; }
+  // Abre la conversación en Mensajes y deja un botón flotante para volver a esta ficha (sobre la pantalla donde estaba).
+  function toMessages(s, conv) {
+    const back = { tab: F.tab, from: F.from, view: [...document.querySelectorAll('[id^="view-"]')].find((v) => !v.hidden)?.id.slice(5) };
+    close();
+    nav().navigate("mensajes", { conv });
+    $("#fx-return")?.remove();
+    const b = document.createElement("div");
+    b.id = "fx-return";
+    b.style.cssText = "position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:60;display:flex;gap:.4rem;background:#fff;border:1px solid var(--line);border-radius:999px;padding:.35rem .5rem;box-shadow:0 6px 20px rgba(0,0,0,.18)";
+    b.innerHTML = `<button class="primary" id="fx-return-go">← Volver a la ficha de ${esc(s.full_name)}</button><button id="fx-return-x" title="Quitar">✕</button>`;
+    document.body.append(b);
+    $("#fx-return-x").onclick = () => b.remove();
+    $("#fx-return-go").onclick = async () => {
+      b.remove();
+      // La pantalla de abajo (legajo, curso, etc.) se vuelve a mostrar tal como quedó; si era el legajo, se reabre el del alumno.
+      if (back.from === "legajo") await nav().navigate("f:fam", { student: s.id });
+      else if (back.view && back.view !== "fam" && $("#view-" + back.view)) show(back.view);
+      open(s, { from: back.from, tab: back.tab });
+    };
+  }
+  function close() { F.lastFrom = F.from; const el = $("#nx-ficha"); if (el) el.hidden = true; document.body.classList.remove("fx-open"); F.s = null; }
 
-  async function open(s) {
+  // La ficha de un alumno se guarda un minuto: volver a abrirla (p. ej., desde Mensajes) es instantáneo.
+  const cache = new Map();
+  async function open(s, opts = {}) {
     if (typeof s === "string") s = await ask(sb.from("students").select("id, full_name, course_id").eq("id", s).maybeSingle()).catch(() => null);
     if (!s) return toast("No se encontró el alumno.", true);
-    F.s = s; F.tab = "res"; F.data = null;
+    const hit = cache.get(s.id), fresh = hit && Date.now() - hit.at < 60000;
+    F.s = s; F.tab = opts.tab ?? "res"; F.from = opts.from ?? null; F.data = fresh ? hit.D : null;
     frame().hidden = false; document.body.classList.add("fx-open");
     paint();
-    try { const D = await load(s); if (F.s?.id === s.id) { F.data = D; paint(); } }
+    if (fresh) return;
+    try { const D = await load(s); cache.set(s.id, { at: Date.now(), D }); if (F.s?.id === s.id) { F.data = D; paint(); } }
     catch (e) { if (F.s?.id === s.id) { $("#fx-main").innerHTML = `<p class="fx-empty">No se pudo cargar la ficha: ${esc(e.message ?? e)}</p>`; } }
   }
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && F.s && !$(".msg-modal, .nx-find-bg:not([hidden])")) close(); });
