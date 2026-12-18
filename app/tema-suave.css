@@ -277,3 +277,6 @@ body.has-side #alert-badge { position: absolute; top: -7px; right: -7px; color: 
 html:has(body.is-phone) { background: #fff; }
 body.is-phone::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: max(env(safe-area-inset-top, 0px), 6px); background: #fff; z-index: 31; pointer-events: none; }
 body.is-phone.has-side .hub-main, body.is-phone.has-side main { padding-top: max(env(safe-area-inset-top, 0px), 6px); }
+
+/* Conversación elegida: borde redondeado con la línea verde a la izquierda (computadora y celular) */
+body.has-side .msg-item.on { border-radius: 14px !important; background: var(--g-soft) !important; box-shadow: inset 3px 0 0 var(--g) !important; border-bottom-color: transparent !important; }

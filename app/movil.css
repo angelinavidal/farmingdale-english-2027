@@ -244,3 +244,6 @@ button.mv-link:disabled { text-decoration: none; color: var(--muted); }
 .mv-has-tabs .mv-list { padding-bottom: 90px; }
 .mv-has-tabs .mv-fab { bottom: calc(80px + var(--bot)); }
 .mv-has-tabs .mv-toast { bottom: calc(150px + var(--bot)); }
+
+/* Última conversación abierta: queda resaltada al volver a la lista, con borde redondeado */
+.mv-item.on { background: #EDF5EC; border-radius: 14px; box-shadow: inset 3px 0 0 #5E9F5C; border-bottom-color: transparent; margin: 2px 6px; width: calc(100% - 12px); }
