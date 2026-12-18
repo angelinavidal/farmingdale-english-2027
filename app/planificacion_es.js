@@ -1,5 +1,5 @@
 /* Farmingdale – Planificación del Departamento de Castellano (migración 039).
- * Es la MISMA aplicación de Planificación (la de Inglés, guardada en el almacenamiento privado), traducida al
+ * Es la MISMA planificación de Inglés (planificacion.js), traducida al
  * abrirla: se reemplazan los textos en inglés por los de Castellano y se agregan los nombres de grado y año.
  * Los datos se separan en la base por el encabezado "x-fd-dept: es" (ver app.js, enterPlan).
  * Si la aplicación de Inglés cambia y algún texto ya no coincide, queda en inglés (y se avisa en la consola). */
@@ -13,25 +13,15 @@
     "Complete submission": "Envío completo", "Partial submission": "Envío parcial", "Not submitted": "Sin enviar",
     "Complete · late": "Completa · fuera de término", "Complete · on time": "Completa · en término", Overdue: "Vencida",
   };
-  const HELPERS = `<script>
-window.TR=(s)=>(${JSON.stringify(TR)})[s]??s;
-window.GL=(g)=>{g=+g;return g<=6?g+'.º grado':(g-6)+'.º año'};
-window.GS=(g)=>{g=+g;return g<=6?g+'.º ':(g-6)+'.º año '};
-</script><style>
-.sub-Sin-asignar{background:#f1f3f5;color:#6b7686}
-.sub-Pr-cticas-del-Lenguaje,.sub-Lengua-y-Literatura{background:#dcefe9;color:#245c50}
-.sub-Matem-tica{background:#deebfb;color:#315d91}
-.sub-Ciencias-Naturales,.sub-Biolog-a,.sub-F-sico-Qu-mica{background:#e1f0d9;color:#3d6b2c}
-.sub-Ciencias-Sociales,.sub-Historia,.sub-Geograf-a,.sub-Construcci-n-de-Ciudadan-a{background:#fff0cf;color:#806020}
-.sub-Educaci-n-Art-stica{background:#eee5fa;color:#674b8b}.sub-Educaci-n-F-sica{background:#fde4dc;color:#9a4a2c}
-.sub-Biblioteca,.sub-Otra{background:#edf2f5;color:#526778}.sub-Sin-clase{background:#f4f6f8;color:#9aa5ad}
-</style>`;
+  // Funciones que usa el código traducido (se le pasan a PLAN_MOUNT).
+  window.PLAN_ES_HELP = {
+    TR: (s) => TR[s] ?? s,
+    GL: (g) => { g = +g; return g <= 6 ? g + ".º grado" : (g - 6) + ".º año"; },
+    GS: (g) => { g = +g; return g <= 6 ? g + ".º " : (g - 6) + ".º año "; },
+  };
 
   // [inglés, castellano]. Se aplican en orden (los más largos primero cuando se pisan).
   const R = [
-    ['<html lang="en">', '<html lang="es">'],
-    ["Farmingdale | Planning 2027", "Farmingdale | Planificación 2027"],
-    ["English Department · Planning System 2027 · v12", "Departamento de Castellano · Planificación 2027"],
     ["const days=['Monday','Tuesday','Wednesday','Thursday','Friday']", "const days=['Lunes','Martes','Miércoles','Jueves','Viernes']"],
     ["types=['Oral activity','Written activity','Reading','Listening','Grammar','Vocabulary','Phonics','Literature','Game','Project','Revision','Other']",
      "types=['Actividad oral','Actividad escrita','Lectura','Escucha','Gramática','Vocabulario','Ortografía','Literatura','Juego','Proyecto','Repaso','Evaluación','Otra']"],
@@ -90,8 +80,8 @@ window.GS=(g)=>{g=+g;return g<=6?g+'.º ':(g-6)+'.º año '};
     ["Invalid backup", "Copia inválida"],
     ["onclick=\"go('${s}')\">${s}</button>", "onclick=\"go('${s}')\">${TR(s)}</button>"],
     ["Download copy (all year groups)", "Descargar copia (todos los grados)"],
-    ["<label>Year group</label><select onchange=\"changeGrade(this.value)\">${opts(VIEW,grade)}</select>",
-     "<label>Grado / año</label><select onchange=\"changeGrade(this.value)\">${VIEW.map(g=>`<option value=\"${g}\" ${g==grade?'selected':''}>${GL(g)}</option>`).join('')}</select>"],
+    ["<label>Year group</label><select data-onchange=\"changeGrade(this.value)\">${opts(VIEW,grade)}</select>",
+     "<label>Grado / año</label><select data-onchange=\"changeGrade(this.value)\">${VIEW.map(g=>`<option value=\"${g}\" ${g==grade?'selected':''}>${GL(g)}</option>`).join('')}</select>"],
     ['<span class="tag">Read only</span>', '<span class="tag">Solo lectura</span>'],
     ["Annual Planning · Junior ${grade}", "Planificación anual · ${GL(grade)}"],
     ["Annual curriculum planning for the 2027 school year.", "Planificación curricular anual del ciclo lectivo 2027."],
@@ -183,13 +173,13 @@ window.GS=(g)=>{g=+g;return g<=6?g+'.º ':(g-6)+'.º año '};
     ["<summary>Submission history</summary>", "<summary>Historial de envíos</summary>"],
     ["'No submissions'", "'Sin envíos'"],
     ["<strong>Complete week</strong>", "<strong>Semana completa</strong>"],
-    ["<summary>Coordinator review</summary>", "<summary>Revisión de Coordinación</summary>"],
+    ["<summary>Coordinator review <span", "<summary>Revisión de Coordinación <span"],
+    ["To approve the week, click <b>Approved</b>. Printing sees the materials of the ticked days.", "Para aprobar la semana tocá <b>Aprobada</b>. Con los días tildados, Impresión ve sus materiales."],
+    ["Describe the activity, instructions, questions and examples…", "Describí la actividad, consignas, preguntas y ejemplos…"],
     ["<label>Approved days · the printing team sees the marked materials of approved days</label>",
      "<label>Días aprobados · Impresión ve los materiales marcados de los días aprobados</label>"],
     ["<label>Comments</label>", "<label>Comentarios</label>"],
     ["<label>Review status</label>", "<label>Estado de revisión</label>"],
-    ["opts(['Draft','Under review','Changes requested','Approved'],p.reviewStatus)",
-     "['Draft','Under review','Changes requested','Approved'].map(v=>`<option value=\"${v}\" ${v==p.reviewStatus?'selected':''}>${TR(v)}</option>`).join('')"],
     ["<strong>Coordinator comments:</strong>", "<strong>Comentarios de Coordinación:</strong>"],
     ["Another teacher saved this week at the same time. Their latest version has been loaded: please check your last changes.",
      "Otra docente guardó esta semana al mismo tiempo. Se cargó su última versión: revisá tus últimos cambios."],
@@ -232,14 +222,13 @@ window.GS=(g)=>{g=+g;return g<=6?g+'.º ':(g-6)+'.º año '};
     ["Could not load the planning", "No se pudo cargar la planificación"],
   ];
 
-  // Traduce el HTML de la aplicación. Devuelve el HTML y los textos que no encontró.
+  // Traduce el código de la planificación (planificacion.js). Devuelve el código y los textos que no encontró.
   window.PLAN_ES = function (html) {
     const missing = [];
     for (const [en, es] of R) {
       if (!html.includes(en)) { missing.push(en); continue; }
       html = html.split(en).join(es);
     }
-    html = html.replace(/<head>|<html([^>]*)>/i, (m) => m + HELPERS);
     if (missing.length) console.warn("Planificación (Castellano): textos sin traducir", missing);
     return { html, missing };
   };

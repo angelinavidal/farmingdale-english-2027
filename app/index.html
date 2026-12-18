@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Roboto:wght@300&family=Space+Grotesk:wght@500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&display=swap">
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="tema-suave.css">
+  <link rel="stylesheet" href="planificacion.css">
   <!-- Instalable como app en la computadora (Chrome, Edge y Safari): ver Manual de Uso. -->
   <link rel="manifest" href="nexo.webmanifest">
   <meta name="theme-color" content="#ffffff">
@@ -204,7 +205,7 @@
       <div class="who"><span id="plan-who-name"></span> <span id="plan-who-role" class="pill"></span></div>
       <button class="logout ghost">Salir</button>
     </header>
-    <iframe id="plan-frame" title="Curriculum &amp; Planning" style="display:block;width:100%;height:calc(100vh - 58px);border:0"></iframe>
+    <div id="plan-root"></div>
   </div>
 
   <!-- Super Administrador (025): qué secciones ven los demás -->
@@ -402,7 +403,9 @@
   <script src="plandia.js"></script>
   <script src="admisiones.js"></script>
   <script src="castellano.js"></script>
+  <script src="planificacion.js"></script>
   <script src="planificacion_es.js"></script>
+  <script src="plan_notas.js"></script>
   <script src="app.js"></script>
   <script src="nav.js"></script>
   <script src="ficha.js"></script>

@@ -1,0 +1,157 @@
+/* Nexo – Planificación: estilos de la sección (todo dentro de #plan-root, para no tocar el resto de la app). */
+#plan-root{position:relative;min-height:calc(100vh - 62px)}
+/* Lo que los estilos generales de la app (styles.css) le ponen a label, .row y .toolbar no aplica acá */
+#plan-root .row>label{min-width:0}
+#plan-root label>input,#plan-root label>select{display:inline-block;margin-top:0}
+#plan-root .toolbar label{margin:0}
+#plan-root .toolbar{margin-bottom:0;align-items:center}
+#plan-root th{position:static;background:none}
+#plan-root,#plan-root *{box-sizing:border-box}
+#plan-root{margin:0;background:#f4f6f8;color:#243449;font:15px system-ui}
+#plan-root header{background:#183b43;color:white;padding:22px 5%;display:flex;justify-content:space-between;align-items:center}
+#plan-root header small{display:block;color:#c5d9d8;margin-top:5px}
+#plan-root .pl-main{max-width:1100px;margin:25px auto;padding:0 18px}
+#plan-root button,#plan-root input,#plan-root select,#plan-root textarea{font:inherit}
+#plan-root button{cursor:pointer;border:1px solid #cbd5db;background:white;color:#243449;border-radius:7px;padding:9px 13px}
+#plan-root button:hover{background:#e8efee}
+#plan-root button.primary,#plan-root .active{background:#23665e!important;color:white;border-color:#23665e}
+#plan-root input,#plan-root select,#plan-root textarea{border:1px solid #cbd5db;border-radius:6px;padding:10px;width:100%;background:white}
+#plan-root textarea{min-height:80px;resize:vertical}
+#plan-root label{display:block;font-size:12px;font-weight:700;color:#536675;margin:10px 0 5px}
+#plan-root section,#plan-root .activity{background:white;border:1px solid #dce3e7;border-radius:12px;padding:20px;margin:14px 0}
+#plan-root .activity{padding:0;overflow:hidden}
+#plan-root .activityhead{background:#edf3f2;padding:12px;display:flex;gap:8px;align-items:center}
+#plan-root .inside{padding:18px}
+#plan-root .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#plan-root .row>*{flex:1}
+#plan-root .row>button{flex:0 0 auto}
+#plan-root .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+#plan-root .days{display:flex;gap:8px;margin:18px 0}
+#plan-root .days button{flex:1}
+#plan-root h1,#plan-root h2,#plan-root h3{margin:8px 0 12px}
+#plan-root h1{font-size:27px}
+#plan-root h2{font-size:21px}
+#plan-root small,#plan-root .muted{color:#657786}
+#plan-root .toolbar{display:flex;flex-wrap:wrap;gap:4px;background:#f5f7f8;padding:7px;border:1px solid #cbd5db;border-bottom:0;border-radius:6px 6px 0 0}
+#plan-root .toolbar button{padding:5px 9px}
+#plan-root .editor{min-height:180px;padding:15px;border:1px solid #cbd5db;border-radius:0 0 6px 6px;outline:none;line-height:1.6;overflow-wrap:anywhere}
+#plan-root .editor img,#plan-root .reading img{max-width:100%;height:auto}
+#plan-root .editor:empty:before{content:attr(data-ph);color:#9aa5ae;pointer-events:none}
+#plan-root table{border-collapse:collapse;width:100%}
+#plan-root td,#plan-root th{padding:10px;border-bottom:1px solid #e3e8eb;text-align:left;vertical-align:top}
+#plan-root th{font-size:12px;color:#657786}
+#plan-root .tag{font-size:12px;background:#e5efeb;padding:5px 9px;border-radius:5px}
+
+/* Timetable visual system */#plan-root .timetable-wrap{background:#fbfcfd;border:1px solid #dce5e9;border-radius:12px;padding:16px;margin:16px 0;overflow-x:auto}
+#plan-root .timetable-wrap h3{margin:0 0 5px;color:#263d50}
+#plan-root .timetable-wrap .timetable-subtitle{font-size:12px;color:#71808c;margin:0 0 12px}
+#plan-root .timetable{min-width:590px;border-collapse:separate;border-spacing:4px;width:100%}
+#plan-root .timetable th{background:#edf2f5;border:0;border-radius:6px;text-align:center;padding:10px;color:#526778}
+#plan-root .timetable td{border:0;padding:4px;text-align:center;vertical-align:middle}
+#plan-root .timetable .period{font-weight:750;color:#536675;background:#edf2f5;border-radius:6px;width:70px}
+#plan-root .subject-chip{display:block;border-radius:7px;padding:8px 6px;font-size:12px;font-weight:700;line-height:1.25;margin:3px 0}
+#plan-root .subject-chip small{display:block;font-size:10px;font-weight:600;opacity:.8;margin-bottom:2px;color:inherit}
+#plan-root .sub-English{background:#dcefe9;color:#245c50}
+#plan-root .sub-Art{background:#eee5fa;color:#674b8b}
+#plan-root .sub-ICT{background:#deebfb;color:#315d91}
+#plan-root .sub-Music{background:#fff0cf;color:#806020}
+#plan-root .sub-PE{background:#e1f0d9;color:#426a35}
+#plan-root .sub-Library{background:#fbe4dc;color:#8b5140}
+#plan-root .sub-Other{background:#e9edf0;color:#52616d}
+#plan-root .sub-No-class{background:#f0f1f2;color:#7b858c}
+#plan-root .sub-Late{background:#f8dddd;color:#963b3b}
+#plan-root .timetable-legend{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px}
+#plan-root .legend-item{display:flex;align-items:center;gap:5px;font-size:11px;color:#647583}
+#plan-root .legend-dot{width:9px;height:9px;border-radius:3px;display:inline-block}
+#plan-root .schedule-select{border:1px solid #dce3e7;border-radius:7px;padding:4px;background:white}
+#plan-root .schedule-select select{border:0;padding:6px;background:transparent;font-size:13px}
+#plan-root .reading{line-height:1.6;overflow-wrap:anywhere}
+#plan-root .danger{color:#a13d3d}
+#plan-root .hidden{display:none}
+@media(max-width:650px){#plan-root .grid{grid-template-columns:1fr}
+#plan-root .days{flex-wrap:wrap}
+#plan-root header{padding:15px}
+#plan-root .activityhead{flex-wrap:wrap}
+#plan-root td,#plan-root th{padding:5px}
+}
+@media print{#plan-root header,#plan-root nav,#plan-root .noPrint,#plan-root button{display:none!important}
+#plan-root{background:white}
+#plan-root section{border:0;padding:0}
+#plan-root .pl-main{margin:0;max-width:none}
+#plan-root .reading{break-inside:avoid}
+}
+#plan-root .chip-daily{display:inline-block;background:#e4eefb;color:#1f5fa8;border:1px solid #9bbbe6;border-radius:7px;padding:6px 9px;font-size:12px;font-weight:700}
+#plan-root .chip-weekly{display:inline-block;background:#fff1dc;color:#9a5b00;border:1px solid #e7b86b;border-radius:7px;padding:6px 9px;font-size:12px;font-weight:700}
+#plan-root .days button.chip-daily{background:#e4eefb;color:#1f5fa8;border-color:#9bbbe6;font-size:inherit;padding:9px 13px}
+#plan-root .days button.active.chip-daily{background:#1f5fa8!important;color:#fff;border-color:#1f5fa8}
+#plan-root .legend-line{font-size:12px;color:#657786}
+
+
+/* ---------- Estilo Nexo (verde suave, Inter, pestañas) ---------- */#plan-root{background:#fff;color:#1F2937;font:14.5px/1.5 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+#plan-root header{display:none}
+#plan-root .pl-main{max-width:1180px;margin:0 auto;padding:0 28px 40px}
+#plan-root #pl-nav{gap:0;margin:0 0 18px;border-bottom:1px solid #EEF0F2;flex-wrap:wrap}
+#plan-root #pl-nav button{flex:0 0 auto;background:none!important;border:0;border-bottom:2px solid transparent;border-radius:0;color:#4B5563;padding:12px 14px;font-weight:500}
+#plan-root #pl-nav button:hover{color:#1F2937}
+#plan-root #pl-nav button.active{color:#3E7A3C!important;border-bottom-color:#5E9F5C;background:none!important}
+#plan-root button{border:1px solid #E5E7EB;border-radius:999px;padding:8px 15px;color:#374151;font-weight:500}
+#plan-root button:hover{background:#F3F4F6}
+#plan-root button.primary,#plan-root .active{background:#5E9F5C!important;border-color:#5E9F5C;color:#fff}
+#plan-root button.primary:hover{background:#4F8B4D!important}
+#plan-root button:disabled{opacity:.5;cursor:default}
+#plan-root input,#plan-root select,#plan-root textarea{border:1px solid #D9DDE1;border-radius:8px;padding:9px 11px;color:#1F2937}
+#plan-root input:focus,#plan-root select:focus,#plan-root textarea:focus,#plan-root .editor:focus{outline:2px solid #EEF6ED;border-color:#5E9F5C}
+#plan-root label{font-size:12.5px;font-weight:500;color:#6B7280}
+#plan-root section{border:1px solid #EEF0F2;border-radius:14px;padding:22px 24px;box-shadow:none}
+#plan-root .activity{border:1px solid #EEF0F2;border-radius:14px}
+#plan-root .activityhead{background:#F7F9F7}
+#plan-root h1{font-size:24px;font-weight:600;letter-spacing:-.01em}
+#plan-root h2{font-size:19px;font-weight:600}
+#plan-root h3{font-weight:600}
+#plan-root small,#plan-root .muted{color:#6B7280}
+#plan-root .tag{background:#EEF6ED;color:#3E7A3C;border-radius:999px;padding:4px 10px;font-weight:500}
+#plan-root .toolbar{background:#F7F8FA;border-color:#D9DDE1;border-radius:8px 8px 0 0}
+#plan-root .toolbar button{border-radius:6px;padding:4px 10px}
+#plan-root .editor{border-color:#D9DDE1;border-radius:0 0 8px 8px}
+#plan-root th{font-weight:500;color:#9CA3AF}
+#plan-root td,#plan-root th{border-bottom-color:#F0F1F3}
+#plan-root .days button{border-radius:10px}
+#plan-root .days button.active{background:#5E9F5C!important;border-color:#5E9F5C}
+#plan-root .timetable-wrap{background:#fff;border-color:#EEF0F2;border-radius:14px}
+#plan-root .timetable th,#plan-root .timetable .period{background:#F7F8FA;color:#6B7280;font-weight:500}
+#plan-root details summary{cursor:pointer;color:#374151;font-weight:500;margin:6px 0}
+
+
+/* Revisión de Coordinación: botones de estado */#plan-root .fdr-note{margin:.2rem 0 .7rem;color:#6B7280;font-size:14px}
+#plan-root .fdr-steps{display:flex;flex-wrap:wrap;gap:.5rem;margin:.3rem 0 .4rem}
+#plan-root .fdr-st{flex:0 0 auto;width:auto;border:1px solid #D9DDE1;background:#fff;color:#374151;border-radius:999px;padding:.55rem 1.1rem;font-size:15px;font-weight:500;cursor:pointer;margin:0}
+#plan-root .fdr-st:hover{border-color:#9CA3AF;background:#fff}
+#plan-root .fdr-st.on{color:#fff;border-color:transparent;cursor:default}
+#plan-root .fdr-st.on[data-v="Draft"]{background:#6B7280}
+#plan-root .fdr-st.on[data-v="Under review"]{background:#3B6A94}
+#plan-root .fdr-st.on[data-v="Changes requested"]{background:#B45309}
+#plan-root .fdr-st.on[data-v="Approved"]{background:#3E8E41}
+#plan-root .fdr-st[data-v="Approved"]:not(.on){border-color:#9CCB9A;color:#2F6E32}
+#plan-root .fdr-badge{display:inline-block;margin-left:.5rem;padding:.12rem .6rem;border-radius:999px;font-size:13px;font-weight:600;vertical-align:middle;background:#EEF0F2;color:#4B5563}
+#plan-root .fdr-badge[data-v="Under review"]{background:#E3EEF8;color:#2C5478}
+#plan-root .fdr-badge[data-v="Changes requested"]{background:#FDF0DE;color:#8A4B08}
+#plan-root .fdr-badge[data-v="Approved"]{background:#E3F1E2;color:#2F6E32}
+
+/* Castellano: colores de las materias */#plan-root .sub-Sin-asignar{background:#f1f3f5;color:#6b7686}
+#plan-root .sub-Pr-cticas-del-Lenguaje,#plan-root .sub-Lengua-y-Literatura{background:#dcefe9;color:#245c50}
+#plan-root .sub-Matem-tica{background:#deebfb;color:#315d91}
+#plan-root .sub-Ciencias-Naturales,#plan-root .sub-Biolog-a,#plan-root .sub-F-sico-Qu-mica{background:#e1f0d9;color:#3d6b2c}
+#plan-root .sub-Ciencias-Sociales,#plan-root .sub-Historia,#plan-root .sub-Geograf-a,#plan-root .sub-Construcci-n-de-Ciudadan-a{background:#fff0cf;color:#806020}
+#plan-root .sub-Educaci-n-Art-stica{background:#eee5fa;color:#674b8b}
+#plan-root .sub-Educaci-n-F-sica{background:#fde4dc;color:#9a4a2c}
+#plan-root .sub-Biblioteca,#plan-root .sub-Otra{background:#edf2f5;color:#526778}
+#plan-root .sub-Sin-clase{background:#f4f6f8;color:#9aa5ad}
+
+
+/* Imprimir / PDF: solo la planificación */
+@media print{
+body.plan-printing *{visibility:hidden!important}
+body.plan-printing #plan-root,body.plan-printing #plan-root *{visibility:visible!important}
+body.plan-printing #plan-root{position:absolute;left:0;top:0;width:100%}
+body.plan-printing #plan-root button,body.plan-printing #plan-root .noPrint,body.plan-printing #plan-root nav{display:none!important}
+}
