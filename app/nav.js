@@ -218,8 +218,11 @@
 
   // ---------- favoritos (por usuario, en este navegador) ----------
   const favKey = () => "nx-fav-" + (S.user?.id ?? "");
-  function favorites() { try { return JSON.parse(localStorage.getItem(favKey()) || "[]"); } catch { return []; } }
+  // Las pestañas de Mensajes (Publicaciones, Mensajes, Calendario) se guardan como la sección "Mensajes".
+  const favNorm = (k) => (["f:msg", "f:pub", "f:cal"].includes(k) ? "mensajes" : k);
+  function favorites() { try { return [...new Set(JSON.parse(localStorage.getItem(favKey()) || "[]").map(favNorm))]; } catch { return []; } }
   function toggleFav(key) {
+    key = favNorm(key);
     const f = favorites(), on = f.includes(key);
     try { localStorage.setItem(favKey(), JSON.stringify(on ? f.filter((x) => x !== key) : [...f, key])); } catch { /* sin almacenamiento */ }
     toast(on ? "Quitado de favoritos" : "Agregado a favoritos");
@@ -300,7 +303,7 @@
 
   // ---------- barra de acciones: favorito, avisos y Crear ----------
   function actionsHtml(key) {
-    const fav = key && key !== "hub" && favorites().includes(key);
+    const fav = key && key !== "hub" && favorites().includes(favNorm(key));
     const items = createItems();
     return `${key && key !== "hub" ? `<button class="nx-ico nx-star ${fav ? "on" : ""}" data-fav="${key}" title="${fav ? "Quitar de favoritos" : "Agregar a favoritos"}">${ic("star")}</button>` : ""}
       <span class="nx-pop-wrap"><button class="nx-ico" data-pop="bell" title="Avisos">${ic("bell")}<i class="nx-bell-n" hidden></i></button><div class="nx-pop" data-popbox="bell"><div class="nx-pop-h">Avisos</div><div class="nx-bell-list"><p class="nx-pop-empty">Cargando…</p></div></div></span>
