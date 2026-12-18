@@ -194,3 +194,8 @@ body.has-side .msg-empty { position: relative; }
 body.has-side .msg-empty::before { content: ""; width: 150px; height: 90px; margin: 0 auto 1.2rem; background: url("img/nexo-isotipo.svg") center / contain no-repeat; display: block; }
 body.has-side .msg-empty-new { display: inline-flex; align-items: center; gap: .35rem; margin-top: 1.2rem; border-radius: 999px; padding: .55rem 1.3rem; }
 body.has-side .msg-empty-new svg { display: inline-block !important; width: 16px !important; height: 16px !important; background: none !important; padding: 0 !important; box-shadow: none !important; margin: 0 !important; stroke: currentColor !important; stroke-width: 2 !important; }
+
+/* Botón Alertas con el mismo formato que la campana de avisos */
+body.has-side [data-tab="alertas"] { position: relative; background: var(--g-soft) !important; color: var(--g-ink) !important; border: 1px solid transparent !important; border-radius: 10px !important; height: 38px; padding: 0 .9rem !important; font-weight: 500; }
+body.has-side [data-tab="alertas"].active, body.has-side [data-tab="alertas"]:hover { background: #E1EEE0 !important; }
+body.has-side #alert-badge { position: absolute; top: -7px; right: -7px; color: #fff !important; background: #D92D20 !important; border: 2px solid #fff !important; box-shadow: none !important; border-radius: 99px; min-width: 18px; height: 18px; line-height: 16px; padding: 0 5px; font-size: 10.5px; font-weight: 600; text-align: center; box-sizing: content-box; margin: 0; }
