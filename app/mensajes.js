@@ -956,7 +956,7 @@
     const byDay = {}; shown.forEach((e) => (byDay[iso(evDate(e))] ??= []).push(e));
     const O = Object.fromEntries(off.map((o) => [o.date, o.reason]));
     const fam = isFamily(), narrow = fam || window.innerWidth < 700;
-    const lead = (from.getDay() + 6) % 7, days = new Date(d0.getFullYear(), d0.getMonth() + 1, 0).getDate(), today = iso(new Date());
+    const lead = from.getDay(), days = new Date(d0.getFullYear(), d0.getMonth() + 1, 0).getDate(), today = iso(new Date());
     const cells = Array.from({ length: lead }, () => `<div class="cal-day empty"></div>`);
     for (let n = 1; n <= days; n++) {
       const ds = iso(new Date(d0.getFullYear(), d0.getMonth(), n)), wk = [0, 6].includes(new Date(d0.getFullYear(), d0.getMonth(), n).getDay());
@@ -972,7 +972,7 @@
           <span class="ev-date"><b>${evDate(e).getDate()}</b><small>${evDate(e).toLocaleDateString("es-AR", { weekday: "short" })}</small></span>
           <span><b>${esc(e.title)}</b><br><span class="hint">${e.off ? "Sin clases" : `${evTime(e)}${e.location ? " · " + esc(e.location) : ""}${fam ? "" : " · " + esc(audLabel(e.audience))}`}</span></span>
           ${(e.attachments ?? []).length ? "<span>📎</span>" : ""}</button>`).join("") : `<p class="hint">No hay eventos este mes.</p>`}</div>`
-        : `<div class="panel"><div class="cal-grid">${["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"].map((x) => `<div class="cal-head">${x}</div>`).join("")}${cells.join("")}</div>
+        : `<div class="panel"><div class="cal-grid">${["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"].map((x) => `<div class="cal-head">${x}</div>`).join("")}${cells.join("")}</div>
           <p class="hint" style="margin-top:.6rem"><span class="ev-pill all" style="display:inline-block">Todo el colegio</span> <span class="ev-pill c" style="display:inline-block">Cursos</span> · Gris: sin clases (se cargan en Ajustes). Tocá un evento para verlo.</p></div>`}`;
     $("#cal-prev", el).onclick = () => { M.calMonth = iso(new Date(d0.getFullYear(), d0.getMonth() - 1, 1)); renderCalendar(el); };
     $("#cal-next", el).onclick = () => { M.calMonth = iso(new Date(d0.getFullYear(), d0.getMonth() + 1, 1)); renderCalendar(el); };

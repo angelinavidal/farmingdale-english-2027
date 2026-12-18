@@ -155,8 +155,8 @@
   }
   function monthView(list) {
     const first = parse(A.month), y = first.getFullYear(), m = first.getMonth();
-    const lead = (first.getDay() + 6) % 7, days = new Date(y, m + 1, 0).getDate();
-    let cells = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"].map((d) => `<div class="act-cal-hd">${d}</div>`).join("");
+    const lead = first.getDay(), days = new Date(y, m + 1, 0).getDate();
+    let cells = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"].map((d) => `<div class="act-cal-hd">${d}</div>`).join("");
     for (let i = 0; i < lead; i++) cells += "<div class=\"act-cal-off\"></div>";
     for (let d = 1; d <= days; d++) {
       const k = iso(new Date(y, m, d)), evs = list.filter((a) => a.date === k);
