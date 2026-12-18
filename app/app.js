@@ -701,24 +701,17 @@ function planClient(dept) {
   });
   return sbEs;
 }
+// Planificación: una sección más (planificacion.js), dibujada en #plan-root con el cliente de la app.
+let PLAN = null, PLAN_NOTE = null;
 async function enterPlan(dept = "en") {
+  await flushPlan();   // lo pendiente de la planificación anterior se guarda con su propio cliente
+  PLAN?.stop?.(); PLAN_NOTE?.destroy(); PLAN = PLAN_NOTE = null;
   setDept(dept);
   show("plan");
-  fitPlanFrame(); setTimeout(fitPlanFrame, 60); setTimeout(fitPlanFrame, 400);   // después de que se dibuja la barra de arriba
   paintWho();
   $("#view-plan .brand-name").textContent = dept === "es" ? "Planificación" : "Curriculum & Planning";
-  window.FD_SB = planClient(dept);
+  const client = window.FD_SB = planClient(dept);
   $("#view-plan [data-go=\"hub\"]").hidden = S.profile?.role === "impresion";
-  const f = $("#plan-frame");
-  const msg = (t) => `<p style="font:15px system-ui;padding:24px">${t}</p>`;
-  f.srcdoc = msg("Cargando planificación…");
-  let html;
-  try {
-    // La planificación es parte de Nexo (app/planificacion.html): se publica con la app, como el resto.
-    const r = await fetch(new URL("planificacion.html", APP_SRC).href + "?v=" + Date.now(), { cache: "no-store" });
-    if (!r.ok) throw new Error("sin archivo (" + r.status + ")");
-    html = await r.text();
-  } catch (e) { f.srcdoc = msg("No se pudo abrir la planificación. " + esc(e?.message ?? "")); return; }
   // Una planificación por grado: la docente ve los grados de sus cursos y edita los que tiene con permiso.
   // Dirección y Consulta ven todos; edita Dirección. (La base aplica las mismas reglas.)
   // Inglés: grados 1–6 de Primaria. Castellano: 1–6 Primaria y 7–12 Secundaria (1.º a 6.º año).
@@ -729,32 +722,27 @@ async function enterPlan(dept = "en") {
   const mine = (pred) => [...new Set(S.access.filter((a) => (a.department ?? "en") === dept && pred(a)).map((a) => levelOf(a.course_id)).filter(Boolean))].sort((x, y) => x - y);
   const view = role === "direccion" || role === "consulta" ? all : mine(() => true);
   const edit = role === "direccion" ? all : role === "docente" ? mine((a) => a.can_edit) : [];
-  const boot = `<script>window.FD_ROLE=${JSON.stringify(role)};window.FD_GRADES=${JSON.stringify(view)};window.FD_EDIT=${JSON.stringify(edit)};window.FD_DEPT=${JSON.stringify(dept)};window.FD_ME=${JSON.stringify(S.user?.id ?? null)};</script>`;
+  Object.assign(window, { FD_ROLE: role, FD_GRADES: view, FD_EDIT: edit, FD_DEPT: dept, FD_ME: S.user?.id ?? null });
+  const root = $("#plan-root");
+  root.lang = es ? "es" : "en";
+  // Castellano: el mismo código, con los textos traducidos por planificacion_es.js.
+  let mount = window.PLAN_MOUNT, help = {};
+  if (es) {
+    try { mount = new Function("return (" + window.PLAN_ES(window.PLAN_MOUNT.toString()).html + ")")(); help = window.PLAN_ES_HELP; }
+    catch (e) { root.innerHTML = `<p style="padding:24px">No se pudo abrir la planificación. ${esc(e?.message ?? "")}</p>`; return; }
+  }
+  PLAN = mount(root, client, help.TR, help.GL, help.GS);
   // Comentarios de Dirección sobre la hoja (052): una capa encima, sin tocar la planificación.
-  // Con ?v= cada vez: dentro de la planificación el navegador no la toma de su copia vieja (Ctrl + Shift + R no alcanza ahí).
-  const notes = `<script src="${new URL("plan_notas.js", APP_SRC).href}?v=${Date.now()}"></script>`
-    // Revisión de Coordinación más clara: botones de estado en lugar del desplegable.
-    + `<script src="${new URL("plan_revision.js", APP_SRC).href}?v=${Date.now()}"></script>`;
-  // Se pasa antes que cualquier script de la aplicación.
-  if (es) html = window.PLAN_ES(html).html;
-  html = html.replace(/<html([^>]*)>/i, (m, attrs) => `<html${attrs}>${boot}`);
-  f.srcdoc = /<\/body>/i.test(html) ? html.replace(/<\/body>/i, `${notes}</body>`) : html + notes;
+  PLAN_NOTE = window.PLAN_NOTES?.(root, client, () => PLAN?.state?.()) ?? null;
 }
-// La planificación ocupa justo el alto que queda visible (con o sin el aviso "Viendo como" arriba):
-// así su barra de comentarios y sus botones de abajo siempre se ven.
-function fitPlanFrame() {
-  const f = $("#plan-frame"); if (!f || $("#view-plan")?.hidden) return;
-  const top = f.getBoundingClientRect().top + window.scrollY;
-  f.style.setProperty("height", Math.max(320, window.innerHeight - top) + "px", "important");
-}
-addEventListener("resize", () => fitPlanFrame());
 // Antes de salir de Planificación, guarda lo que quedó pendiente.
 async function flushPlan() {
-  try { await $("#plan-frame").contentWindow?.FD_FLUSH?.(); } catch { /* sin planificación abierta */ }
+  try { await PLAN?.flush?.(); } catch { /* sin planificación abierta */ }
 }
+addEventListener("pagehide", () => { flushPlan(); });
 // Cortes de internet: lo que la planificación no pudo guardar se reintenta solo al volver la conexión (y cada 20 s),
 // y si se intenta cerrar la página con cambios sin guardar, el navegador pregunta antes.
-const planUnsaved = () => { try { return /^Not saved|^Saving/.test($("#plan-frame")?.contentDocument?.getElementById("saved")?.textContent ?? ""); } catch { return false; } };
+const planUnsaved = () => /^Not saved|^Saving|^No se guardó|^Guardando/.test($("#pl-saved")?.textContent ?? "");
 addEventListener("online", () => planUnsaved() && flushPlan());
 setInterval(() => { if (planUnsaved() && navigator.onLine !== false) flushPlan(); }, 20000);
 addEventListener("beforeunload", (e) => { if (planUnsaved() || (window.NXNET?.pending().length ?? 0)) { e.preventDefault(); e.returnValue = ""; } });

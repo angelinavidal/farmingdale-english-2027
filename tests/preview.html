@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- Vista de prueba local con datos simulados. Abrir: /tests/preview.html?role=docente -->
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<base href="/app/"><title>Farmingdale · PRUEBA LOCAL</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@300&display=swap"><link rel="stylesheet" href="/app/styles.css"><script>if (new URLSearchParams(location.search).get("tema") === "suave") document.write('<link rel="stylesheet" href="/app/tema-suave.css">');</script></head>
+<base href="/app/"><title>Farmingdale · PRUEBA LOCAL</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@300&display=swap"><link rel="stylesheet" href="/app/styles.css"><link rel="stylesheet" href="/app/planificacion.css"><script>if (new URLSearchParams(location.search).get("tema") === "suave") document.write('<link rel="stylesheet" href="/app/tema-suave.css">');</script></head>
 <body></body>
 <script>
   // Toma el body de la app real para que la prueba refleje exactamente lo que se publica.
@@ -9,7 +9,7 @@
     const doc = new DOMParser().parseFromString(html, "text/html");
     doc.querySelectorAll("script").forEach(s => s.remove());
     document.body.innerHTML = doc.body.innerHTML;
-    for (const src of ["/app/dispositivo.js", "/tests/mock-students.js", "/tests/mock-supabase.js", "/tests/mock-familias.js", "/tests/mock-actos.js", "/tests/mock-horarios.js", "/app/config.js", "/app/familias.js", "/app/legajos.js", "/app/legajos_docentes.js", "/app/portal.js", "/app/zip.js", "/app/mensajes.js", "/app/publicaciones.js", "/app/ficha-persona.js", "/app/actos.js", "/app/horarios.js", "/app/admisiones.js", "/app/castellano.js", "/app/planificacion_es.js", "/app/app.js", "/app/nav.js", "/app/ficha.js"])
+    for (const src of ["/app/dispositivo.js", "/tests/mock-students.js", "/tests/mock-supabase.js", "/tests/mock-familias.js", "/tests/mock-actos.js", "/tests/mock-horarios.js", "/app/config.js", "/app/familias.js", "/app/legajos.js", "/app/legajos_docentes.js", "/app/portal.js", "/app/zip.js", "/app/mensajes.js", "/app/publicaciones.js", "/app/ficha-persona.js", "/app/actos.js", "/app/horarios.js", "/app/admisiones.js", "/app/castellano.js", "/app/planificacion.js", "/app/planificacion_es.js", "/app/plan_notas.js", "/app/app.js", "/app/nav.js", "/app/ficha.js"])
       await new Promise((ok, err) => { const s = document.createElement("script"); s.src = src + "?v=" + Date.now(); s.onload = ok; s.onerror = err; document.body.appendChild(s); });
   });
 </script></html>

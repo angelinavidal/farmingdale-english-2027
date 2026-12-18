@@ -1,12 +1,11 @@
 /* Nexo – Comentarios de Dirección sobre la planificación (migración 052).
- * Se inyecta dentro de la planificación (iframe) sin tocar su código: una capa transparente arriba
- * de la hoja con globitos. Dirección toca "Comentar" y después el lugar de la hoja; la docente lo ve,
+ * Una capa transparente arriba de la hoja de la planificación (#plan-root) con globitos. Dirección toca "Comentar" y después el lugar de la hoja; la docente lo ve,
  * responde y Dirección lo marca como resuelto. Los permisos los aplica la base.
- * Usa las variables de la planificación (screen, grade, unitId, week, day) para saber en qué hoja está. */
+ * La planificación le dice en qué hoja está (pantalla, grado, unidad, semana y día) con state().
+ * app.js la arma con PLAN_NOTES(root, cliente, state) cada vez que se entra, y la desarma al salir. */
 "use strict";
-(function () {
-  const SB = window.FD_SB || (() => { try { return window.parent.FD_SB; } catch { return null; } })();
-  if (window.FD_ROLE === "impresion" || !SB) return;
+window.PLAN_NOTES = function (ROOT, SB, state) {
+  if (window.FD_ROLE === "impresion" || !SB) return { destroy() {} };
   const sb = SB, DEPT = window.FD_DEPT === "es" ? "es" : "en", DIR = window.FD_ROLE === "direccion";
   const T = () => sb.schema("planificacion").from("comments");
   // Un solo globito (burbuja con cola), en el color elegido por Pablo: #713218.
@@ -41,20 +40,20 @@
   .fdn-bar button svg{width:22px;height:20px;stroke:#713218;stroke-width:2;stroke-linejoin:round}
   .fdn-bar button.on{background:#713218;color:#fff;border-color:#713218}.fdn-bar button.on svg{stroke:#fff}
   .fdn-bar .soft{color:#6E6E68}
-  body.fdn-placing, body.fdn-placing *{cursor:crosshair!important}
+  #plan-root.fdn-placing, #plan-root.fdn-placing *{cursor:crosshair!important}
   .fdn-hint{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:960;background:#0B3B37;color:#fff;border-radius:99px;padding:.4rem .9rem;font:500 12.5px Inter,system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.2)}
   @media print{#fdn-layer,.fdn-bar,.fdn-hint{display:none!important}}`;
-  const style = document.createElement("style"); style.textContent = css; document.head.appendChild(style);
+  if (!document.getElementById("fdn-css")) { const style = document.createElement("style"); style.id = "fdn-css"; style.textContent = css; document.head.appendChild(style); }
 
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const when = (t) => new Date(t).toLocaleString("es-AR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
   // Hoja actual de la planificación (pantalla, unidad, semana y día) y su grado.
   const cur = () => {
     try {
-      const sc = typeof screen === "string" ? screen : "";
+      const { screen: sc, grade, unitId, week, day } = state() ?? {};
       if (!sc || sc === "Print queue") return null;
-      const g = Number(typeof grade !== "undefined" ? grade : 0);
-      const key = sc === "Planning" ? [sc, typeof unitId !== "undefined" ? unitId : "", typeof week !== "undefined" ? week : "", typeof day !== "undefined" ? day : ""].join("|") : sc;
+      const g = Number(grade || 0);
+      const key = sc === "Planning" ? [sc, unitId ?? "", week ?? "", day ?? ""].join("|") : sc;
       return g ? { grade: g, page: key } : null;
     } catch { return null; }
   };
@@ -62,7 +61,8 @@
   let rows = [], loadedGrade = null, showDone = false, placing = false, openId = null, lastKey = "";
   const layer = document.createElement("div"); layer.id = "fdn-layer";
   const bar = document.createElement("div"); bar.className = "fdn-bar";
-  const place = () => { if (!layer.isConnected) document.body.appendChild(layer); if (!bar.isConnected) document.body.appendChild(bar); };
+  const place = () => { if (!layer.isConnected) ROOT.appendChild(layer); if (!bar.isConnected) ROOT.appendChild(bar); };
+  const box = () => ROOT.getBoundingClientRect();   // posiciones: x en % del ancho de la hoja, y en px desde su borde de arriba
 
   async function load(force) {
     const c = cur(); if (!c) return;
@@ -79,7 +79,7 @@
   function paint() {
     place();
     const c = cur();
-    layer.style.height = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight) + "px";
+    layer.style.height = ROOT.scrollHeight + "px";
     if (!c) { layer.innerHTML = ""; bar.innerHTML = ""; return; }
     const list = roots(c), pending = rows.filter((r) => !r.parent_id && r.page === c.page && !r.resolved_at).length;
     layer.innerHTML = list.map((r) => { const n = replies(r.id).length;
@@ -95,8 +95,8 @@
     const r = id === "new" ? null : rows.find((x) => x.id === id);
     const pos = r ?? draft; if (!pos) return "";
     const left = `calc(${Math.min(pos.x, 62)}% + 34px)`;
-    const bottomVis = window.scrollY + window.innerHeight - 16, h = 300;
-    const top = Math.max(window.scrollY + 8, Math.min(pos.y - 34, bottomVis - h));   // siempre a la vista
+    const vis = -box().top, bottomVis = vis + window.innerHeight - 16, h = 300;
+    const top = Math.max(vis + 70, Math.min(pos.y - 34, bottomVis - h));   // siempre a la vista
     const msgs = r ? [r, ...replies(r.id)] : [];
     const mine = (m) => m.created_by === window.FD_ME;
     return `<div class="fdn-pop" style="left:${left};top:${top}px" data-pop>
@@ -117,27 +117,28 @@
     q("[data-txt]")?.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) save(); if (e.key === "Escape") { openId = null; draft = null; paint(); } });
     bar.querySelector('[data-fdn="add"]')?.addEventListener("click", () => setPlacing(!placing));
     bar.querySelector('[data-fdn="done"]')?.addEventListener("click", () => { showDone = !showDone; paint(); });
-    bar.querySelector('[data-fdn="first"]')?.addEventListener("click", () => { const c = cur(), r = c && roots(c)[0]; if (r) { openId = r.id; paint(); window.scrollTo({ top: Math.max(0, r.y - 120), behavior: "smooth" }); } });
+    bar.querySelector('[data-fdn="first"]')?.addEventListener("click", () => { const c = cur(), r = c && roots(c)[0]; if (r) { openId = r.id; paint(); window.scrollTo({ top: Math.max(0, (document.body.classList.contains("is-phone") ? document.body.scrollTop : window.scrollY) + box().top + r.y - 160), behavior: "smooth" }); } });
   }
   const focusTxt = () => setTimeout(() => layer.querySelector("[data-txt]")?.focus(), 0);
   let hint = null;
   function setPlacing(on) {
-    placing = on; document.body.classList.toggle("fdn-placing", on);
-    if (on && !hint) { hint = document.createElement("div"); hint.className = "fdn-hint"; hint.textContent = "Tocá el lugar de la hoja donde va el comentario · Esc para cancelar"; document.body.appendChild(hint); }
+    placing = on; ROOT.classList.toggle("fdn-placing", on);
+    if (on && !hint) { hint = document.createElement("div"); hint.className = "fdn-hint"; hint.textContent = "Tocá el lugar de la hoja donde va el comentario · Esc para cancelar"; ROOT.appendChild(hint); }
     if (!on && hint) { hint.remove(); hint = null; }
     paint();
   }
   // Con "Comentar" activo, el próximo clic en la hoja marca el lugar (y no toca la planificación).
-  document.addEventListener("click", (e) => {
+  ROOT.addEventListener("click", (e) => {
     if (!placing || e.target.closest(".fdn-bar,.fdn-pop,.fdn-pin")) return;
     e.preventDefault(); e.stopPropagation();
-    const w = document.documentElement.scrollWidth || 1;
-    draft = { x: Math.max(0, Math.min(100, (e.pageX / w) * 100)), y: Math.max(0, e.pageY) };
+    const b = box();
+    draft = { x: Math.max(0, Math.min(100, ((e.clientX - b.left) / (b.width || 1)) * 100)), y: Math.max(0, e.clientY - b.top) };
     openId = "new"; setPlacing(false);
     layer.insertAdjacentHTML("beforeend", "");
     paint(); focusTxt();
   }, true);
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && placing) setPlacing(false); });
+  const onKey = (e) => { if (e.key === "Escape" && placing) setPlacing(false); };
+  document.addEventListener("keydown", onKey);
 
   async function save() {
     const t = layer.querySelector("[data-txt]"), body = t?.value.trim();
@@ -164,11 +165,11 @@
     if (id === openId) openId = null;
     await load(true); paint();
   }
-  const alertMsg = (m) => { try { window.parent.toast?.(m, true); } catch { /* sin aviso */ } };
+  const alertMsg = (m) => { try { window.toast?.(m, true); } catch { /* sin aviso */ } };
 
   // La planificación vuelve a dibujar la hoja al navegar: se repinta la capa cuando cambia la hoja.
   let t = null;
-  new MutationObserver((muts) => {
+  const mo = new MutationObserver((muts) => {
     if (muts.every((m) => layer.contains(m.target) || bar.contains(m.target) || m.target === layer || m.target === bar)) return;
     clearTimeout(t);
     t = setTimeout(async () => {
@@ -176,6 +177,8 @@
       if (key !== lastKey) { lastKey = key; openId = null; draft = null; await load(true); }   // al cambiar de hoja, comentarios al día
       paint();
     }, 120);
-  }).observe(document.body, { childList: true, subtree: true });
+  });
+  mo.observe(ROOT, { childList: true, subtree: true });
   (async () => { await load(true); const c = cur(); lastKey = c ? c.grade + "§" + c.page : ""; paint(); })();
-})();
+  return { destroy() { mo.disconnect(); clearTimeout(t); document.removeEventListener("keydown", onKey); layer.remove(); bar.remove(); hint?.remove(); } };
+};

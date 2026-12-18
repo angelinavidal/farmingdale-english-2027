@@ -1035,7 +1035,6 @@ body.has-side .topbar .brand-name { display: inline !important; font-family: Int
 body.has-side .topbar .brand-sub { display: inline !important; font-size: .8rem; color: #9A9A93; font-weight: 500; opacity: 1; margin-left: .35rem; }
 body.has-side .topbar .sel { color: var(--muted); }
 body.has-side .topbar .topnav button { color: var(--text); }
-body.has-side #plan-frame { height: calc(100vh - 62px) !important; }
 .dept-seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #fff; }
 .dept-seg button { border: 0; border-radius: 0; padding: .32rem .75rem; font-size: 13px; color: var(--muted); background: none; }
 .dept-seg button.on { background: var(--hl); color: var(--navy); font-weight: 600; }
