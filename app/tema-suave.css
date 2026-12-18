@@ -360,3 +360,24 @@ body.has-side .msg-chips .msg-more { margin-left: 0 !important; }
 
 /* Noticias: un poco más ancho (como Fidu) */
 .pub-wrap { max-width: 760px; }
+
+/* Noticias: barra de edición (adjuntar, formato, emojis, enlace) */
+.pub-edit-bar { display: flex; align-items: center; gap: .3rem; padding: .45rem .2rem; border-top: 1px solid #E5E7EB; border-bottom: 1px solid #E5E7EB; margin: .4rem 0 .6rem; }
+.pub-eb { width: 38px; height: 34px; display: inline-grid; place-items: center; border: 0 !important; background: none !important; box-shadow: none !important; padding: 0 !important; border-radius: 8px !important; cursor: pointer; margin: 0; }
+.pub-eb svg { width: 21px; height: 21px; fill: none; stroke: #9CA3AF; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.pub-eb:hover { background: #F3F4F6 !important; }
+.pub-eb:hover svg { stroke: #4B5563; }
+.pub-eb-wrap { position: relative; display: inline-flex; }
+.pub-pop { position: absolute; top: calc(100% + 6px); left: 0; z-index: 20; background: #fff; border: 1px solid #E5E7EB; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.12); padding: .35rem; display: flex; flex-direction: column; min-width: 150px; }
+.pub-pop[hidden] { display: none; }
+.pub-pop > button { background: none !important; border: 0 !important; box-shadow: none !important; text-align: left; padding: .45rem .7rem !important; border-radius: 8px !important; font-size: 14px; color: #1F2937 !important; }
+.pub-pop > button:hover { background: #F3F4F6 !important; }
+.pub-emojis { display: grid; grid-template-columns: repeat(8, 34px); gap: 2px; min-width: 0; }
+.pub-emojis > button { font-size: 20px; padding: 0 !important; height: 34px; text-align: center; }
+.pub-linkpop { width: 280px; gap: .4rem; padding: .6rem; }
+.pub-linkpop input { margin: 0; }
+.pub-linkpop .primary { align-self: flex-end; }
+.pub-body .pub-ul { margin: .3rem 0; padding-left: 1.3rem; }
+.pub-body .pub-ul li { margin: .1rem 0; }
+.pub-pop { top: auto; bottom: calc(100% + 6px); }
+.pub-body a { color: var(--g-ink, #3E7A3C); }
