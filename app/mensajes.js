@@ -264,12 +264,13 @@
     BOXES().slice(1).forEach(([k, l]) => more.push(b(k, l, 0, "", "", M.box === k)));
     if (isFamily()) { all.push(...more); more.length = 0; }
     // Dirección: a la vista Todos, Marcados y Sin responder; Sin leer y Seguimiento pasan a "Más".
-    if (isDirRole()) { const [unread, late] = all.splice(1), [flags, follow] = more.splice(0, 2); all.push(flags, late); more.unshift(unread, follow); }
+    // Dirección: a la vista Todos, Sin leer, Marcados y Sin responder (con su número); Seguimiento y las carpetas en "Más filtros".
+    if (isDirRole()) { const [unread, late] = all.splice(1), [flags, follow] = more.splice(0, 2); all.push(unread, flags, late); more.unshift(follow); }
     const act = more.find((x) => x.on), pend = isDirRole() ? (unreadN || 0) + (followN || 0) : (flagN || 0) + (followN || 0);
     const extra = isDirRole() ? `<div class="msg-more-opts"><label class="msg-switch"><input type="checkbox" id="msg-mine" ${M.onlyMine ? "checked" : ""}><span></span>Solo donde me copiaron</label>
       <button class="link" id="msg-export-all" title="Descarga un ZIP con todos los mensajes (planilla para Excel) y sus adjuntos">Exportar todo (ZIP)</button></div>` : "";
     return `<div class="msg-chips">${all.map((x) => x.html).join("")}${more.length || extra ? `<details class="msg-more">
-      <summary class="${act || M.onlyMine ? "on" : ""}">${act ? act.label : "Más"}${!act && pend ? `<b>${pend}</b>` : ""}${M.onlyMine ? " · copiado" : ""} ▾</summary>
+      <summary class="${act || M.onlyMine ? "on" : ""}">${act ? act.label : "Más filtros"}${M.onlyMine ? " · copiado" : ""} ▾</summary>
       <div class="msg-more-pop">${more.map((x) => x.html).join("")}${extra}</div></details>` : ""}</div>`;
   }
   async function togglePin(el, id) {

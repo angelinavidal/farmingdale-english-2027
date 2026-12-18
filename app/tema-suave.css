@@ -350,3 +350,10 @@ body.has-side .msg-item.on { border-radius: 14px !important; background: var(--g
 /* Calendario de Mensajes: sábado y domingo en gris muy claro (no laborables) */
 .cal-panel .cal-day:nth-child(7n+1), .cal-panel .cal-day:nth-child(7n) { background: #F9FAFB !important; }
 .cal-panel .cal-day:nth-child(7n+1).today, .cal-panel .cal-day:nth-child(7n).today { background: #F3F4F6 !important; }
+
+/* Filtros de Mensajes: más compactos y en dos renglones si no entran (nada cortado) */
+body.has-side .msg-chips { display: flex; flex-wrap: wrap; gap: .4rem; overflow: visible !important; padding-right: .2rem; }
+body.has-side .msg-chips button, body.has-side .msg-more summary { height: 30px; padding: 0 .7rem !important; font-size: 13px !important; display: inline-flex; align-items: center; gap: .35rem; white-space: nowrap; }
+body.has-side .msg-more summary { list-style: none; cursor: pointer; }
+body.has-side .msg-more summary::-webkit-details-marker { display: none; }
+body.has-side .msg-chips .msg-more { margin-left: 0 !important; }
