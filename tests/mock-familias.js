@@ -222,6 +222,31 @@
           : { total: famU.length, read: reads.filter((r) => famU.includes(r.user_id)).length, readers: reads.filter((r) => famU.includes(r.user_id)).map((r) => ({ name: name(r.user_id), at: r.read_at })),
               staff_readers: reads.filter((r) => r.user_id !== ctx.uid && F("conv_staff").some((s) => s.conversation_id === c.id && s.user_id === r.user_id)).map((r) => ({ name: name(r.user_id), at: r.read_at })) } }, error: null };
     }
+    if (f === "msg_authors") {
+      const c = conv(args.p_conv); if (!c || !canSee(ctx, c)) return fail("No podés ver esta conversación.");
+      return { data: { authors: Object.fromEntries(F("messages").filter((m) => m.conversation_id === c.id).map((m) => [m.id, m.author_id])),
+        staff: Object.fromEntries(F("conv_staff").filter((x) => x.conversation_id === c.id).map((x) => [name(x.user_id), x.user_id])), created_by: c.created_by }, error: null };
+    }
+    if (f === "person_card") {
+      const studs = (fid) => F("family_students").filter((l) => l.family_id === fid).map((l) => T.students.find((x) => x.id === l.student_id)).filter(Boolean)
+        .map((x) => ({ id: x.id, name: x.full_name, course: T.courses.find((c) => c.id === x.course_id)?.name ?? x.course_id }));
+      if (args.p_family) {
+        if (role === "familia") return fail("Sin permiso.");
+        const fm = F("families").find((x) => x.id === args.p_family); if (!fm) return { data: null, error: null };
+        return { data: { kind: "family", family_id: fm.id, name: "Familia " + fm.name, family: fm.name, students: studs(fm.id),
+          guardians: F("guardians").filter((g) => g.family_id === fm.id).map((g) => ({ name: g.first_name + " " + g.last_name, relation: g.relation, email: g.email, phone: g.phone })) }, error: null };
+      }
+      const u = args.p_user, pr = T.profiles.find((x) => x.id === u);
+      if (pr && pr.role !== "familia") {
+        if (role === "familia") return { data: { kind: "staff", id: u, name: name(u), role: pr.role }, error: null };
+        return { data: { kind: "staff", id: u, name: name(u), role: pr.role, email: pr.email, phone: null,
+          courses: [...new Set(T.course_access.filter((a) => a.user_id === u).map((a) => T.courses.find((c) => c.id === a.course_id)?.name ?? a.course_id))] }, error: null };
+      }
+      if (role === "familia") return fail("Sin permiso.");
+      const g = F("guardians").find((x) => x.user_id === u);
+      const fm = g && F("families").find((x) => x.id === g.family_id);
+      return { data: { kind: "guardian", id: u, name: name(u), email: g?.email ?? pr?.email, phone: g?.phone, relation: g?.relation, family_id: g?.family_id, family: fm?.name, students: g ? studs(g.family_id) : [] }, error: null };
+    }
     if (f === "mark_unread") { const r = F("conv_reads").find((x) => x.conversation_id === args.p_conv && x.user_id === ctx.uid); if (r) r.marked_unread = true; else F("conv_reads").push({ conversation_id: args.p_conv, user_id: ctx.uid, read_at: new Date().toISOString(), marked_unread: true }); return { data: null, error: null }; }
     if (f === "mark_read") { const c = conv(args.p_conv); if (c && canSee(ctx, c)) markRead(ctx, c.id); return { data: null, error: null }; }
     if (f === "start_conversation") {
