@@ -160,3 +160,8 @@ body.has-side .pub-av.sm { font-size: .72rem; }
 body.has-side .view-as-bar { background: #8A3A1C; font-size: .88rem; }
 body.has-side .view-as-bar button, body.has-side .view-as-bar button.ghost { color: #fff !important; background: transparent !important; border: 1px solid rgba(255,255,255,.75) !important; border-radius: 999px; padding: .2rem .8rem; font-weight: 500; }
 body.has-side .view-as-bar button:hover { background: rgba(255,255,255,.15) !important; }
+
+/* Botones de estrella y campana: ícono centrado y número legible */
+body.has-side .nx-actions .nx-ico { display: inline-grid !important; place-items: center; width: 38px; height: 38px; padding: 0 !important; line-height: 0; }
+body.has-side .nx-actions .nx-ico svg { display: block; margin: 0; }
+body.has-side .nx-bell-n { color: #fff !important; background: #D92D20 !important; line-height: 16px; min-width: 18px; height: 18px; padding: 0 5px; text-align: center; font-size: 10.5px; font-weight: 600; top: -7px; right: -7px; border: 2px solid #fff; box-sizing: content-box; }
