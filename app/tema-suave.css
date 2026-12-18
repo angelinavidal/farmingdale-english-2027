@@ -357,3 +357,6 @@ body.has-side .msg-chips button, body.has-side .msg-more summary { height: 30px;
 body.has-side .msg-more summary { list-style: none; cursor: pointer; }
 body.has-side .msg-more summary::-webkit-details-marker { display: none; }
 body.has-side .msg-chips .msg-more { margin-left: 0 !important; }
+
+/* Noticias: un poco más ancho (como Fidu) */
+.pub-wrap { max-width: 760px; }
