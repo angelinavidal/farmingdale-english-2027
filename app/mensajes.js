@@ -383,7 +383,7 @@
           ${M.flagsOnly && !M.followOnly ? `<label class="msg-switch msg-flagall"><input type="checkbox" id="msg-flagall" ${M.flagsAll ? "checked" : ""}><span></span>Ver también los revisados</label>` : ""}
           <div class="msg-list">${items || `<p class="msg-none">${M.followOnly ? "No hay mensajes en seguimiento." : M.flagsOnly ? "No hay mensajes marcados para revisar." : q ? "No hay resultados para esa búsqueda." : M.lateOnly ? "Ninguna familia está esperando respuesta." : M.unreadOnly ? "No tenés mensajes sin leer." : M.box === "inbox" ? "No hay mensajes ni comunicados." : M.box === "announcements" ? "No hay comunicados." : M.box === "scheduled" ? "No hay mensajes programados." : "No hay borradores."}</p>`}</div>
         </aside>
-        <section class="msg-main" id="msg-main">${M.conv ? `<p class="hint" style="padding:1rem">Cargando…</p>` : `<div class="msg-empty">${ICON.send}<b>Elegí una conversación</b>${canWrite() ? "o escribí un mensaje nuevo." : ""}</div>`}</section>
+        <section class="msg-main" id="msg-main">${M.conv ? `<p class="hint" style="padding:1rem">Cargando…</p>` : `<div class="msg-empty">${ICON.send}<b>Elegí una conversación</b>${canWrite() ? `o escribí un mensaje nuevo.<button class="primary msg-empty-new" type="button">${ICON.plus}Nuevo mensaje</button>` : ""}</div>`}</section>
         ${narrow || isFamily() ? "" : `<aside class="msg-info" id="msg-info"></aside>`}
       </div></div>`;
       $$("[data-box]", el).forEach((b) => (b.onclick = () => {
@@ -394,6 +394,7 @@
       $$("[data-conv]", el).forEach((b) => (b.onclick = () => openConv(el, b.dataset.conv)));
       let t; $("#msg-q", el).oninput = (e) => { clearTimeout(t); t = setTimeout(() => { M.q = e.target.value; MSG.inbox(el).then(() => { const i = $("#msg-q", el); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }); }, 300); };
       $("#msg-new", el)?.addEventListener("click", () => (isFamily() ? composeFamily(el) : composeStaff(el)));
+      $(".msg-empty-new", el)?.addEventListener("click", () => $("#msg-new", el)?.click());
       $("#msg-flagall", el)?.addEventListener("change", (e) => { M.flagsAll = e.target.checked; MSG.inbox(el); });
       const more = $(".msg-more", el);
       if (more) document.addEventListener("click", function off(e) { if (!more.isConnected) return document.removeEventListener("click", off); if (!more.contains(e.target)) more.open = false; });

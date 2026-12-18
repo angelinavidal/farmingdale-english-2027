@@ -165,3 +165,32 @@ body.has-side .view-as-bar button:hover { background: rgba(255,255,255,.15) !imp
 body.has-side .nx-actions .nx-ico { display: inline-grid !important; place-items: center; width: 38px; height: 38px; padding: 0 !important; line-height: 0; }
 body.has-side .nx-actions .nx-ico svg { display: block; margin: 0; }
 body.has-side .nx-bell-n { color: #fff !important; background: #D92D20 !important; line-height: 16px; min-width: 18px; height: 18px; padding: 0 5px; text-align: center; font-size: 10.5px; font-weight: 600; top: -7px; right: -7px; border: 2px solid #fff; box-sizing: content-box; }
+
+/* ---------- Mensajes tipo Fidu ---------- */
+body.has-side .msg-wrap { border-radius: 0; box-shadow: none; border: 0; border-top: 1px solid #EEF0F2; margin: 0 -1.5rem; }
+/* 1. Separadores y más aire */
+body.has-side .msg-item { border-radius: 0 !important; border-bottom: 1px solid #F0F1F3 !important; padding: .85rem .9rem !important; margin: 0 !important; }
+body.has-side .msg-item:hover { background: #F8F9FA; }
+/* 2. Menos negrita y color */
+body.has-side .msg-subj { font-weight: 400 !important; }
+body.has-side .msg-item.unread .msg-subj { font-weight: 600 !important; }
+body.has-side .msg-who { color: #6B7280; }
+body.has-side .msg-prev { color: #9CA3AF; }
+body.has-side .msg-when { color: #9CA3AF !important; font-weight: 400 !important; font-size: 12px; }
+body.has-side .msg-unread { background: var(--g) !important; min-width: 18px; height: 18px; font-size: 10.5px; }
+body.has-side .msg-item .chip, body.has-side .msg-item [class*="late"] { background: transparent !important; color: #B42318 !important; font-weight: 400 !important; padding: 0 !important; }
+body.has-side .msg-item.late, body.has-side .msg-item[class*="late"] { box-shadow: inset 3px 0 0 #F3B8B2 !important; border-left: 0 !important; }
+/* 3. Filtros suaves */
+body.has-side .msg-chips button, body.has-side .msg-more summary { background: #fff !important; color: #6B7280 !important; border: 1px solid #E5E7EB !important; font-weight: 400 !important; }
+body.has-side .msg-chips button b, body.has-side .msg-more summary b { color: #9CA3AF !important; font-weight: 500; }
+body.has-side .msg-chips button.on { background: var(--g-soft) !important; color: var(--g-ink) !important; border-color: transparent !important; font-weight: 500 !important; }
+/* 5. Panel vacío más cálido */
+body.has-side .msg-main:has(> .msg-empty) { background: #F4F8F3; border-radius: 16px; margin: .75rem; }
+body.has-side .msg-empty { font-size: 14px; color: #6B7280; max-width: 360px; text-align: center; }
+body.has-side .msg-empty svg { display:none; } body.has-side .msg-empty-old-svg { width: 120px !important; height: 120px !important; stroke: var(--g) !important; stroke-width: .8 !important; background: #fff; border-radius: 50%; padding: 28px; margin-bottom: 1rem; box-shadow: 0 4px 16px rgba(94,159,92,.15); }
+body.has-side .msg-empty b { font-size: 17px; color: #1F2937; font-weight: 600; margin-bottom: .2rem; }
+body.has-side .msg-main { position: relative; overflow: hidden; }
+body.has-side .msg-empty { position: relative; }
+body.has-side .msg-empty::before { content: ""; width: 150px; height: 90px; margin: 0 auto 1.2rem; background: url("img/nexo-isotipo.svg") center / contain no-repeat; display: block; }
+body.has-side .msg-empty-new { display: inline-flex; align-items: center; gap: .35rem; margin-top: 1.2rem; border-radius: 999px; padding: .55rem 1.3rem; }
+body.has-side .msg-empty-new svg { display: inline-block !important; width: 16px !important; height: 16px !important; background: none !important; padding: 0 !important; box-shadow: none !important; margin: 0 !important; stroke: currentColor !important; stroke-width: 2 !important; }
