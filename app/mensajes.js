@@ -980,24 +980,30 @@
     const O = Object.fromEntries(off.map((o) => [o.date, o.reason]));
     const fam = isFamily(), narrow = fam || window.innerWidth < 700;
     const lead = from.getDay(), days = new Date(d0.getFullYear(), d0.getMonth() + 1, 0).getDate(), today = iso(new Date());
-    const cells = Array.from({ length: lead }, () => `<div class="cal-day empty"></div>`);
+    // Días del mes anterior y del siguiente, en gris claro, para completar las semanas.
+    const prevDays = new Date(d0.getFullYear(), d0.getMonth(), 0).getDate();
+    const cells = Array.from({ length: lead }, (_, i) => `<div class="cal-day empty"><b>${prevDays - lead + 1 + i}</b></div>`);
     for (let n = 1; n <= days; n++) {
-      const ds = iso(new Date(d0.getFullYear(), d0.getMonth(), n)), wk = [0, 6].includes(new Date(d0.getFullYear(), d0.getMonth(), n).getDay());
-      cells.push(`<div class="cal-day ${wk || O[ds] ? "off" : ""} ${ds === today ? "today" : ""}"><b>${n}</b>${O[ds] ? `<small>${esc(O[ds])}</small>` : ""}
+      const ds = iso(new Date(d0.getFullYear(), d0.getMonth(), n));
+      cells.push(`<div class="cal-day ${O[ds] ? "off" : ""} ${ds === today ? "today" : ""}"><b>${n}</b>${O[ds] ? `<small>${esc(O[ds])}</small>` : ""}
         ${(byDay[ds] ?? []).map((e) => `<span class="ev-pill ${e.audience ? "c" : "all"}" data-ev="${e.id}" title="${esc(e.title)}">${e.all_day ? "" : evDate(e).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" }) + " "}${esc(e.title)}</span>`).join("")}</div>`);
     }
+    for (let n = 1; cells.length % 7; n++) cells.push(`<div class="cal-day empty"><b>${n}</b></div>`);
     const list = [...shown, ...off.map((o) => ({ off: true, starts_at: o.date + "T12:00:00", title: o.reason }))].sort((a, b) => (a.starts_at < b.starts_at ? -1 : 1));
     el.innerHTML = `
-      <div class="toolbar"><button id="cal-prev">‹</button><b class="fam-month">${monthName(M.calMonth)}</b><button id="cal-next">›</button>
-        ${!fam ? `<label>Curso <select id="cal-course"><option value="">Todos</option>${S.courses.map((c) => `<option value="${c.id}" ${M.calCourse === c.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>` : ""}
+      ${!fam ? `<div class="cal-filters"><select id="cal-course" aria-label="Curso"><option value="">Todos los cursos</option>${S.courses.map((c) => `<option value="${c.id}" ${M.calCourse === c.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></div>` : ""}
+      <div class="toolbar cal-bar"><h2 class="cal-title">${monthName(M.calMonth)}</h2>
+        <button class="cal-today" id="cal-today">Hoy</button>
+        <button class="cal-arrow" id="cal-prev" aria-label="Mes anterior">‹</button><button class="cal-arrow" id="cal-next" aria-label="Mes siguiente">›</button>
         <div class="spacer"></div>${canCreateEvent() ? `<button class="primary" id="cal-new">+ Nuevo evento</button>` : ""}</div>
       ${narrow ? `<div class="ev-list">${list.length ? list.map((e) => `<button class="ev-row ${e.off ? "off" : ""}" ${e.off ? "" : `data-ev="${e.id}"`}>
           <span class="ev-date"><b>${evDate(e).getDate()}</b><small>${evDate(e).toLocaleDateString("es-AR", { weekday: "short" })}</small></span>
           <span><b>${esc(e.title)}</b><br><span class="hint">${e.off ? "Sin clases" : `${evTime(e)}${e.location ? " · " + esc(e.location) : ""}${fam ? "" : " · " + esc(audLabel(e.audience))}`}</span></span>
           ${(e.attachments ?? []).length ? "<span>📎</span>" : ""}</button>`).join("") : `<p class="hint">No hay eventos este mes.</p>`}</div>`
-        : `<div class="panel"><div class="cal-grid">${["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"].map((x) => `<div class="cal-head">${x}</div>`).join("")}${cells.join("")}</div>
+        : `<div class="panel cal-panel"><div class="cal-grid">${["dom", "lun", "mar", "mié", "jue", "vie", "sáb"].map((x) => `<div class="cal-head">${x}</div>`).join("")}${cells.join("")}</div>
           <p class="hint" style="margin-top:.6rem"><span class="ev-pill all" style="display:inline-block">Todo el colegio</span> <span class="ev-pill c" style="display:inline-block">Cursos</span> · Gris: sin clases (se cargan en Ajustes). Tocá un evento para verlo.</p></div>`}`;
     $("#cal-prev", el).onclick = () => { M.calMonth = iso(new Date(d0.getFullYear(), d0.getMonth() - 1, 1)); renderCalendar(el); };
+    $("#cal-today", el).onclick = () => { M.calMonth = iso(new Date()).slice(0, 8) + "01"; renderCalendar(el); };
     $("#cal-next", el).onclick = () => { M.calMonth = iso(new Date(d0.getFullYear(), d0.getMonth() + 1, 1)); renderCalendar(el); };
     $("#cal-course", el)?.addEventListener("change", (e) => { M.calCourse = e.target.value; renderCalendar(el); });
     $("#cal-new", el)?.addEventListener("click", () => eventForm(el, null));

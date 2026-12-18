@@ -313,3 +313,25 @@ body.has-side .msg-item.on { border-radius: 14px !important; background: var(--g
 /* Aviso de plazo vencido: franja finita, sin tapar el mensaje */
 :is(body.has-side, #view-portal) #msg-main .msg-waitbar { margin: 0; border-radius: 0; padding: .5rem 1.4rem; font-size: 12.5px; background: #FFF8EC; color: #6B4A00; border-top: 1px solid #F5E1BC; }
 :is(body.has-side, #view-portal) #msg-main .msg-waitbar.late { background: #FDF3F2; color: #8A1C12; border-top-color: #F6D5D1; }
+
+/* ---------- Calendario de Mensajes: limpio y nítido ---------- */
+.cal-filters { margin: .2rem 0 1rem; }
+.cal-filters select { height: 38px; padding: 0 2rem 0 .8rem; border: 1px solid #D9DDE1; border-radius: 6px; background-color: #fff; font-size: 14px; color: #1F2937; }
+.cal-bar { display: flex; align-items: center; gap: .6rem; margin-bottom: 1.1rem; flex-wrap: wrap; }
+.cal-bar .cal-title { margin: 0 .6rem 0 0 !important; font: 600 28px/1 Inter, sans-serif !important; letter-spacing: -.01em; color: #111827; display: flex; align-items: center; height: 40px; }
+.cal-today { height: 36px; padding: 0 1rem !important; border-radius: 99px !important; border: 1px solid #B9D7B7 !important; background: #fff !important; color: var(--g-ink, #3E7A3C) !important; font-size: 14px; font-weight: 500; box-shadow: none !important; }
+.cal-today:hover { background: var(--g-soft, #EEF6ED) !important; }
+.cal-arrow { width: 32px; height: 36px; display: grid; place-items: center; padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; color: #4B5563 !important; font-size: 24px; line-height: 1; border-radius: 8px !important; }
+.cal-arrow:hover { background: #F3F4F6 !important; }
+.cal-panel { background: none !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+.cal-panel .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0 !important; border: 0 !important; border-left: 1px solid #E5E7EB !important; }
+.cal-panel .cal-head { text-align: center; font: 400 14px Inter, sans-serif !important; color: #9CA3AF !important; text-transform: none !important; padding: .4rem 0 .7rem !important; border: 0 !important; margin: 0 0 0 -1px !important; background: #fff; }
+.cal-panel .cal-grid > .cal-head:nth-child(-n+7) { border-bottom: 1px solid #E5E7EB !important; }
+.cal-panel .cal-day { min-height: 110px; padding: .5rem .55rem !important; border: 0 !important; border-right: 1px solid #E5E7EB !important; border-bottom: 1px solid #E5E7EB !important; margin: 0 !important; border-radius: 0 !important; background: #fff !important; display: flex; flex-direction: column; gap: 3px; }
+.cal-panel .cal-day > b { align-self: flex-end; font: 400 15px Inter, sans-serif !important; color: #1F2937 !important; }
+.cal-panel .cal-day.empty > b { color: #C4C8CE !important; }
+.cal-panel .cal-day.off { background: #FAFAFA !important; }
+.cal-panel .cal-day.off > small { color: #9CA3AF; font-size: 11.5px; }
+.cal-panel .cal-day.today { background: #F5F5F5 !important; }
+.cal-panel .ev-pill { font-size: 12px; border-radius: 6px; padding: 2px 6px; }
+.cal-panel > .hint { margin-top: .9rem !important; }
