@@ -199,3 +199,9 @@ body.has-side .msg-empty-new svg { display: inline-block !important; width: 16px
 body.has-side [data-tab="alertas"] { position: relative; background: var(--g-soft) !important; color: var(--g-ink) !important; border: 1px solid transparent !important; border-radius: 10px !important; height: 38px; padding: 0 .9rem !important; font-weight: 500; }
 body.has-side [data-tab="alertas"].active, body.has-side [data-tab="alertas"]:hover { background: #E1EEE0 !important; }
 body.has-side #alert-badge { position: absolute; top: -7px; right: -7px; color: #fff !important; background: #D92D20 !important; border: 2px solid #fff !important; box-shadow: none !important; border-radius: 99px; min-width: 18px; height: 18px; line-height: 16px; padding: 0 5px; font-size: 10.5px; font-weight: 600; text-align: center; box-sizing: content-box; margin: 0; }
+
+/* Celular: sin el desenfoque que iOS pone arriba al desplazar. Safari toma el color de un elemento fijo
+   pegado al borde superior; si no hay ninguno, desenfoca el contenido. Una franja blanca fija lo evita. */
+html:has(body.is-phone) { background: #fff; }
+body.is-phone::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: max(env(safe-area-inset-top, 0px), 6px); background: #fff; z-index: 31; pointer-events: none; }
+body.is-phone.has-side .hub-main, body.is-phone.has-side main { padding-top: max(env(safe-area-inset-top, 0px), 6px); }
