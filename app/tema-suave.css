@@ -381,3 +381,25 @@ body.has-side .msg-chips .msg-more { margin-left: 0 !important; }
 .pub-body .pub-ul li { margin: .1rem 0; }
 .pub-pop { top: auto; bottom: calc(100% + 6px); }
 .pub-body a { color: var(--g-ink, #3E7A3C); }
+
+/* Noticias: editor con el formato a la vista */
+.pub-editor { min-height: 9rem; max-height: 45vh; overflow: auto; border: 1px solid #D9DDE1; border-radius: 8px; padding: .6rem .75rem; font-size: 14px; line-height: 1.5; outline: none; white-space: pre-wrap; word-break: break-word; }
+.pub-editor:focus { border-color: var(--g, #5E9F5C); box-shadow: 0 0 0 3px var(--g-soft, #EEF6ED); }
+.pub-editor:empty::before { content: attr(data-ph); color: #9CA3AF; }
+.pub-editor ul { margin: .2rem 0; padding-left: 1.3rem; }
+.pub-editor a { color: var(--g-ink, #3E7A3C); }
+
+/* Opciones de formato en una fila (B I U lista) y emojis más grandes */
+.pub-fmt { flex-direction: row; min-width: 0; gap: .25rem; padding: .4rem; }
+.pub-fmt > button { width: 44px; height: 40px; display: grid; place-items: center; padding: 0 !important; font-size: 18px; color: #374151 !important; text-align: center; }
+.pub-fmt > button b { font-weight: 600; }
+.pub-fmt > button i.ser { font-family: Georgia, serif; }
+.pub-fmt > button svg { width: 22px; height: 22px; fill: none; stroke: #374151; stroke-width: 1.8; stroke-linecap: round; }
+.pub-fmt > button.on { background: #DCE8F7 !important; }
+.pub-eb[data-pop="fmt"][aria-expanded], .pub-eb:focus-visible { background: #F3F4F6 !important; }
+.pub-emojis { grid-template-columns: repeat(7, 46px); gap: 4px; padding: .5rem; max-height: 280px; overflow: auto; }
+.pub-emojis > button { font-size: 28px; height: 46px; line-height: 1; border-radius: 10px !important; }
+.pub-emojis > button:hover { background: #F3F4F6 !important; transform: scale(1.12); }
+.pub-body u, .pub-editor u { text-decoration-thickness: 1px; text-underline-offset: 2px; }
+.pub-compose .pub-emojis > button { font-size: 28px !important; }
+.pub-compose .pub-emojis { max-height: 230px; }

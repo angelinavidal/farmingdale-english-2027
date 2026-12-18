@@ -28,10 +28,10 @@
     let h = esc(t ?? "");
     const links = [];
     h = h.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, txt, url) => { links.push(`<a href="${url}" target="_blank" rel="noopener">${txt}</a>`); return `\u0000${links.length - 1}\u0000`; });
-    h = h.replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
-    h = h.replace(/\u0000(\d+)\u0000/g, (_, i) => links[i]);
-    h = h.replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>").replace(/(^|[\s(])_([^_\n]+)_(?=[\s.,;:!?)]|$)/gm, "$1<i>$2</i>");
+    h = h.replace(/(https?:\/\/[^\s<]+)/g, (url) => { links.push(`<a href="${url}" target="_blank" rel="noopener">${url}</a>`); return `\u0000${links.length - 1}\u0000`; });
+    h = h.replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>").replace(/__([^_\n]+)__/g, "<i>$1</i>").replace(/\+\+([^+\n]+)\+\+/g, "<u>$1</u>").replace(/(^|[^\p{L}\p{N}_])_([^_\n]+)_(?![\p{L}\p{N}_])/gmu, "$1<i>$2</i>");
     h = h.replace(/(?:^(?:•|-) .*(?:\n|$))+/gm, (blk) => `<ul class="pub-ul">${blk.trim().split("\n").map((l) => `<li>${l.replace(/^(?:•|-) /, "")}</li>`).join("")}</ul>`);
+    h = h.replace(/\u0000(\d+)\u0000/g, (_, i) => links[i]);
     return h.replace(/\n/g, "<br>");
   };
   const EMOJIS = "😀 😊 😂 🥰 😍 😎 🤗 🤔 😮 😢 👍 👏 🙌 🙏 💪 👋 ❤️ 💚 💙 ⭐ ✨ 🎉 🎊 🎈 🎂 🎁 🏆 🥇 📚 ✏️ 📝 📅 ⏰ 📢 📌 ✅ ❗ ⚠️ ☀️ 🌧️ 🍎 ⚽ 🏀 🎨 🎭 🎵 🚌 🏫".split(" ");
@@ -48,10 +48,30 @@
     save: (on) => `<svg viewBox="0 0 24 24" class="${on ? "on" : ""}"><path d="M6 3h12v18l-6-4-6 4z"/></svg>`,
     img: `<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-9 8"/></svg>`,
     clip: `<svg viewBox="0 0 24 24"><path d="M20 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/></svg>`,
+    list: `<svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4.5 6h.01M4.5 12h.01M4.5 18h.01" stroke-width="2.6"/></svg>`,
     text: `<svg viewBox="0 0 24 24"><path d="M5 6V4.5h14V6M12 4.5v15M9 19.5h6"/></svg>`,
     smile: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 14c.9 1.3 2.1 2 3.5 2s2.6-.7 3.5-2"/><path d="M9.3 9.8h.01M14.7 9.8h.01" stroke-width="2.4"/></svg>`,
     link: `<svg viewBox="0 0 24 24"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></svg>`,
   };
+
+  // Del editor (HTML) a texto con marcas: **negrita**, __cursiva__, "• " para listas y [texto](url).
+  function toMarks(root) {
+    const walk = (n) => {
+      if (n.nodeType === 3) return n.nodeValue.replace(/\u00a0/g, " ");
+      if (n.nodeType !== 1) return "";
+      const tag = n.tagName, inner = () => [...n.childNodes].map(walk).join("");
+      const fw = getComputedStyle(n).fontWeight, fs = getComputedStyle(n).fontStyle;
+      if (tag === "BR") return "\n";
+      if (tag === "A") { const t = inner().trim(), h = n.getAttribute("href") ?? ""; return /^https?:\/\//.test(h) ? (t && t !== h ? `[${t.replace(/[[\]]/g, "")}](${h})` : h) : t; }
+      if (tag === "UL" || tag === "OL") return "\n" + [...n.children].map((li) => "• " + [...li.childNodes].map(walk).join("").trim()).join("\n") + "\n";
+      if (tag === "B" || tag === "STRONG" || (tag === "SPAN" && Number(fw) >= 600)) { const t = inner(); return t.trim() ? t.replace(/^(\s*)(.*?)(\s*)$/s, "$1**$2**$3") : t; }
+      if (tag === "U" || (tag === "SPAN" && getComputedStyle(n).textDecorationLine.includes("underline"))) { const t = inner(); return t.trim() ? t.replace(/^(\s*)(.*?)(\s*)$/s, "$1++$2++$3") : t; }
+      if (tag === "I" || tag === "EM" || (tag === "SPAN" && fs === "italic")) { const t = inner(); return t.trim() ? t.replace(/^(\s*)(.*?)(\s*)$/s, "$1__$2__$3") : t; }
+      if (tag === "DIV" || tag === "P") return "\n" + inner();
+      return inner();
+    };
+    return walk(root).replace(/\*\*\*\*/g, "").replace(/\n{3,}/g, "\n\n").replace(/^\n+/, "");
+  }
 
   // ---------- caja para publicar (y editar) ----------
   function composer(post) {
@@ -62,12 +82,12 @@
     m.innerHTML = `<div class="msg-modal-box pub-compose">
       <h3>${post ? "Editar publicación" : "Nueva publicación"}</h3>
       <input id="pc-title" maxlength="200" placeholder="Título" value="${esc(e.title ?? "")}">
-      <textarea id="pc-body" rows="7" placeholder="Escribí tu publicación…">${esc(e.body ?? "")}</textarea>
+      <div id="pc-body" class="pub-editor" contenteditable="true" role="textbox" aria-multiline="true" data-ph="Escribí tu publicación…">${rich(e.body ?? "")}</div>
       <div class="pub-thumbs" id="pc-files"></div>
       <div class="pub-edit-bar">
         <label class="pub-eb" title="Adjuntar fotos o PDF">${ICO.clip}<input type="file" id="pc-pick" accept="image/jpeg,image/png,application/pdf" multiple hidden></label>
-        <span class="pub-eb-wrap"><button type="button" class="pub-eb" data-pop="fmt" title="Formato del texto">${ICO.text}</button>
-          <div class="pub-pop" data-box="fmt" hidden><button type="button" data-fmt="b"><b>Negrita</b></button><button type="button" data-fmt="i"><i>Cursiva</i></button><button type="button" data-fmt="ul">• Lista</button></div></span>
+        <span class="pub-eb-wrap"><button type="button" class="pub-eb" data-pop="fmt" title="Opciones de formato">${ICO.text}</button>
+          <div class="pub-pop pub-fmt" data-box="fmt" hidden><button type="button" data-fmt="b" title="Negrita"><b>B</b></button><button type="button" data-fmt="i" title="Cursiva"><i class="ser">I</i></button><button type="button" data-fmt="u" title="Subrayado"><u>U</u></button><button type="button" data-fmt="ul" title="Lista">${ICO.list}</button></div></span>
         <span class="pub-eb-wrap"><button type="button" class="pub-eb" data-pop="emo" title="Emojis">${ICO.smile}</button>
           <div class="pub-pop pub-emojis" data-box="emo" hidden>${EMOJIS.map((x) => `<button type="button" data-emo="${x}">${x}</button>`).join("")}</div></span>
         <span class="pub-eb-wrap"><button type="button" class="pub-eb" data-pop="lnk" title="Agregar un enlace">${ICO.link}</button>
@@ -107,41 +127,43 @@
       }
       ev.target.value = ""; paint();
     };
-    // Barra de edición: formato, emojis y enlaces (se guardan como texto con marcas simples).
-    const ta = $("#pc-body", m);
-    const put = (before, after = "", ph = "") => {
-      const a = ta.selectionStart, b = ta.selectionEnd, sel = ta.value.slice(a, b) || ph;
-      ta.setRangeText(before + sel + after, a, b, "end");
-      if (b === a && ph) { ta.selectionStart = a + before.length; ta.selectionEnd = a + before.length + ph.length; }
-      ta.focus();
-    };
+    // Editor: el formato (negrita, cursiva, lista, enlaces) se ve al instante. Al guardar se pasa a texto con marcas simples.
+    const ed = $("#pc-body", m);
+    let saved = null;
+    const keep = () => { const sel = getSelection(); if (sel.rangeCount && ed.contains(sel.anchorNode)) saved = sel.getRangeAt(0).cloneRange(); };
+    const back = () => { ed.focus(); if (saved) { const sel = getSelection(); sel.removeAllRanges(); sel.addRange(saved); } };
+    document.addEventListener("selectionchange", keep);
+    ed.addEventListener("paste", (ev) => { ev.preventDefault(); document.execCommand("insertText", false, ev.clipboardData.getData("text/plain")); });
     const pops = $$(".pub-pop", m);
     const closePops = () => pops.forEach((p) => (p.hidden = true));
+    // Que tocar la barra no le saque la selección al texto.
+    $$(".pub-edit-bar button", m).forEach((b) => b.addEventListener("mousedown", (ev) => ev.preventDefault()));
     $$("[data-pop]", m).forEach((b) => (b.onclick = (ev) => { ev.stopPropagation(); const box = $(`[data-box="${b.dataset.pop}"]`, m), was = box.hidden; closePops(); box.hidden = !was; if (!box.hidden) box.querySelector("input")?.focus(); }));
     pops.forEach((p) => p.addEventListener("click", (ev) => ev.stopPropagation()));
     m.addEventListener("click", closePops);
     $$("[data-fmt]", m).forEach((b) => (b.onclick = () => {
-      closePops();
-      if (b.dataset.fmt === "b") put("**", "**", "texto");
-      else if (b.dataset.fmt === "i") put("_", "_", "texto");
-      else {
-        const a = ta.selectionStart, z = ta.selectionEnd, start = ta.value.lastIndexOf("\n", a - 1) + 1;
-        const block = ta.value.slice(start, z);
-        ta.setRangeText(block.split("\n").map((l) => (/^• /.test(l) ? l : "• " + l)).join("\n"), start, z, "end"); ta.focus();
-      }
+      back();
+      document.execCommand({ b: "bold", i: "italic", u: "underline", ul: "insertUnorderedList" }[b.dataset.fmt]);
+      paintFmt();
     }));
-    $$("[data-emo]", m).forEach((b) => (b.onclick = () => { put(b.dataset.emo); closePops(); }));
+    // Los botones de formato se ven prendidos según dónde está el cursor.
+    const paintFmt = () => $$("[data-fmt]", m).forEach((b) => b.classList.toggle("on", document.queryCommandState({ b: "bold", i: "italic", u: "underline", ul: "insertUnorderedList" }[b.dataset.fmt])));
+    document.addEventListener("selectionchange", paintFmt);
+    $$("[data-emo]", m).forEach((b) => (b.onclick = () => { closePops(); back(); document.execCommand("insertText", false, b.dataset.emo); }));
     $("#pc-ladd", m).onclick = () => {
-      let url = $("#pc-lurl", m).value.trim(); const txt = $("#pc-ltxt", m).value.trim().replace(/[[\]]/g, "");
+      let url = $("#pc-lurl", m).value.trim(); const txt = $("#pc-ltxt", m).value.trim();
       if (!url) return toast("Pegá la dirección del enlace.", true);
       if (!/^https?:\/\//i.test(url)) url = "https://" + url;
-      put(txt ? `[${txt}](${url})` : url); $("#pc-lurl", m).value = ""; $("#pc-ltxt", m).value = ""; closePops();
+      closePops(); back();
+      const picked = getSelection().toString();
+      document.execCommand("insertHTML", false, `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(txt || picked || url)}</a>&nbsp;`);
+      $("#pc-lurl", m).value = ""; $("#pc-ltxt", m).value = "";
     };
     $("#pc-lurl", m).onkeydown = (ev) => { if (ev.key === "Enter") { ev.preventDefault(); $("#pc-ladd", m).click(); } };
     m.addEventListener("click", (ev) => { if (ev.target === m) m.remove(); });
     $("[data-close]", m).onclick = () => m.remove();
     $("#pc-go", m).onclick = () => run(async () => {
-      const title = $("#pc-title", m).value.trim(), body = $("#pc-body", m).value.trim();
+      const title = $("#pc-title", m).value.trim(), body = toMarks(ed).trim();
       if (!title && !body && !files.length) return toast("Escribí algo o agregá una imagen.", true);
       const aud = window.MSG.aud.read(m, "pc-aud");
       const w = $("#pc-when", m)?.value;
@@ -165,7 +187,8 @@
       if (!post && w) P.tab = "scheduled";
       render(P.root);
     });
-    $("#pc-body", m).focus();
+    ed.focus();
+    new MutationObserver(() => { if (!m.isConnected) { document.removeEventListener("selectionchange", keep); document.removeEventListener("selectionchange", paintFmt); } }).observe(document.body, { childList: true });
   }
 
   // ---------- una publicación ----------
