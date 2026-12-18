@@ -225,7 +225,7 @@
     if (f === "msg_authors") {
       const c = conv(args.p_conv); if (!c || !canSee(ctx, c)) return fail("No podés ver esta conversación.");
       return { data: { authors: Object.fromEntries(F("messages").filter((m) => m.conversation_id === c.id).map((m) => [m.id, m.author_id])),
-        staff: Object.fromEntries(F("conv_staff").filter((x) => x.conversation_id === c.id).map((x) => [name(x.user_id), x.user_id])), created_by: c.created_by }, error: null };
+        automatic: F("messages").filter((m) => m.conversation_id === c.id && m.automatic).map((m) => m.id), staff: Object.fromEntries(F("conv_staff").filter((x) => x.conversation_id === c.id).map((x) => [name(x.user_id), x.user_id])), created_by: c.created_by }, error: null };
     }
     if (f === "person_card") {
       const studs = (fid) => F("family_students").filter((l) => l.family_id === fid).map((l) => T.students.find((x) => x.id === l.student_id)).filter(Boolean)
