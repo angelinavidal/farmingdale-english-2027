@@ -155,3 +155,8 @@ body.has-side .cal-day, #view-portal .cal-day { border-bottom: 1px solid #EEF0F2
 /* Iniciales en Roboto fina, como Fidu */
 body.has-side .msg-av, body.has-side .pub-av, body.has-side .sn-av, #view-portal .pt-av, #view-portal .msg-av, #view-portal .pub-av { font-family: Roboto, Inter, sans-serif; font-weight: 300; letter-spacing: .02em; font-size: 1rem; }
 body.has-side .pub-av.sm { font-size: .72rem; }
+
+/* Franja "Viendo como": botón legible sobre el fondo oscuro */
+body.has-side .view-as-bar { background: #8A3A1C; font-size: .88rem; }
+body.has-side .view-as-bar button, body.has-side .view-as-bar button.ghost { color: #fff !important; background: transparent !important; border: 1px solid rgba(255,255,255,.75) !important; border-radius: 999px; padding: .2rem .8rem; font-weight: 500; }
+body.has-side .view-as-bar button:hover { background: rgba(255,255,255,.15) !important; }
