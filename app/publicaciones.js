@@ -23,8 +23,18 @@
     if (s < 7 * 86400) { const d = Math.floor(s / 86400); return d === 1 ? "ayer" : `hace ${d} días`; }
     return new Date(t).toLocaleDateString("es-AR", { day: "numeric", month: "long", ...(new Date(t).getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}) });
   };
-  // Texto con saltos de línea y enlaces clickeables.
-  const rich = (t) => esc(t ?? "").replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>').replace(/\n/g, "<br>");
+  // Texto con formato simple: **negrita**, _cursiva_, listas con "• " o "- ", [texto](https://…) y enlaces sueltos.
+  const rich = (t) => {
+    let h = esc(t ?? "");
+    const links = [];
+    h = h.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, txt, url) => { links.push(`<a href="${url}" target="_blank" rel="noopener">${txt}</a>`); return `\u0000${links.length - 1}\u0000`; });
+    h = h.replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+    h = h.replace(/\u0000(\d+)\u0000/g, (_, i) => links[i]);
+    h = h.replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>").replace(/(^|[\s(])_([^_\n]+)_(?=[\s.,;:!?)]|$)/gm, "$1<i>$2</i>");
+    h = h.replace(/(?:^(?:•|-) .*(?:\n|$))+/gm, (blk) => `<ul class="pub-ul">${blk.trim().split("\n").map((l) => `<li>${l.replace(/^(?:•|-) /, "")}</li>`).join("")}</ul>`);
+    return h.replace(/\n/g, "<br>");
+  };
+  const EMOJIS = "😀 😊 😂 🥰 😍 😎 🤗 🤔 😮 😢 👍 👏 🙌 🙏 💪 👋 ❤️ 💚 💙 ⭐ ✨ 🎉 🎊 🎈 🎂 🎁 🏆 🥇 📚 ✏️ 📝 📅 ⏰ 📢 📌 ✅ ❗ ⚠️ ☀️ 🌧️ 🍎 ⚽ 🏀 🎨 🎭 🎵 🚌 🏫".split(" ");
   const urls = {};   // path → URL firmada (vale 1 h)
   async function signAll(posts) {
     const paths = [...new Set(posts.flatMap((p) => p.attachments ?? []).filter((a) => a.path && (a.type ?? "").startsWith("image/") && !urls[a.path]).map((a) => a.path))];
@@ -38,6 +48,9 @@
     save: (on) => `<svg viewBox="0 0 24 24" class="${on ? "on" : ""}"><path d="M6 3h12v18l-6-4-6 4z"/></svg>`,
     img: `<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-9 8"/></svg>`,
     clip: `<svg viewBox="0 0 24 24"><path d="M20 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/></svg>`,
+    text: `<svg viewBox="0 0 24 24"><path d="M5 6V4.5h14V6M12 4.5v15M9 19.5h6"/></svg>`,
+    smile: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 14c.9 1.3 2.1 2 3.5 2s2.6-.7 3.5-2"/><path d="M9.3 9.8h.01M14.7 9.8h.01" stroke-width="2.4"/></svg>`,
+    link: `<svg viewBox="0 0 24 24"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></svg>`,
   };
 
   // ---------- caja para publicar (y editar) ----------
@@ -51,7 +64,15 @@
       <input id="pc-title" maxlength="200" placeholder="Título" value="${esc(e.title ?? "")}">
       <textarea id="pc-body" rows="7" placeholder="Escribí tu publicación…">${esc(e.body ?? "")}</textarea>
       <div class="pub-thumbs" id="pc-files"></div>
-      <div class="pub-tools"><label class="pub-tool">${ICO.img} Fotos o PDF<input type="file" id="pc-pick" accept="image/jpeg,image/png,application/pdf" multiple hidden></label></div>
+      <div class="pub-edit-bar">
+        <label class="pub-eb" title="Adjuntar fotos o PDF">${ICO.clip}<input type="file" id="pc-pick" accept="image/jpeg,image/png,application/pdf" multiple hidden></label>
+        <span class="pub-eb-wrap"><button type="button" class="pub-eb" data-pop="fmt" title="Formato del texto">${ICO.text}</button>
+          <div class="pub-pop" data-box="fmt" hidden><button type="button" data-fmt="b"><b>Negrita</b></button><button type="button" data-fmt="i"><i>Cursiva</i></button><button type="button" data-fmt="ul">• Lista</button></div></span>
+        <span class="pub-eb-wrap"><button type="button" class="pub-eb" data-pop="emo" title="Emojis">${ICO.smile}</button>
+          <div class="pub-pop pub-emojis" data-box="emo" hidden>${EMOJIS.map((x) => `<button type="button" data-emo="${x}">${x}</button>`).join("")}</div></span>
+        <span class="pub-eb-wrap"><button type="button" class="pub-eb" data-pop="lnk" title="Agregar un enlace">${ICO.link}</button>
+          <div class="pub-pop pub-linkpop" data-box="lnk" hidden><input id="pc-ltxt" placeholder="Texto (opcional)"><input id="pc-lurl" placeholder="https://…"><button type="button" class="primary" id="pc-ladd">Agregar</button></div></span>
+      </div>
       <fieldset class="pub-aud"><legend>Audiencia</legend>${window.MSG.aud.checks("pc-aud")}</fieldset>
       <details class="pub-adv"${post ? " open" : ""}><summary>Configuración avanzada</summary>
         <label class="check"><input type="checkbox" id="pc-comments" ${e.allow_comments === false ? "" : "checked"}> Permitir comentarios</label>
@@ -86,6 +107,37 @@
       }
       ev.target.value = ""; paint();
     };
+    // Barra de edición: formato, emojis y enlaces (se guardan como texto con marcas simples).
+    const ta = $("#pc-body", m);
+    const put = (before, after = "", ph = "") => {
+      const a = ta.selectionStart, b = ta.selectionEnd, sel = ta.value.slice(a, b) || ph;
+      ta.setRangeText(before + sel + after, a, b, "end");
+      if (b === a && ph) { ta.selectionStart = a + before.length; ta.selectionEnd = a + before.length + ph.length; }
+      ta.focus();
+    };
+    const pops = $$(".pub-pop", m);
+    const closePops = () => pops.forEach((p) => (p.hidden = true));
+    $$("[data-pop]", m).forEach((b) => (b.onclick = (ev) => { ev.stopPropagation(); const box = $(`[data-box="${b.dataset.pop}"]`, m), was = box.hidden; closePops(); box.hidden = !was; if (!box.hidden) box.querySelector("input")?.focus(); }));
+    pops.forEach((p) => p.addEventListener("click", (ev) => ev.stopPropagation()));
+    m.addEventListener("click", closePops);
+    $$("[data-fmt]", m).forEach((b) => (b.onclick = () => {
+      closePops();
+      if (b.dataset.fmt === "b") put("**", "**", "texto");
+      else if (b.dataset.fmt === "i") put("_", "_", "texto");
+      else {
+        const a = ta.selectionStart, z = ta.selectionEnd, start = ta.value.lastIndexOf("\n", a - 1) + 1;
+        const block = ta.value.slice(start, z);
+        ta.setRangeText(block.split("\n").map((l) => (/^• /.test(l) ? l : "• " + l)).join("\n"), start, z, "end"); ta.focus();
+      }
+    }));
+    $$("[data-emo]", m).forEach((b) => (b.onclick = () => { put(b.dataset.emo); closePops(); }));
+    $("#pc-ladd", m).onclick = () => {
+      let url = $("#pc-lurl", m).value.trim(); const txt = $("#pc-ltxt", m).value.trim().replace(/[[\]]/g, "");
+      if (!url) return toast("Pegá la dirección del enlace.", true);
+      if (!/^https?:\/\//i.test(url)) url = "https://" + url;
+      put(txt ? `[${txt}](${url})` : url); $("#pc-lurl", m).value = ""; $("#pc-ltxt", m).value = ""; closePops();
+    };
+    $("#pc-lurl", m).onkeydown = (ev) => { if (ev.key === "Enter") { ev.preventDefault(); $("#pc-ladd", m).click(); } };
     m.addEventListener("click", (ev) => { if (ev.target === m) m.remove(); });
     $("[data-close]", m).onclick = () => m.remove();
     $("#pc-go", m).onclick = () => run(async () => {
