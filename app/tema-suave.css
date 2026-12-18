@@ -280,3 +280,36 @@ body.is-phone.has-side .hub-main, body.is-phone.has-side main { padding-top: max
 
 /* Conversación elegida: borde redondeado con la línea verde a la izquierda (computadora y celular) */
 body.has-side .msg-item.on { border-radius: 14px !important; background: var(--g-soft) !important; box-shadow: inset 3px 0 0 var(--g) !important; border-bottom-color: transparent !important; }
+
+/* ---------- Conversación: encabezado (asunto, para, alumno) y contenido ordenados ---------- */
+:is(body.has-side, #view-portal) #msg-main .msg-head-row { grid-template-areas: "title tools" "people people" !important; grid-template-columns: minmax(0, 1fr) auto !important; row-gap: 0 !important; }
+:is(body.has-side, #view-portal) #msg-main .msg-head-row h2 { grid-area: title; }
+:is(body.has-side, #view-portal) #msg-main .msg-head-row .msg-people { grid-area: people; }
+:is(body.has-side, #view-portal) #msg-main .msg-head-tools { grid-area: tools; }
+:is(body.has-side, #view-portal) #msg-main .msg-head h2 { font-size: 21px; line-height: 1.25; margin-bottom: .55rem; }
+:is(body.has-side, #view-portal) #msg-main .msg-people { display: flex; align-items: center; gap: .35rem; }
+:is(body.has-side, #view-portal) #msg-main .msg-people::before { content: "Para"; font-size: 12px; color: #9CA3AF; width: 52px; flex: none; }
+:is(body.has-side, #view-portal) #msg-main .msg-person { font-size: 13px; }
+:is(body.has-side, #view-portal) #msg-main .msg-person[data-pid], :is(body.has-side, #view-portal) #msg-main .msg-person[data-pfam] { background: var(--g-soft) !important; color: var(--g-ink); border-radius: 99px !important; padding: .18rem .65rem !important; text-decoration: none !important; }
+:is(body.has-side, #view-portal) #msg-main .msg-person[data-pid]:hover, :is(body.has-side, #view-portal) #msg-main .msg-person[data-pfam]:hover { background: #E1EEE0 !important; }
+:is(body.has-side, #view-portal) #msg-main .msg-person.muted { color: #9CA3AF; font-size: 12px; }
+:is(body.has-side, #view-portal) #msg-main .msg-person.add { border: 1px dashed #D5DAD4 !important; border-radius: 99px !important; padding: .15rem .6rem !important; font-size: 12px; }
+:is(body.has-side, #view-portal) #msg-main .msg-person.add:hover { color: var(--g-ink); border-color: var(--g) !important; }
+:is(body.has-side, #view-portal) #msg-main .msg-person.stu { margin-top: .35rem; font-size: 12.5px; color: #6B7280; }
+:is(body.has-side, #view-portal) #msg-main .msg-person.ann { color: #6B7280; }
+
+/* Contenido del mensaje */
+:is(body.has-side, #view-portal) #msg-main .msg-text { max-width: 75ch; }
+:is(body.has-side, #view-portal) #msg-main .msg-bubble.flagged { outline: none !important; box-shadow: none !important; padding-left: 0 !important; }
+:is(body.has-side, #view-portal) #msg-main .msg-row:has(.msg-bubble.flagged) { box-shadow: inset 3px 0 0 #E8A39B; background: #FFFCFB; }
+:is(body.has-side, #view-portal) #msg-main .msg-flag { margin-top: .8rem; padding: .7rem .9rem; border-radius: 10px; background: #FDF3F2 !important; color: #7A271A !important; font-size: 13px; line-height: 1.45; border: 1px solid #F6D5D1; }
+:is(body.has-side, #view-portal) #msg-main .msg-flag:not(.sev-alta):not(.done):not(.mine) { background: #FFF8EC !important; border-color: #F5E1BC; color: #6B4A00 !important; }
+:is(body.has-side, #view-portal) #msg-main .msg-flag.done, :is(body.has-side, #view-portal) #msg-main .msg-flag.mine { background: #F6F7F8 !important; border-color: #ECEEF0; color: #6B7280 !important; }
+:is(body.has-side, #view-portal) #msg-main .msg-flag-act { gap: .5rem; margin-top: .6rem; flex-wrap: wrap; }
+:is(body.has-side, #view-portal) #msg-main .msg-flag-act button { background: #fff !important; border: 1px solid #E5E7EB !important; color: #374151 !important; border-radius: 99px !important; padding: .3rem .85rem !important; font-size: 12.5px; font-weight: 500; box-shadow: none !important; }
+:is(body.has-side, #view-portal) #msg-main .msg-flag-act button:hover { border-color: var(--g) !important; color: var(--g-ink) !important; }
+:is(body.has-side, #view-portal) #msg-main .msg-flag-note { border-left-color: #F0C9C3; }
+
+/* Aviso de plazo vencido: franja finita, sin tapar el mensaje */
+:is(body.has-side, #view-portal) #msg-main .msg-waitbar { margin: 0; border-radius: 0; padding: .5rem 1.4rem; font-size: 12.5px; background: #FFF8EC; color: #6B4A00; border-top: 1px solid #F5E1BC; }
+:is(body.has-side, #view-portal) #msg-main .msg-waitbar.late { background: #FDF3F2; color: #8A1C12; border-top-color: #F6D5D1; }
