@@ -335,3 +335,14 @@ body.has-side .msg-item.on { border-radius: 14px !important; background: var(--g
 .cal-panel .cal-day.today { background: #F5F5F5 !important; }
 .cal-panel .ev-pill { font-size: 12px; border-radius: 6px; padding: 2px 6px; }
 .cal-panel > .hint { margin-top: .9rem !important; }
+
+/* Asistencia: cursos sin asistencia tomada, agrupados por nivel */
+.pend-box { border: 1px solid #EEF0F2; border-radius: 12px; background: #fff; padding: .8rem 1rem; margin: .8rem 0; }
+.pend-h { display: flex; align-items: baseline; gap: .6rem; margin-bottom: .5rem; font-size: 14px; }
+.pend-h b { font-weight: 600; color: #1F2937; }
+.pend-h span { color: #9CA3AF; font-size: 12.5px; }
+.pend-row { display: grid; grid-template-columns: 70px 1fr; align-items: center; gap: .6rem; padding: .35rem 0; border-top: 1px solid #F3F4F6; }
+.pend-lv { font-size: 12.5px; color: #6B7280; }
+.pend-chips { display: flex; flex-wrap: wrap; gap: .35rem; }
+.pend-chip { min-width: 44px; height: 28px; padding: 0 .6rem !important; border-radius: 8px !important; border: 1px solid #E5E7EB !important; background: #fff !important; color: #374151 !important; font-size: 13px; font-weight: 500; box-shadow: none !important; }
+.pend-chip:hover { border-color: var(--g, #5E9F5C) !important; color: var(--g-ink, #3E7A3C) !important; background: var(--g-soft, #EEF6ED) !important; }

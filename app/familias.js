@@ -219,7 +219,7 @@
         </div>`; }).join("")}</div>
         ${edit ? `<div class="att-m-bar"><span>${taken ? "Tomada " + (taken.taken_at ? fmtTs(taken.taken_at) : "✓") : "Sin confirmar"}</span><button class="primary" id="fa-take">${taken ? "Tomada ✓" : "Confirmar asistencia"}</button></div>` : ""}`;
       else body = `
-        ${edit && pend.length ? `<div class="banner-info">Cursos sin asistencia tomada este día: ${pend.map((c) => `<button class="chip linkchip" data-goto-course="${c.id}">${esc(c.name)}</button>`).join(" ")}</div>` : ""}
+        ${edit && pend.length ? pendBox(pend) : ""}
         <div class="stats"><span>${longDate(d)}</span><span><b>${st.length - counts.absent}</b> presentes</span><span><b>${counts.absent}</b> ausentes</span><span><b>${counts.late}</b> tarde</span><span><b>${counts.early_leave}</b> retiros</span>
           <span>${taken ? `<span class="chip edit">Asistencia tomada ${taken.taken_at ? "· " + fmtTs(taken.taken_at) : ""}</span>` : `<span class="chip warn">Sin tomar</span>`}</span></div>
         <div class="table-wrap"><table class="fam-att">
@@ -355,6 +355,13 @@
     return famData.all;
   }
 
+  // Cursos sin asistencia tomada: agrupados por nivel (Sala, Junior, Senior…), cada grupo en su fila.
+  function pendBox(pend) {
+    const groups = new Map();
+    pend.forEach((c) => { const k = String(c.name).split(" ")[0]; groups.set(k, [...(groups.get(k) ?? []), c]); });
+    return `<div class="pend-box"><div class="pend-h"><b>Sin asistencia tomada</b><span>${pend.length} ${pend.length === 1 ? "curso" : "cursos"} · tocá uno para abrirlo</span></div>
+      ${[...groups].map(([k, cs]) => `<div class="pend-row"><span class="pend-lv">${esc(k)}</span><div class="pend-chips">${cs.map((c) => `<button class="pend-chip" data-goto-course="${c.id}">${esc(String(c.name).replace(new RegExp("^" + k + "\\s*(de\\s*)?"), ""))}</button>`).join("")}</div></div>`).join("")}</div>`;
+  }
   async function renderFamilyDetail(sid) {
     const gids = famData.guardians.filter((g) => famData.links.some((l) => l.student_id === sid && l.family_id === g.family_id)).map((g) => g.id);
     famData.access = Object.fromEntries((gids.length ? check(await fa().rpc("guardian_access", { p_guardian_ids: gids })) : []).map((a) => [a.guardian_id, a]));
