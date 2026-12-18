@@ -731,7 +731,9 @@ async function enterPlan(dept = "en") {
   const boot = `<script>window.FD_ROLE=${JSON.stringify(role)};window.FD_GRADES=${JSON.stringify(view)};window.FD_EDIT=${JSON.stringify(edit)};window.FD_DEPT=${JSON.stringify(dept)};window.FD_ME=${JSON.stringify(S.user?.id ?? null)};</script>`;
   // Comentarios de Dirección sobre la hoja (052): una capa encima, sin tocar la planificación.
   // Con ?v= cada vez: dentro de la planificación el navegador no la toma de su copia vieja (Ctrl + Shift + R no alcanza ahí).
-  const notes = `<script src="${new URL("plan_notas.js", APP_SRC).href}?v=${Date.now()}"></script>`;
+  const notes = `<script src="${new URL("plan_notas.js", APP_SRC).href}?v=${Date.now()}"></script>`
+    // Revisión de Coordinación más clara: botones de estado en lugar del desplegable.
+    + `<script src="${new URL("plan_revision.js", APP_SRC).href}?v=${Date.now()}"></script>`;
   // Se pasa antes que cualquier script de la aplicación.
   if (es) html = window.PLAN_ES(html).html;
   html = html.replace(/<html([^>]*)>/i, (m, attrs) => `<html${attrs}>${boot}`);
