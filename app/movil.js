@@ -594,6 +594,8 @@
     const th = check(await fa().rpc("thread", { p_conv: id }));
     th.audience_label = deptNames(th.audience_label);
     // Los mensajes que ya marqué para Dirección.
+    // Avisos automáticos (reuniones): no se marcan.
+    th.automatic = isFamily() ? [] : ((await fa().rpc("msg_authors", { p_conv: id })).data?.automatic ?? []);
     th.marked = isFamily() ? [] : ((await fa().from("message_flags").select("message_id, source, flagged_by").eq("conversation_id", id)).data ?? [])
       .filter((f) => f.source === "manual" && f.flagged_by === S.user?.id).map((f) => f.message_id);
     if (S.conv !== id) return;   // el usuario ya se fue de esta conversación
@@ -634,7 +636,7 @@
         ${m.body ? `<div class="tx">${esc(m.body)}</div>` : ""}
         ${(m.attachments ?? []).map(attHTML).join("")}
         <div class="tm">${m.status === "scheduled" ? `<span class="mv-tag info">Programado · ${full(m.send_at)}</span>` : m.status === "draft" ? `<span class="mv-tag warn">Borrador</span>` : hhmm(m.send_at)}
-          ${isStaffUser() && m.status === "sent" ? (th.marked?.includes(m.id) ? `<span class="mv-flagged">⚑ Marcado</span>` : `<button class="mv-flag" data-flag="${m.id}">⚑ Marcar para Dirección</button>`) : ""}</div>
+          ${isStaffUser() && m.status === "sent" && !th.automatic?.includes(m.id) ? (th.marked?.includes(m.id) ? `<span class="mv-flagged">⚑ Marcado</span>` : `<button class="mv-flag" data-flag="${m.id}">⚑ Marcar para Dirección</button>`) : ""}</div>
         ${m.mine && m.status !== "sent" ? `<div class="acts"><button data-pub="${m.id}">Enviar ahora</button><button class="del" data-del="${m.id}">Borrar</button></div>` : ""}
       </div>`;
     }).join("");
