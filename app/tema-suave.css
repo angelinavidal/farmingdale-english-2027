@@ -403,3 +403,7 @@ body.has-side .msg-chips .msg-more { margin-left: 0 !important; }
 .pub-body u, .pub-editor u { text-decoration-thickness: 1px; text-underline-offset: 2px; }
 .pub-compose .pub-emojis > button { font-size: 28px !important; }
 .pub-compose .pub-emojis { max-height: 230px; }
+
+/* Celular: la página no se desplaza; se desplaza el cuerpo. Así el iPhone no desenfoca el encabezado al bajar. */
+html:has(body.is-phone) { height: 100%; overflow: hidden; }
+body.is-phone { height: 100%; overflow-y: auto; overscroll-behavior-y: none; -webkit-overflow-scrolling: touch; }

@@ -8,6 +8,8 @@
   const PHONE = !!window.FD_IS_PHONE;
   if (PHONE) {
     document.body.classList.add("is-phone");
+    // En el celular el que se desplaza es el cuerpo (ver tema-suave.css): "volver arriba" lo mueve a él.
+    { const b = document.body; window.scrollTo = (x, y) => b.scrollTo(typeof x === "object" ? x : { left: x, top: y }); }
     // Barra de íconos abajo (como el portal de las familias): Inicio, Mensajes, Asistencia, Legajos y Menú.
     const bar = document.createElement("nav");
     bar.id = "nx-tabbar"; bar.hidden = true;
