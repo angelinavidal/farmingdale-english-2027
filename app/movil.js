@@ -363,7 +363,7 @@
     const unread = S.list.reduce((a, c) => a + (c.unread || 0), 0);
     document.title = (unread ? `(${unread}) ` : "") + "Mensajes · Nexo";
     setHTML($("#list"), shown.length ? shown.map((c) => {
-      const av = c.kind === "announcement" ? "📣" : c.internal ? "🏫" : esc(initials(String(c.title).replace(/^Familia /, "")));
+      const av = c.kind === "announcement" ? '<svg class="av-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.3"/><path d="M3 19c.6-3.4 3-5.2 6-5.2s5.4 1.8 6 5.2"/><path d="M16 5a3.3 3.3 0 0 1 0 6.4M21 19c-.4-2.4-1.7-4-3.6-4.7"/></svg>' : c.internal ? '<svg class="av-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 21V10l7-5 7 5v11"/><path d="M10 21v-5h4v5M10 11h4"/></svg>' : esc(initials(String(c.title).replace(/^Familia /, "")));
       const tag = S.box === "scheduled" ? `<span class="mv-tag info">Programado</span>` : S.box === "drafts" ? `<span class="mv-tag warn">Borrador</span>` : "";
       return `<button class="mv-item ${c.unread ? "unread" : ""}" data-conv="${c.id}">
         <span class="mv-av" style="${c.kind === "announcement" ? "background:#FEF3C7;color:#92400E" : c.internal ? "background:#F3F5F3;color:#4B5A57" : "background:" + color(c.title)}">${av}</span>

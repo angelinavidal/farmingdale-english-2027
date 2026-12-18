@@ -294,8 +294,8 @@
     if (d.toDateString() === now.toDateString()) return "Hoy";
     return now - d < 7 * 864e5 && d < now ? "Esta semana" : d > now ? "Próximos" : "Anteriores";
   };
-  const avatar = (c, cls = "") => c.kind === "announcement" ? `<span class="msg-av ann ${cls}">📣</span>`
-    : c.internal ? `<span class="msg-av int ${cls}">🏫</span>`
+  const avatar = (c, cls = "") => c.kind === "announcement" ? `<span class="msg-av ann ${cls}"><svg class="av-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.3"/><path d="M3 19c.6-3.4 3-5.2 6-5.2s5.4 1.8 6 5.2"/><path d="M16 5a3.3 3.3 0 0 1 0 6.4M21 19c-.4-2.4-1.7-4-3.6-4.7"/></svg></span>`
+    : c.internal ? `<span class="msg-av int ${cls}"><svg class="av-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 21V10l7-5 7 5v11"/><path d="M10 21v-5h4v5M10 11h4"/></svg></span>`
     : `<span class="msg-av ${cls}" style="background:${color(c.title)}">${esc(initials(String(c.title).replace(/^Familia /, "")))}</span>`;
   const ICON = {
     search: `<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg>`,
@@ -513,7 +513,7 @@
       : "La familia todavía no tiene cuenta en la app (no lo va a ver hasta que la invites)";
     const person = (n, cls = "") => `<span class="msg-person ${cls}">${cls ? "" : `<i style="background:${color(n)}">${esc(initials(n))}</i>`}${esc(n)}</span>`;
     const chips = [
-      ...(th.kind === "announcement" ? [`<span class="msg-person ann">📣 Comunicado · ${esc(th.audience_label)}</span>`, person(th.created_by_name)]
+      ...(th.kind === "announcement" ? [`<span class="msg-person ann">Comunicado · ${esc(th.audience_label)}</span>`, person(th.created_by_name)]
         : fam ? th.staff.map((n) => person(n))
         : [...(th.internal ? [] : [person("Familia " + th.family_name) + (th.guardians?.length ? `<span class="msg-person muted">solo ${esc(th.guardians.join(", "))}</span>` : "")]), ...th.staff.map((n) => person(n))]),
       !fam && th.kind !== "announcement" && ["direccion", "preceptoria", "docente"].includes(role()) ? `<button class="msg-person add" id="msg-addstaff" title="Sumar a alguien del colegio: va a ver toda la conversación">+ Agregar destinatario</button>` : "",
