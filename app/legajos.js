@@ -348,6 +348,8 @@
   window.LEG = {
     // Desde Disciplina: abre el legajo del alumno en la pestaña Disciplina.
     openDisciplina(id) { L.sec = 6; window.NXNAV.navigate("f:fam", { student: id }); },
+    // Desde Mensajes (ficha de la persona): abre el legajo del alumno en Datos.
+    open(id) { L.sec = 0; return window.NXNAV.navigate("f:fam", { student: id }); },
     // Desde el Inicio de Dirección: la lista de legajos filtrada en "En revisión".
     showReview() { L.filter = "review"; window.NXNAV.navigate("f:fam"); },
     async render() {

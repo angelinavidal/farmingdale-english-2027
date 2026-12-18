@@ -347,7 +347,7 @@
     active: () => dir() && T.who === "doc",
     switcher, bindSwitch, studentPanel, bindStudentPanel,
     // Atajo "Docentes" del menú: abre la lista de legajos docentes.
-    toTeachers() { T.who = "doc"; T.id = null; T.self = false; T.backStudent = null; if (window.FAMX) window.FAMX.F.famStudent = null; },
+    toTeachers() { T.who = "doc"; if (T.openNext) T.sec = 0; T.id = T.openNext ?? null; T.openNext = null; T.self = false; T.backStudent = null; if (window.FAMX) window.FAMX.F.famStudent = null; },
     async render() { T.self = false; await X().allStudents(); return T.id ? detail() : list(); },
     // Pantalla "Mi legajo": cada docente ve el suyo, sin editar.
     async enterSelf(keepSec = false) {
@@ -359,5 +359,8 @@
       await run(detail);
     },
     reset() { T.who = "alu"; T.id = null; T.backStudent = null; T.backTeacher = null; },
+    // Desde Mensajes (ficha de la persona): abre el legajo docente. Solo Dirección.
+    async open(id) { if (!dir()) return; T.openNext = id; await window.NXNAV.navigate("docentes"); },
+    canOpen: () => dir(),
   };
 })();
