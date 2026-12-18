@@ -18,7 +18,7 @@
     document.addEventListener("keydown", bg._esc);
     bg.addEventListener("click", (e) => { if (e.target === bg || e.target.closest("[data-pc-close]")) close(bg); });
     const { data: p, error } = await fa().rpc("person_card", { p_user: who.user || null, p_family: who.family || null });
-    if (error || !p) { $(".pcard", bg).innerHTML = `<button class="pcard-x" data-pc-close aria-label="Cerrar">✕</button><p class="hint">${esc(error?.message ?? "No se encontraron datos de esta persona.")}</p>`; return; }
+    if (error || !p) { $(".pcard", bg).innerHTML = `<button class="pcard-x" data-pc-close aria-label="Cerrar"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button><p class="hint">${esc(error?.message ?? "No se encontraron datos de esta persona.")}</p>`; return; }
     paint(bg, p, ctx);
   }
 
@@ -34,7 +34,7 @@
     const go = isFam() ? [] : staff
       ? (window.LEGDOC?.canOpen?.() && p.role === "docente" ? [`<button class="primary" data-go-teacher="${esc(p.id)}">Ver legajo docente →</button>`] : [])
       : (p.students ?? []).map((s) => `<button class="${p.students.length > 1 ? "" : "primary"}" data-go-student="${esc(s.id)}">${p.students.length > 1 ? "Legajo de " + esc(s.name.split(",")[1]?.trim() || s.name) : "Ver legajo"} →</button>`);
-    $(".pcard", bg).innerHTML = `<button class="pcard-x" data-pc-close aria-label="Cerrar">✕</button>
+    $(".pcard", bg).innerHTML = `<button class="pcard-x" data-pc-close aria-label="Cerrar"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       <div class="pcard-av">${esc(ini(p.name))}</div>
       <div class="pcard-main"><h3>${esc(p.name ?? "")}</h3><div class="pcard-role">${esc(sub)}</div>
         <dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl></div>
