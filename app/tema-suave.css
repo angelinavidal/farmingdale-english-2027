@@ -346,3 +346,7 @@ body.has-side .msg-item.on { border-radius: 14px !important; background: var(--g
 .pend-chips { display: flex; flex-wrap: wrap; gap: .35rem; }
 .pend-chip { min-width: 44px; height: 28px; padding: 0 .6rem !important; border-radius: 8px !important; border: 1px solid #E5E7EB !important; background: #fff !important; color: #374151 !important; font-size: 13px; font-weight: 500; box-shadow: none !important; }
 .pend-chip:hover { border-color: var(--g, #5E9F5C) !important; color: var(--g-ink, #3E7A3C) !important; background: var(--g-soft, #EEF6ED) !important; }
+
+/* Calendario de Mensajes: sábado y domingo en gris muy claro (no laborables) */
+.cal-panel .cal-day:nth-child(7n+1), .cal-panel .cal-day:nth-child(7n) { background: #F9FAFB !important; }
+.cal-panel .cal-day:nth-child(7n+1).today, .cal-panel .cal-day:nth-child(7n).today { background: #F3F4F6 !important; }
