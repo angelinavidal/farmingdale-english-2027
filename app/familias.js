@@ -114,7 +114,7 @@
     if (mode === "msg") F.tab = F.wantTab ?? "pub";
     F.wantTab = null;
     F.repMonth ??= addMonths(todayIso(), -1);
-    const tabs = mode === "msg" ? [["pub", "Publicaciones"], ["msg", "Mensajes"], ["cal", "Calendario"]] : [["asis", "Asistencia"], ["fam", isStaff() ? "Legajos" : "Contactos"], ["inf", "Informes mensuales"]];
+    const tabs = mode === "msg" ? [["msg", "Mensajes"], ["pub", "Publicaciones"], ["cal", "Calendario"]] : [["asis", "Asistencia"], ["fam", isStaff() ? "Legajos" : "Contactos"], ["inf", "Informes mensuales"]];
     if (mode !== "msg" && isStaff()) tabs.push(["app", "App familias"], ["imp", "Importar Excel"], ["cfg", "Ajustes"]);
     for (let i = tabs.length - 1; i >= 0; i--) if (!sectionOn("fam_" + (tabs[i][0] === "pub" ? "msg" : tabs[i][0]))) tabs.splice(i, 1);   // 025
     if (!tabs.some(([k]) => k === F.tab)) F.tab = tabs[0]?.[0] ?? null;
