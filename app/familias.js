@@ -289,7 +289,7 @@
     const who = F.calWho;
     const nav = `<button id="fc-prev">‹</button><b class="fam-month">${monthName(m0)}</b><button id="fc-next">›</button>
       <label>Ver <select id="fc-who"><option value="curso">Curso completo</option>${st.map((s) => `<option value="${s.id}" ${who === s.id ? "selected" : ""}>${esc(s.full_name)}</option>`).join("")}</select></label>`;
-    const first = parse(m0), lead = (first.getDay() + 6) % 7, days = parse(m1).getDate();
+    const first = parse(m0), lead = first.getDay(), days = parse(m1).getDate();
     const cells = Array.from({ length: lead }, () => `<div class="cal-day empty"></div>`);
     const tot = { absent: 0, late: 0, early_leave: 0, just: 0, school: 0, w: 0 };
     for (let n = 1; n <= days; n++) {
@@ -324,7 +324,7 @@
     box().innerHTML = head(nav) + `
       <div class="panel">
         <h2>${who === "curso" ? esc(courseName(F.course)) + " · curso completo" : esc(st.find((s) => s.id === who).full_name)}</h2>
-        <div class="cal-grid">${["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"].map((x) => `<div class="cal-head">${x}</div>`).join("")}${cells.join("")}</div>
+        <div class="cal-grid">${["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"].map((x) => `<div class="cal-head">${x}</div>`).join("")}${cells.join("")}</div>
         <p class="hint" style="margin-top:.7rem">${summary}</p>
         <p class="hint">${who === "curso" ? "Tocá un día para abrir la lista de ese día." : "J = justificada. Tocá un día para abrir la lista."} Gris: fin de semana o día sin clases.</p>
       </div>`;
