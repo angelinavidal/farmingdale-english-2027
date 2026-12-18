@@ -111,9 +111,9 @@
     F.date ??= todayIso();
     F.calMonth ??= monthStart(F.date);
     F.repMonth ??= addMonths(todayIso(), -1);
-    const tabs = mode === "msg" ? [["msg", "Mensajes"], ["cal", "Calendario"]] : [["asis", "Asistencia"], ["fam", isStaff() ? "Legajos" : "Contactos"], ["inf", "Informes mensuales"]];
+    const tabs = mode === "msg" ? [["msg", "Mensajes"], ["pub", "Publicaciones"], ["cal", "Calendario"]] : [["asis", "Asistencia"], ["fam", isStaff() ? "Legajos" : "Contactos"], ["inf", "Informes mensuales"]];
     if (mode !== "msg" && isStaff()) tabs.push(["app", "App familias"], ["imp", "Importar Excel"], ["cfg", "Ajustes"]);
-    for (let i = tabs.length - 1; i >= 0; i--) if (!sectionOn("fam_" + tabs[i][0])) tabs.splice(i, 1);   // 025
+    for (let i = tabs.length - 1; i >= 0; i--) if (!sectionOn("fam_" + (tabs[i][0] === "pub" ? "msg" : tabs[i][0]))) tabs.splice(i, 1);   // 025
     if (!tabs.some(([k]) => k === F.tab)) F.tab = tabs[0]?.[0] ?? null;
     if (!F.tab) return (box().innerHTML = `<div class="empty">No hay secciones habilitadas acá.</div>`, $("#fam-tabs").innerHTML = "");
     $("#fam-tabs").innerHTML = tabs.map(([k, l]) => `<button data-fam-tab="${k}" class="${F.tab === k ? "active" : ""}">${l}</button>`).join("");
@@ -126,8 +126,8 @@
     renderFam();
   });
   function renderFam() {
-    if (!F.tab || !sectionOn("fam_" + F.tab)) return (box().innerHTML = `<div class="empty">Esta sección no está habilitada.</div>`);
-    const v = { msg: () => window.MSG.inbox(box()), cal: () => window.MSG.calendar(box()), asis: renderAsis, fam: isStaff() ? window.LEG.render : renderContactos, inf: renderInformes, app: renderAppFamilias, imp: renderImport, cfg: renderAjustes }[F.tab];
+    if (!F.tab || !sectionOn("fam_" + (F.tab === "pub" ? "msg" : F.tab))) return (box().innerHTML = `<div class="empty">Esta sección no está habilitada.</div>`);
+    const v = { msg: () => window.MSG.inbox(box()), pub: () => window.PUB.render(box()), cal: () => window.MSG.calendar(box()), asis: renderAsis, fam: isStaff() ? window.LEG.render : renderContactos, inf: renderInformes, app: renderAppFamilias, imp: renderImport, cfg: renderAjustes }[F.tab];
     run(v);
   }
   const courseSelect = (id, val, list = S.courses) => `<label>Curso <select id="${id}">${window.courseOptions(list, val)}</select></label>`;
