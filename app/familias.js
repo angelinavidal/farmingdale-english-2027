@@ -111,7 +111,7 @@
     F.date ??= todayIso();
     F.calMonth ??= monthStart(F.date);
     // Mensajes abre en Publicaciones, salvo que se venga a abrir una conversación (campana, ficha, avisos…).
-    if (mode === "msg") F.tab = F.wantTab ?? "pub";
+    if (mode === "msg") F.tab = F.wantTab ?? "msg";
     F.wantTab = null;
     F.repMonth ??= addMonths(todayIso(), -1);
     const tabs = mode === "msg" ? [["msg", "Mensajes"], ["pub", "Publicaciones"], ["cal", "Calendario"]] : [["asis", "Asistencia"], ["fam", isStaff() ? "Legajos" : "Contactos"], ["inf", "Informes mensuales"]];
