@@ -1744,3 +1744,4 @@ body.is-phone.has-side::before { content: ""; position: fixed; top: 0; left: 0; 
 .pub-vc { position: absolute; bottom: 16px; color: #fff; font-size: .85rem; }
 @media (max-width: 700px) { .pub-wrap { padding: .3rem .4rem 2rem; } .pub-imgs { margin: .6rem -1.1rem; } }
 .pub-act svg.on.heart { fill: #e0245e; stroke: #e0245e; }
+.av-ico { width: 55%; height: 55%; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }

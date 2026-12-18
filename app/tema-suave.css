@@ -1,0 +1,135 @@
+/* Tema "suave" inspirado en la estética de Fidu (17/12/2026).
+ * Enlazado en index.html después de styles.css. En el simulador: tests/preview.html?tema=suave.
+ * Ideas: menú lateral de solo íconos que se abre al pasar el mouse, mucho blanco, letra más chica y liviana,
+ * un solo verde para lo activo y los botones (pastilla), tarjetas sin borde con sombra apenas visible. */
+
+body.has-side {
+  --g: #5E9F5C; --g-soft: #EDF5EC; --g-ink: #437F42;
+  --navy: var(--g); --navy-2: var(--g-ink); --doc: var(--g); --hl: var(--g-soft); --gold: var(--g);
+  --bg: #FFFFFF; --off: #F7F8FA; --line: #EEF0F2; --text: #2B2F36; --muted: #8A9099;
+  --side-w: 64px;
+  font-size: 14px; background: #fff; letter-spacing: -.005em;
+}
+body.has-side h1, body.has-side h2, body.has-side h3 { font-weight: 600; color: #1F2329; }
+body.has-side h2 { font-size: 1.05rem; }
+
+/* ---------- menú lateral: riel de íconos, se despliega al pasar el mouse ---------- */
+body.has-side:not(.is-phone) #side-nav { width: 64px; background: #F7F8FA; border-right: 0; padding: .9rem .6rem; transition: width .18s ease, box-shadow .18s ease; overflow-x: hidden; }
+body.has-side:not(.is-phone) #side-nav:not(:hover) .sn-t, body.has-side:not(.is-phone) #side-nav:not(:hover) .sn-group,
+body.has-side:not(.is-phone) #side-nav:not(:hover) .sn-fold, body.has-side:not(.is-phone) #side-nav:not(:hover) .sn-count,
+body.has-side:not(.is-phone) #side-nav:not(:hover) .sn-find span, body.has-side:not(.is-phone) #side-nav:not(:hover) .sn-find kbd,
+body.has-side:not(.is-phone) #side-nav:not(:hover) .sn-school b, body.has-side:not(.is-phone) #side-nav:not(:hover) .sn-school small,
+body.has-side:not(.is-phone) #side-nav:not(:hover) .sn-me div, body.has-side:not(.is-phone) #side-nav:not(:hover) .sn-nexo span,
+body.has-side:not(.is-phone) #side-nav:not(:hover) .sn-collapse { display: none; }
+body.has-side:not(.is-phone) #side-nav:not(:hover) .sn-item, body.has-side:not(.is-phone) #side-nav:not(:hover) .sn-school,
+body.has-side:not(.is-phone) #side-nav:not(:hover) .sn-find, body.has-side:not(.is-phone) #side-nav:not(:hover) .sn-me { justify-content: center; }
+body.has-side:not(.is-phone) #side-nav:not(:hover) .sn-find { border: 0; background: none; }
+body.has-side:not(.is-phone) #side-nav:hover { width: 250px; box-shadow: 6px 0 28px rgba(20, 30, 40, .08); }
+body.has-side:not(.is-phone) #side-nav svg { width: 19px; height: 19px; stroke-width: 1.6; color: #6B7280; }
+body.has-side .sn-item { padding: .5rem .6rem; border-radius: 10px; font-size: 13px; color: #4B5059; }
+body.has-side .sn-item:hover { background: #EEF0F3; }
+body.has-side .sn-item.on { background: var(--g-soft); color: var(--g-ink); font-weight: 500; }
+body.has-side .sn-item.on svg { color: var(--g); }
+body.has-side .sn-group, body.has-side .sn-fold { font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; color: #9AA0A8; }
+body.has-side .sn-count { background: var(--g); }
+body.has-side .sn-count.sn-late { background: #E5484D; }
+body.has-side .sn-foot { border-top: 0; }
+body.has-side .sn-av { background: var(--g); color: #fff; }
+
+/* ---------- encabezados y pestañas ---------- */
+body.has-side .topbar { background: #fff; color: var(--text); border-bottom: 1px solid var(--line); box-shadow: none; }
+body.has-side .topbar * { color: inherit; }
+body.has-side .brand-sm { font-weight: 600; font-size: 1.25rem; }
+body.has-side .tabs { background: #fff; border-bottom: 1px solid var(--line); gap: .6rem; padding: 0 1.4rem; }
+body.has-side .tabs button { font-size: 13px; padding: .7rem .2rem; color: #6B7280; border-bottom-width: 2px; }
+body.has-side .tabs button.active { color: var(--g-ink); border-bottom-color: var(--g); font-weight: 500; }
+body.has-side .pub-tabs button.on { color: var(--g-ink); border-bottom-color: var(--g); font-weight: 500; }
+
+/* ---------- botones y campos ---------- */
+body.has-side button { border-radius: 10px; border-color: #E3E6EA; font-size: 13px; padding: .42rem 1rem; color: #3D424A; }
+body.has-side button:hover { background: #F5F6F8; }
+body.has-side button.primary { background: var(--g); border-color: var(--g); color: #fff; font-weight: 500; }
+body.has-side button.primary:hover { background: var(--g-ink); }
+body.has-side input, body.has-side select, body.has-side textarea { border-color: #E3E6EA; border-radius: 8px; font-size: 13px; }
+body.has-side input:focus, body.has-side select:focus, body.has-side textarea:focus { outline: 2px solid var(--g-soft); border-color: var(--g); }
+body.has-side label { font-size: 12.5px; color: #8A9099; }
+
+/* ---------- tarjetas: sin borde, sombra muy suave ---------- */
+body.has-side .card, body.has-side .pub-card, body.has-side .pub-quick, body.has-side .table-wrap {
+  border: 1px solid #F0F1F3; border-radius: 14px; box-shadow: 0 1px 2px rgba(16, 24, 40, .03), 0 2px 10px rgba(16, 24, 40, .03);
+}
+body.has-side .hub-card { border: 1px solid #F0F1F3; border-radius: 16px; box-shadow: 0 2px 12px rgba(16, 24, 40, .04); }
+body.has-side .hub-card-title { font-family: Inter, sans-serif; font-size: 1.05rem; font-weight: 600; color: #1F2329; }
+body.has-side .hub-card-text { font-size: 13px; color: #8A9099; }
+body.has-side th { font-weight: 500; color: #8A9099; font-size: 12px; background: #fff; }
+body.has-side td { font-size: 13px; }
+body.has-side th, body.has-side td { border-bottom-color: #F2F3F5; }
+
+/* ---------- Mensajes ---------- */
+body.has-side .msg-side { background: #fff; }
+body.has-side .msg-item { border-radius: 10px; }
+body.has-side .msg-item.on { background: var(--g-soft); }
+body.has-side .msg-av { background: var(--g) !important; color: #fff; }
+body.has-side .msg-unread { background: var(--g); }
+body.has-side .pub-av { background: var(--g); color: #fff; }
+body.has-side .pub-title { font-size: .98rem; font-weight: 600; }
+body.has-side .pub-body { font-size: 13.5px; color: #3D424A; }
+body.has-side .pub-who b { font-weight: 500; font-size: 13.5px; }
+body.has-side .pub-who small b { color: var(--g-ink); font-weight: 500; }
+
+/* ---------- Inicio ---------- */
+body.has-side .nx-create, body.has-side .nx-create:hover { background: var(--g); border-color: var(--g); color: #fff; }
+body.has-side .nx-create svg { color: #fff; stroke: #fff; }
+body.has-side .nx-tile, body.has-side .nx-ico { background: var(--g-soft) !important; color: var(--g-ink) !important; border-radius: 10px; }
+body.has-side .nx-tile svg, body.has-side .nx-ico svg { color: var(--g-ink); stroke: var(--g-ink); }
+
+/* pestañas de sección: línea fina, sin pastilla */
+body.has-side .tabs button, body.has-side .pub-tabs button, body.has-side [data-fam-tab] { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; box-shadow: none; }
+body.has-side [data-fam-tab].active, body.has-side .tabs button.active { border-bottom-color: var(--g); color: var(--g-ink); }
+/* Mensajes: conversación sobre blanco, lista más liviana */
+body.has-side .msg-item .msg-who { font-size: 12px; color: #8A9099; font-weight: 400; }
+body.has-side .msg-item .msg-subj { font-size: 13.5px; font-weight: 500; color: #2B2F36; }
+body.has-side .msg-item .msg-prev { font-size: 12.5px; }
+body.has-side .msg-body { background: #fff; }
+body.has-side .msg-bubble { border-color: #EEF0F2; box-shadow: none; border-radius: 12px; background: #F7F8FA; }
+body.has-side .msg-person, body.has-side .msg-person.ann { background: #F3F4F6; }
+
+/* Verde medio apagado (como el círculo de iniciales de Fidu): botones, contadores e iniciales con fondo verde y letra blanca */
+body.has-side { --g-btn: #5E9F5C; --g-btn-h: #4F8D4D; --g-txt: #FFFFFF; }
+body.has-side button.primary, body.has-side .nx-create, body.has-side .nx-create:hover { background: var(--g-btn); border-color: var(--g-btn); color: var(--g-txt); }
+body.has-side button.primary:hover { background: var(--g-btn-h); }
+body.has-side button.primary svg, body.has-side .nx-create svg { color: var(--g-txt); stroke: var(--g-txt); }
+body.has-side .sn-count, body.has-side .msg-unread { background: var(--g-btn); color: var(--g-txt); }
+body.has-side .sn-av, body.has-side .msg-av, body.has-side .pub-av { background: var(--g-btn) !important; color: var(--g-txt); }
+body.has-side [data-box].on { background: var(--g-btn); border-color: var(--g-btn); color: var(--g-txt); }
+
+/* ---------- Asistencia y tablas ---------- */
+body.has-side .banner-info { background: #fff; border: 1px solid #EEF0F2; color: #6B7280; border-radius: 12px; font-size: 12.5px; }
+body.has-side .chip:not(.edit):not(.alert):not(.ok):not(.info):not(.warn):not(.rcpt-lock):not(.bad):not(.act-lv), body.has-side .linkchip { background: #F5F6F8; border: 0; color: #4B5059; font-weight: 400; font-size: 12px; border-radius: 999px; padding: .2rem .65rem; }
+body.has-side tbody tr:nth-child(even) td, body.has-side tbody tr:nth-child(even) th { background: #FBFBFC; }
+body.has-side tbody tr:hover td { background: #F7F8FA; }
+body.has-side .seg button { border: 0; background: none; color: #8A9099; padding: .25rem .6rem; }
+body.has-side .seg button.on { background: var(--g-soft); color: var(--g-ink); font-weight: 500; }
+body.has-side .chip.warn, body.has-side .chip.ok, body.has-side .chip.edit, body.has-side .chip.info, body.has-side .chip.bad { border-radius: 999px; font-weight: 500; font-size: 12px; }
+body.has-side button.primary, body.has-side .nx-create, body.has-side .toolbar > button, body.has-side .msg-chips button { border-radius: 999px; }
+
+/* ---------- Portal de familias ---------- */
+#view-portal { --g: #5E9F5C; --g-soft: #EDF5EC; --g-ink: #437F42; --navy: var(--g); --navy-2: var(--g-ink); --line: #EEF0F2; --muted: #8A9099;
+  background: #FAFBFC; color: #2B2F36; font-size: 14px; }
+#view-portal .pt-top { background: #fff; color: #2B2F36; border-bottom: 1px solid #EEF0F2; box-shadow: none; }
+#view-portal .pt-top button { border: 1px solid #E3E6EA; background: #fff; border-radius: 999px; }
+#view-portal .pt-hello { font-family: Inter, -apple-system, sans-serif; color: #1F2329; font-weight: 600; }
+#view-portal .pt-notice { background: var(--g-soft); color: var(--g-ink); border: 0; border-radius: 12px; }
+#view-portal .pt-card { border: 1px solid #F0F1F3; border-radius: 16px; box-shadow: 0 2px 12px rgba(16, 24, 40, .04); }
+#view-portal .pt-av { background: var(--g) !important; color: #fff !important; }
+#view-portal .pt-stats > * { background: #F7F8FA; border-radius: 12px; }
+#view-portal button { border-radius: 999px; border-color: #E3E6EA; }
+#view-portal button.primary { background: var(--g); border-color: var(--g); color: #fff; }
+#view-portal .pt-nav { background: #fff; border-top: 1px solid #EEF0F2; box-shadow: none; }
+#view-portal .pt-nav button { border: 0; border-radius: 0; background: none; color: #9AA0A8; }
+#view-portal .pt-nav button.on { color: var(--g-ink); }
+#view-portal .pub-av, #view-portal .msg-av { background: var(--g) !important; color: #fff; }
+#view-portal .pub-tabs button.on { color: var(--g-ink); border-bottom-color: var(--g); }
+#view-portal .pub-card { border-color: #F0F1F3; box-shadow: 0 2px 12px rgba(16, 24, 40, .04); }
+#view-portal .pt-top .nexo-brand, #view-portal .pt-top .logout, #view-portal .pt-top span { color: #2B2F36; }
+#view-portal .pt-top .nexo-brand img, body.has-side .topbar .nexo-brand img { content: url("img/nexo-isotipo.svg"); }
