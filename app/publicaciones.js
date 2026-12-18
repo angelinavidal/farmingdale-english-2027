@@ -188,7 +188,7 @@
     $("#pub-new", root)?.addEventListener("click", () => composer());
     $("#pub-quick", root)?.addEventListener("click", () => composer());
     $("#pub-more", root)?.addEventListener("click", () => run(() => load(root, true)));
-    $$(".pub-card", root).forEach((card) => {
+    $$(".pub-card[data-post]", root).forEach((card) => {
       const p = byId(card.dataset.post);
       $(".pub-moretxt", card)?.addEventListener("click", (e) => { $(".pub-body", card).classList.remove("clamp"); e.target.remove(); });
       $("[data-like]", card)?.addEventListener("click", () => run(async () => {
