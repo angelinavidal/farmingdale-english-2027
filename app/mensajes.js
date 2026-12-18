@@ -324,7 +324,9 @@
 
   window.MSG = {
     // Para abrir una conversación desde afuera (campana de avisos, búsqueda): la muestra la próxima vez que se dibuje la bandeja.
-    focus(id) { M.box = "inbox"; M.unreadOnly = false; M.conv = id ?? null; },
+    focus(id) { M.box = "inbox"; M.unreadOnly = false; M.conv = id ?? null; MSG.wantInbox(); },
+    // La próxima vez que se entre a Mensajes, abrir la bandeja y no Publicaciones.
+    wantInbox() { if (window.FAMX) window.FAMX.F.wantTab = "msg"; },
     // Mensaje nuevo sobre la pantalla actual (ficha del alumno, Crear…), sin ir a Mensajes.
     composeFor(pre = {}) { if (!isFamily()) run(() => composeStaff(null, pre)); },
     async inbox(el) {
@@ -402,9 +404,9 @@
       window.dispatchEvent(new CustomEvent("msg-unread", { detail: { conv: M.conv } }));
     },
     // Abre la bandeja filtrada en "Sin responder" (desde la campanita o el inicio).
-    showLate() { M.box = "inbox"; M.unreadOnly = false; M.lateOnly = true; M.flagsOnly = false; M.followOnly = false; M.conv = null; },
+    showLate() { MSG.wantInbox(); M.box = "inbox"; M.unreadOnly = false; M.lateOnly = true; M.flagsOnly = false; M.followOnly = false; M.conv = null; },
     // Abre la bandeja en "Marcados" (Dirección), opcionalmente con una conversación abierta.
-    showFlags(conv = null) { M.box = "inbox"; M.unreadOnly = false; M.lateOnly = false; M.flagsOnly = true; M.followOnly = false; M.conv = conv; },
+    showFlags(conv = null) { MSG.wantInbox(); M.box = "inbox"; M.unreadOnly = false; M.lateOnly = false; M.flagsOnly = true; M.followOnly = false; M.conv = conv; },
     async unread() {
       const list = check(await fa().rpc("inbox", { p_box: "inbox" })) ?? [], ann = check(await fa().rpc("inbox", { p_box: "announcements" })) ?? [];
       return [...list, ...ann].reduce((a, c) => a + (c.unread || 0), 0);
