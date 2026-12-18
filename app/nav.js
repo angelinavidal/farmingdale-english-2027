@@ -197,7 +197,7 @@
   async function navigate(key, opts = {}) {
     const t = target(key); if (!t) return;
     await flushPlan();
-    if (t.famTab && window.FAMX) { const F = window.FAMX.F; F.tab = t.famTab; F.famStudent = opts.student ?? null; F.repOpen = null; if (opts.query != null) F.famQuery = opts.query; }
+    if (t.famTab && window.FAMX) { const F = window.FAMX.F; F.tab = t.famTab; F.wantTab = t.famTab; F.famStudent = opts.student ?? null; F.repOpen = null; if (opts.query != null) F.famQuery = opts.query; }
     if (opts.conv !== undefined) window.MSG?.focus(opts.conv);
     remember(key);
     pin = t.alumnos ? "alumnos" : t.docentes ? "docentes" : null;
@@ -285,7 +285,7 @@
       // Se abren sobre la pantalla actual. En la ficha de un alumno, con su familia ya elegida.
       const here = () => { const v = currentView(), id = v === "app" ? S.ficha : null, st = id && S.students?.find((x) => x.id === id);
         return st ? { course: st.course_id, student: st.id } : {}; };
-      const compose = (pre) => (window.MSG?.composeFor ? window.MSG.composeFor(pre) : navigate("mensajes", { then: clickSel("#msg-new") }));
+      const compose = (pre) => (window.MSG?.composeFor ? window.MSG.composeFor(pre) : (window.MSG?.wantInbox(), navigate("mensajes", { then: clickSel("#msg-new") })));
       out.push(["mensajes", "Mensaje", "A una familia o al personal", () => compose(here())]);
       out.push(["mensajes", "Comunicado", "A uno o más cursos", () => compose({ kind: "ann" })]);
     }

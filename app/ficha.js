@@ -160,6 +160,7 @@
     if (window.MSG?.composeFor) return window.MSG.composeFor({ course: s.course_id, student: s.id });   // sin salir de la ficha
     const famIds = F.data.fams.map((f) => f.id);
     close();
+    window.MSG?.wantInbox();
     nav().navigate("mensajes", { then: { ready: () => $("#msg-new"), run: (b) => {
       b.click();
       nav().whenReady(() => $("#cm-course"), (sel) => {
