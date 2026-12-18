@@ -714,9 +714,10 @@ async function enterPlan(dept = "en") {
   f.srcdoc = msg("Cargando planificación…");
   let html;
   try {
-    const { data, error } = await sb.storage.from("planificacion-adjuntos").download("app-privada/planificacion/index.html");
-    if (error || !data) throw error ?? new Error("sin archivo");
-    html = await data.text();
+    // La planificación es parte de Nexo (app/planificacion.html): se publica con la app, como el resto.
+    const r = await fetch(new URL("planificacion.html", APP_SRC).href + "?v=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) throw new Error("sin archivo (" + r.status + ")");
+    html = await r.text();
   } catch (e) { f.srcdoc = msg("No se pudo abrir la planificación. " + esc(e?.message ?? "")); return; }
   // Una planificación por grado: la docente ve los grados de sus cursos y edita los que tiene con permiso.
   // Dirección y Consulta ven todos; edita Dirección. (La base aplica las mismas reglas.)
