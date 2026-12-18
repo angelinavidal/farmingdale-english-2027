@@ -1676,3 +1676,71 @@ body.is-phone .att-phone .toolbar label:first-child { flex: 1 1 100%; } body.is-
    (sin esto, al hacer scroll el contenido pasaba por detrás de la hora y la batería y se veía borroso). */
 body.is-phone.has-side .topbar { position: sticky; top: 0; z-index: 30; background: #fff; }
 body.is-phone.has-side::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top, 0px); background: #fff; z-index: 31; }
+
+/* ---------- Publicaciones (085): muro de noticias ---------- */
+.pub-wrap { max-width: 680px; margin: 0 auto; padding: .5rem 0 2rem; display: flex; flex-direction: column; gap: .9rem; }
+.pub-tabs { display: flex; gap: .2rem; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.pub-tabs button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; color: var(--muted); padding: .6rem .8rem; white-space: nowrap; }
+.pub-tabs button.on { color: var(--ink); border-bottom-color: var(--doc); font-weight: 600; }
+.pub-quick { display: flex; align-items: center; gap: .7rem; width: 100%; text-align: left; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: .8rem 1rem; color: var(--muted); }
+.pub-quick span:nth-child(2) { flex: 1; background: var(--bg); border-radius: 999px; padding: .5rem .9rem; }
+.pub-quick svg, .pub-tool svg { width: 22px; height: 22px; fill: none; stroke: var(--doc); stroke-width: 1.8; }
+.pub-card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 1rem 1.1rem .4rem; }
+.pub-card.pub-none, .pub-none { color: var(--muted); text-align: center; padding: 1.5rem; }
+.pub-head { display: flex; gap: .7rem; align-items: flex-start; }
+.pub-av { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: #E9EDEB; color: var(--ink); font-weight: 600; font-size: .85rem; flex: none; }
+.pub-av.sm { width: 30px; height: 30px; font-size: .7rem; }
+.pub-who { flex: 1; min-width: 0; line-height: 1.3; }
+.pub-who small { display: block; color: var(--muted); font-size: .78rem; }
+.pub-badges { display: flex; gap: .3rem; align-items: center; }
+.pub-menu { position: relative; }
+.pub-menu summary { list-style: none; cursor: pointer; padding: 0 .4rem; font-size: 1.2rem; color: var(--muted); }
+.pub-menu summary::-webkit-details-marker { display: none; }
+.pub-menu > div { position: absolute; right: 0; top: 1.8rem; background: #fff; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.1); display: flex; flex-direction: column; z-index: 5; min-width: 120px; }
+.pub-menu > div button { border: 0; border-radius: 0; text-align: left; }
+.pub-menu .danger { color: #b42318; }
+.pub-title { margin: .8rem 0 .3rem; font-size: 1.05rem; }
+.pub-body { margin: .4rem 0; line-height: 1.5; overflow-wrap: anywhere; }
+.pub-body.clamp { max-height: 9.5em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
+.pub-moretxt { margin-bottom: .4rem; }
+.pub-imgs { display: grid; gap: 4px; margin: .6rem -1.1rem; }
+.pub-imgs.n2, .pub-imgs.n4 { grid-template-columns: 1fr 1fr; }
+.pub-imgs.n3 { grid-template-columns: 1fr 1fr; } .pub-imgs.n3 .pub-img:first-child { grid-column: 1 / -1; }
+.pub-img { position: relative; border: 0; border-radius: 0; padding: 0; background: #eef1ec; min-height: 120px; overflow: hidden; }
+.pub-img img { width: 100%; height: 100%; max-height: 520px; object-fit: cover; display: block; }
+.pub-imgs.n1 .pub-img img { object-fit: contain; background: #fff; }
+.pub-plus { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.45); color: #fff; font-size: 1.8rem; font-weight: 600; }
+.pub-docs { display: flex; flex-wrap: wrap; gap: .4rem; margin: .5rem 0; }
+.pub-foot { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--line); margin-top: .6rem; padding-top: .3rem; font-size: .82rem; }
+.pub-acts { display: flex; gap: .2rem; }
+.pub-act { border: 0; background: none; display: flex; align-items: center; gap: .3rem; color: var(--muted); padding: .35rem .5rem; }
+.pub-act:hover { background: var(--bg); }
+.pub-act svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.pub-act svg.on { fill: var(--doc); stroke: var(--doc); }
+.pub-cmts { border-top: 1px solid var(--line); padding: .6rem 0; display: flex; flex-direction: column; gap: .6rem; }
+.pub-cmt { display: flex; gap: .5rem; }
+.pub-cmt > div { background: var(--bg); border-radius: 12px; padding: .45rem .7rem; flex: 1; font-size: .9rem; }
+.pub-cmt p { margin: .15rem 0; overflow-wrap: anywhere; }
+.pub-cmt-new { display: flex; gap: .4rem; }
+.pub-cmt-new input { flex: 1; border-radius: 999px; }
+.pub-loadmore { align-self: center; }
+.pub-compose { display: flex; flex-direction: column; gap: .6rem; padding-bottom: 1rem; }
+.pub-compose h3 { margin: 0; }
+.pub-compose #pc-title { font-weight: 600; }
+.pub-compose textarea { resize: vertical; font: inherit; min-height: 9rem; flex: none; }
+.pub-tool { display: inline-flex; align-items: center; gap: .4rem; cursor: pointer; color: var(--text); margin: 0; border: 1px solid var(--line); border-radius: 999px; padding: .3rem .8rem; }
+.pub-thumbs { display: flex; flex-wrap: wrap; gap: .4rem; }
+.pub-thumb { position: relative; width: 84px; height: 84px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; display: grid; place-items: center; text-align: center; font-size: .65rem; }
+.pub-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.pub-thumb button { position: absolute; top: 2px; right: 2px; padding: 0 .35rem; border-radius: 50%; line-height: 1.2; }
+.pub-aud { border: 1px solid var(--line); border-radius: 10px; padding: .4rem .8rem; }
+.pub-aud legend { font-size: .85rem; color: var(--muted); padding: 0 .3rem; }
+.pub-adv summary { cursor: pointer; color: var(--doc); font-size: .9rem; margin-bottom: .4rem; }
+.pub-foot-btns { display: flex; justify-content: flex-end; gap: .5rem; }
+.pub-viewer { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.9); display: grid; place-items: center; }
+.pub-viewer img { max-width: 94vw; max-height: 90vh; object-fit: contain; }
+.pub-viewer button { position: absolute; background: rgba(255,255,255,.15); color: #fff; border: 0; font-size: 2rem; width: 48px; height: 48px; border-radius: 50%; }
+.pub-vx { top: 16px; right: 16px; } .pub-vp { left: 16px; top: 50%; } .pub-vn { right: 16px; top: 50%; }
+.pub-vc { position: absolute; bottom: 16px; color: #fff; font-size: .85rem; }
+@media (max-width: 700px) { .pub-wrap { padding: .3rem .4rem 2rem; } .pub-imgs { margin: .6rem -1.1rem; } }
+.pub-act svg.on.heart { fill: #e0245e; stroke: #e0245e; }

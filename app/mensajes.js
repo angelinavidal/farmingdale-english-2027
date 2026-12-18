@@ -410,6 +410,8 @@
       return [...list, ...ann].reduce((a, c) => a + (c.unread || 0), 0);
     },
     calendar: (el) => renderCalendar(el),
+    // Elegir público por cursos/nivel: lo reusa Publicaciones (085).
+    aud: { checks: (id) => courseChecks(id), read: (m, id) => readCourses(m, id), bind: (m, id) => bindCourses(m, id) },
   };
 
   // Llegó un mensaje nuevo (lo detecta el contador del menú): si Mensajes está a la vista y no estás

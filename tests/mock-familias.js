@@ -2,7 +2,7 @@
 // copia en JavaScript las reglas de la base (permisos, flujo de informes, importación). ?role=preceptoria
 (function () {
   const T = window.MOCK_DB;
-  const TABLES = ["settings", "days_off", "attendance", "attendance_days", "families", "guardians", "family_students", "monthly_reports", "email_queue", "invites", "conversations", "conv_staff", "messages", "conv_reads", "conv_pins", "message_flags", "flag_notes", "events", "student_guardians", "student_records", "student_health", "authorized_pickups", "document_types", "student_documents", "guardian_restrictions", "admission_settings", "admission_vacancies", "admission_applicants", "admission_guardians", "admission_evaluations", "admission_private", "admission_log"];
+  const TABLES = ["settings", "days_off", "attendance", "attendance_days", "families", "guardians", "family_students", "monthly_reports", "email_queue", "invites", "conversations", "conv_staff", "messages", "conv_reads", "conv_pins", "message_flags", "flag_notes", "events", "student_guardians", "student_records", "student_health", "authorized_pickups", "document_types", "student_documents", "guardian_restrictions", "admission_settings", "admission_vacancies", "admission_applicants", "admission_guardians", "admission_evaluations", "admission_private", "admission_log", "posts", "post_likes", "post_saves", "post_comments"];
   for (const t of TABLES) T["familias." + t] ??= [];
   const F = (t) => T["familias." + t];
   F("settings").push({ id: 1, school_year: 2027, t1_start: "2027-03-01", t1_end: "2027-05-28", t2_start: "2027-05-31", t2_end: "2027-09-03", t3_start: "2027-09-06", t3_end: "2027-12-10", late_weight: 0.5, early_weight: 0.5, yearly_limit: 20, warn_pct: 80, mail_from_name: "Farmingdale College", mail_reply_to: null, auto_send: false, auto_send_day: 5, daily_limit: 280, invite_hourly_limit: 25, noapp_mail: false, school_contact: null, ai_moderation: false, mail_enabled: new URLSearchParams(location.search).get("mail") !== "0" });
@@ -706,6 +706,52 @@
       if (!R.staff) return err("Solo Dirección o Preceptoría pueden importar familias.");
       return { data: importGuardians(args.p_rows, args.p_dry_run !== false), error: null };
     }
+    // ---------- Publicaciones (085) ----------
+    if (f.includes("post")) {
+      const role = ctx.me().role, staffR = ["direccion", "preceptoria"].includes(role), now = new Date().toISOString();
+      const seeAud = (aud) => role !== "familia" || !aud || aud.some((c) => kidCourses(ctx).includes(c));
+      const canEdit = (aud, owner) => staffR || (role === "docente" && aud?.length && aud.every((c) => ctx.canEdit(c)) && (!owner || owner === ctx.uid));
+      const see = (p) => seeAud(p.audience) && (p.publish_at <= now || p.created_by === ctx.uid || canEdit(p.audience, p.created_by));
+      const LBL = (a) => !a ? "Todo el colegio" : T.courses.filter((c) => a.includes(c.id)).map((c) => c.name).join(", ");
+      const get = (id) => F("posts").find((p) => p.id === id);
+      const json = (p) => ({ ...p, audience_label: LBL(p.audience), scheduled: p.publish_at > now, author_id: p.created_by, author_name: name(p.created_by),
+        author_role: T.profiles.find((x) => x.id === p.created_by)?.role, mine: p.created_by === ctx.uid, can_edit: !!canEdit(p.audience, p.created_by),
+        likes: F("post_likes").filter((l) => l.post_id === p.id).length, liked: F("post_likes").some((l) => l.post_id === p.id && l.user_id === ctx.uid),
+        saved: F("post_saves").some((l) => l.post_id === p.id && l.user_id === ctx.uid), comments: F("post_comments").filter((c) => c.post_id === p.id).length });
+      const ok = (data) => ({ data, error: null });
+      if (f === "post_feed") {
+        const t = args.p_tab;
+        let l = F("posts").filter(see).filter((p) => t === "feed" ? p.publish_at <= now : t === "mine" ? p.created_by === ctx.uid
+          : t === "saved" ? p.publish_at <= now && F("post_saves").some((x) => x.post_id === p.id && x.user_id === ctx.uid)
+          : t === "scheduled" ? p.publish_at > now && canEdit(p.audience, p.created_by) : false);
+        if (args.p_before) l = l.filter((p) => p.publish_at < args.p_before);
+        l.sort((a, b) => (t === "feed" ? (b.pinned - a.pinned) : 0) || b.publish_at.localeCompare(a.publish_at));
+        return ok(l.slice(0, args.p_limit ?? 20).map(json));
+      }
+      if (f === "save_post") {
+        if (!["direccion", "preceptoria", "docente"].includes(role)) return err("No tenés permiso para publicar.");
+        const aud = args.p_audience?.length ? args.p_audience : null;
+        const old = args.p_id ? get(args.p_id) : null;
+        if (!canEdit(aud, old ? old.created_by : null) || (old && !canEdit(old.audience, old.created_by))) return err("Solo podés publicar para tus cursos.");
+        const row = { title: args.p_title || null, body: args.p_body ?? "", audience: aud, attachments: args.p_attachments ?? [], allow_comments: args.p_allow_comments !== false, pinned: staffR && !!args.p_pinned };
+        if (old) { Object.assign(old, row, old.publish_at > now ? { publish_at: args.p_publish_at ?? now } : { edited_at: now }); return ok(old.id); }
+        const id = crypto.randomUUID();
+        F("posts").push({ id, ...row, publish_at: args.p_publish_at ?? now, created_by: ctx.uid, created_at: now, edited_at: null });
+        return ok(id);
+      }
+      const p = get(args.p_id);
+      if (f === "delete_post") { if (!p || !canEdit(p.audience, p.created_by)) return err("No podés borrar esta publicación."); F("posts").splice(F("posts").indexOf(p), 1); return ok(null); }
+      if (f === "delete_post_comment") { const c = F("post_comments").find((x) => x.id === args.p_comment); const q = c && get(c.post_id);
+        if (!c || !(c.user_id === ctx.uid || canEdit(q.audience, q.created_by))) return err("No podés borrar este comentario."); F("post_comments").splice(F("post_comments").indexOf(c), 1); return ok(null); }
+      if (!p || !see(p)) return err("Publicación no disponible.");
+      const tog = (t) => { const L = F(t), i = L.findIndex((x) => x.post_id === p.id && x.user_id === ctx.uid); if (i >= 0) { L.splice(i, 1); return ok(false); } L.push({ post_id: p.id, user_id: ctx.uid }); return ok(true); };
+      if (f === "toggle_post_like") return tog("post_likes");
+      if (f === "toggle_post_save") return tog("post_saves");
+      if (f === "post_comments_of") return ok(F("post_comments").filter((c) => c.post_id === p.id).map((c) => ({ ...c, author_name: name(c.user_id), mine: c.user_id === ctx.uid,
+        from_family: isFamUser(c.user_id), can_delete: c.user_id === ctx.uid || !!canEdit(p.audience, p.created_by) })));
+      if (f === "add_post_comment") { if (!p.allow_comments) return err("Esta publicación no admite comentarios."); const id = crypto.randomUUID();
+        F("post_comments").push({ id, post_id: p.id, user_id: ctx.uid, body: args.p_body.trim(), created_at: now }); return ok(id); }
+    }
     return err("no rpc " + f);
   }
   // Función send-report-emails simulada: "manda" la cola (un email de ejemplo falla para ver el error).
@@ -756,6 +802,16 @@
       { id: crypto.randomUUID(), title: "Acto de fin de año", starts_at: d(3, 10), ends_at: null, all_day: false, location: "SUM", description: "Remera blanca.", attachments: [], audience: null, remind: true, created_by: "u-direccion" },
       { id: crypto.randomUUID(), title: "Salida al museo · " + kidCourse, starts_at: d(1, 9), ends_at: d(1, 12), all_day: false, location: "Museo de Ciencias Naturales", description: "Traer vianda.", attachments: [], audience: [kidCourse], remind: true, created_by: "u-docente" },
       { id: crypto.randomUUID(), title: "Entrega de boletines", starts_at: d(8), ends_at: null, all_day: true, location: null, description: null, attachments: [], audience: null, remind: true, created_by: "u-direccion" });
+  }
+  // Publicaciones de ejemplo (085).
+  {
+    const ago = (h) => new Date(Date.now() - h * 3600e3).toISOString();
+    const p = (o) => F("posts").push({ id: crypto.randomUUID(), title: null, body: "", audience: null, attachments: [], allow_comments: true, pinned: false, edited_at: null, created_at: o.publish_at, ...o });
+    p({ title: "Inicio de clases y calendario importante", body: "Estimadas familias:\nles compartimos las fechas importantes de febrero del ciclo lectivo 2027, con el inicio de clases.\n\nSaludos cordiales.", publish_at: ago(20), created_by: "u-direccion", pinned: true });
+    p({ title: "Organización 1er año 2027", body: "Estimadas familias de 6° grado:\n\n" + "Tal como les informamos oportunamente, durante este año hemos trabajado en la planificación y organización del ingreso de nuestros alumnos al Nivel Secundario. ".repeat(6), audience: T.courses.filter((c) => (c.stage ?? "primaria") === "secundaria").map((c) => c.id).slice(0, 3), publish_at: ago(30), created_by: "u-preceptoria" });
+    p({ title: "¡Gracias por venir al acto!", body: "Fue una mañana hermosa. Más fotos en https://farmingdale.edu.ar", publish_at: ago(2), created_by: "u-direccion" });
+    p({ title: "Feria de ciencias", body: "Se publica el lunes.", publish_at: new Date(Date.now() + 3 * 864e5).toISOString(), created_by: "u-direccion" });
+    F("post_comments").push({ id: crypto.randomUUID(), post_id: F("posts")[0].id, user_id: "u-preceptoria", body: "¡Gracias! Cualquier duda nos escriben.", created_at: ago(10) });
   }
   async function invites(body, ctx) {
     if (!["direccion", "preceptoria"].includes(ctx.me().role)) return { data: { error: "Solo Dirección o Preceptoría" }, error: null };
