@@ -492,7 +492,9 @@
     const th = check(await fa().rpc("thread", { p_conv: convId }));
     if (M.conv !== convId) return;   // mientras cargaba, se eligió otra conversación
     th.audience_label = deptNames(th.audience_label);
-    await fa().rpc("mark_read", { p_conv: convId });
+    // Quién escribió cada mensaje y el id del personal: para abrir la ficha de la persona.
+    const [, ids0] = await Promise.all([fa().rpc("mark_read", { p_conv: convId }), fa().rpc("msg_authors", { p_conv: convId })]);
+    const ids = ids0?.data ?? { authors: {}, staff: {} };
     // Marcas de esta conversación: Dirección ve todas; el resto del personal, solo las que hizo.
     const flagsOf = {};
     if (!isFamily()) ((await fa().from("message_flags").select("*").eq("conversation_id", th.id)).data ?? [])
@@ -514,26 +516,32 @@
       : th.kind === "announcement" ? `Leído por ${th.reads.read} de ${th.reads.total} cuentas de familias`
       : th.reads.total ? (th.reads.read ? `✓✓ Leído por ${th.reads.readers.map((r) => esc(r.name)).join(", ")}` : "Todavía no lo leyó la familia")
       : "La familia todavía no tiene cuenta en la app (no lo va a ver hasta que la invites)";
-    const person = (n, cls = "") => `<span class="msg-person ${cls}">${cls ? "" : `<i style="background:${color(n)}">${esc(initials(n))}</i>`}${esc(n)}</span>`;
+    // data-pid / data-pfam: al tocar el nombre se abre la ficha (ficha-persona.js).
+    const pid = (id) => (id ? ` data-pid="${esc(id)}"` : "");
+    const person = (n, cls = "", attr = pid(ids.staff?.[n])) => `<span class="msg-person ${cls}"${cls ? "" : attr}>${cls ? "" : `<i style="background:${color(n)}">${esc(initials(n))}</i>`}${esc(n)}</span>`;
     const chips = [
-      ...(th.kind === "announcement" ? [`<span class="msg-person ann">Comunicado · ${esc(th.audience_label)}</span>`, person(th.created_by_name)]
+      ...(th.kind === "announcement" ? [`<span class="msg-person ann">Comunicado · ${esc(th.audience_label)}</span>`, person(th.created_by_name, "", pid(ids.created_by))]
         : fam ? th.staff.map((n) => person(n))
-        : [...(th.internal ? [] : [person("Familia " + th.family_name) + (th.guardians?.length ? `<span class="msg-person muted">solo ${esc(th.guardians.join(", "))}</span>` : "")]), ...th.staff.map((n) => person(n))]),
+        : [...(th.internal ? [] : [person("Familia " + th.family_name, "", fam ? "" : ` data-pfam="${esc(th.family_id)}"`) + (th.guardians?.length ? `<span class="msg-person muted">solo ${esc(th.guardians.join(", "))}</span>` : "")]), ...th.staff.map((n) => person(n))]),
       !fam && th.kind !== "announcement" && ["direccion", "preceptoria", "docente"].includes(role()) ? `<button class="msg-person add" id="msg-addstaff" title="Sumar a alguien del colegio: va a ver toda la conversación">+ Agregar destinatario</button>` : "",
       th.student_name ? `<span class="msg-person stu">Alumno: ${esc(th.student_name)}</span>` : "",
     ].join("");
     let lastDay = "";
-    const bubbles = th.messages.map((m) => {
+    const lastSent = th.messages.length - 1;
+    const bubbles = th.messages.map((m, i) => {
       const day = new Date(m.send_at).toDateString(), sep = day !== lastDay ? `<div class="msg-day">${esc(dayLabel(m.send_at))}</div>` : "";
       lastDay = day;
-      const who = m.author ?? "";
-      return `${sep}<div class="msg-row ${m.mine ? "mine" : m.from_family ? "fam" : ""} ${m.status !== "sent" ? "pend" : ""}">
-        ${m.mine ? "" : `<span class="msg-av sm" style="background:${color(who)}">${esc(initials(who))}</span>`}
-        <div class="msg-bubble ${flagsOf[m.id]?.some((f) => f.status === "pendiente") ? "flagged" : ""}">
-          ${m.mine ? "" : `<div class="msg-au">${esc(who)}${m.from_family ? "<small>Familia</small>" : ""}</div>`}
+      const who = m.author ?? "", flagged = flagsOf[m.id]?.some((f) => f.status === "pendiente");
+      // Formato mail: los mensajes anteriores quedan cerrados en una línea; el último (y los marcados) abiertos.
+      const closed = i < lastSent && !flagged && m.status === "sent";
+      return `${sep}<div class="msg-row ${m.mine ? "mine" : m.from_family ? "fam" : ""} ${m.status !== "sent" ? "pend" : ""} ${closed ? "closed" : ""}">
+        <span class="msg-av sm"${pid(ids.authors?.[m.id])} style="background:${color(who)}">${esc(initials(who))}</span>
+        <div class="msg-bubble ${flagged ? "flagged" : ""}">
+          <div class="msg-au"><span class="msg-au-name"${pid(ids.authors?.[m.id])}>${esc(who)}</span>${m.from_family ? "<small>Familia</small>" : ""}</div>
+          <div class="msg-meta">${esc(dayLabel(m.send_at))} · ${esc(hhmm(m.send_at))}<span class="msg-chev" aria-hidden="true">⌄</span></div>
           ${m.body ? `<div class="msg-text">${esc(m.body).replace(/\n/g, "<br>")}</div>` : ""}
           ${(m.attachments ?? []).length ? `<div class="msg-atts">${m.attachments.map(attHTML).join("")}</div>` : ""}
-          <div class="msg-time">${m.status === "scheduled" ? `<span class="msg-tag info">Programado · ${full(m.send_at)}</span>` : m.status === "draft" ? `<span class="msg-tag warn">Borrador</span>` : hhmm(m.send_at)}
+          <div class="msg-time">${m.status === "scheduled" ? `<span class="msg-tag info">Programado · ${full(m.send_at)}</span>` : m.status === "draft" ? `<span class="msg-tag warn">Borrador</span>` : ""}
             ${!fam && m.status === "sent" && !flagsOf[m.id]?.some((f) => f.source === "manual" && f.flagged_by === S.user?.id) ? `<button class="msg-flag-btn" data-flagmsg="${m.id}" title="Marcar para que Dirección lo revise">⚑ Marcar para Dirección</button>` : ""}</div>
           ${flagBand(flagsOf[m.id] ?? [])}
           ${m.mine && m.status !== "sent" ? `<div class="msg-pend-bar"><button data-pub="${m.id}">Enviar ahora</button><button class="danger" data-del="${m.id}">Borrar</button></div>` : ""}
@@ -544,6 +552,7 @@
         <div class="msg-head-row">${narrow ? "" : avatar(conv ?? { kind: th.kind, internal: th.internal, title: th.kind === "announcement" ? "" : fam ? staffNames : "Familia " + (th.family_name ?? "") })}
           <div class="msg-head-main"><h2>${esc(th.subject)}</h2><div class="msg-people">${chips}</div></div>
           <div class="msg-head-tools">
+            ${th.can_post ? `<button class="msg-tool-btn msg-reply-top" id="msg-reply-top">↩ Responder</button>` : ""}
             ${isDirRole() ? `<button class="msg-tool-btn" id="msg-print">${ICON.print}Imprimir</button>` : ""}
             <button class="msg-tool-btn" id="msg-unread-btn" title="Vuelve a figurar en Sin leer, solo para vos">Marcar como no leído</button>
             ${narrow || fam ? "" : `<button class="msg-tool-btn ${infoOn() ? "on" : ""}" id="msg-info-btn" aria-pressed="${infoOn()}" title="Mostrar u ocultar los detalles">${ICON.panel}Detalles</button>`}
@@ -578,6 +587,17 @@
       const b = $("#msg-info-btn", el); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on);
     });
     $("#msg-back", el)?.addEventListener("click", () => { M.conv = null; MSG.inbox(root); });
+    $("#msg-reply-top", el)?.addEventListener("click", () => { const t = $("#msg-txt", el); t?.scrollIntoView({ block: "center" }); t?.focus(); });
+    // Mensajes cerrados: un clic los abre o cierra (salvo que se toque un botón, un adjunto o el nombre).
+    $$(".msg-row", el).forEach((r) => r.addEventListener("click", (e) => {
+      if (e.target.closest("button, a, [data-pid], [data-pfam], input, textarea, .msg-atts, .msg-flag")) return;
+      if (r.classList.contains("closed") || e.target.closest(".msg-meta")) r.classList.toggle("closed");
+    }));
+    // Ficha rápida de la persona, con botón al legajo y "Volver al mensaje".
+    $$("[data-pid], [data-pfam]", el).forEach((b) => b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      window.PCARD?.open({ user: b.dataset.pid, family: b.dataset.pfam }, { conv: th.id, subject: th.subject });
+    }));
     $("#msg-print", el)?.addEventListener("click", () => printThread(th, head));
     $("#msg-reads", el)?.addEventListener("click", () => {
       if (fam || !th.reads.readers?.length) return;
