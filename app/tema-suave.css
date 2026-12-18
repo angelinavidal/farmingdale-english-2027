@@ -151,3 +151,7 @@ body.has-side .ev-pill.all, #view-portal .ev-pill.all { background: var(--g-soft
 body.has-side .ev-pill.c, #view-portal .ev-pill.c { background: #EAF1F8; color: #3B6A94; }
 body.has-side .ev-row, #view-portal .ev-row { border-color: #F0F1F3; border-left-width: 3px; border-left-color: #8DB4D6; border-radius: 12px; }
 body.has-side .cal-day, #view-portal .cal-day { border-bottom: 1px solid #EEF0F2; margin-bottom: -1px; }
+
+/* Iniciales en Roboto fina, como Fidu */
+body.has-side .msg-av, body.has-side .pub-av, body.has-side .sn-av, #view-portal .pt-av, #view-portal .msg-av, #view-portal .pub-av { font-family: Roboto, Inter, sans-serif; font-weight: 300; letter-spacing: .02em; font-size: 1rem; }
+body.has-side .pub-av.sm { font-size: .72rem; }
