@@ -29,6 +29,7 @@
     evaluacion: '<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>',
     star: '<path d="M12 4l2.4 4.9 5.4.8-3.9 3.8.9 5.4L12 16.4 7.2 18.9l.9-5.4L4.2 9.7l5.4-.8z"/>',
     clip: '<path d="M20 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/>',
+    camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
     chat: '<path d="M4 5h16v11H8l-4 4z"/>',
   };
   const ic = (k, cls = "") => `<svg viewBox="0 0 24 24" class="au-ic ${cls}" aria-hidden="true">${ICO[k]}</svg>`;
@@ -49,9 +50,40 @@
   }
 
   // ---------- archivos ----------
+  // Fotos: se achican antes de subir (lado mayor 2000 px, JPEG). Si el navegador no puede leerla, va la original.
+  async function shrink(f) {
+    if (!/^image\/(jpeg|png|webp|heic|heif)$/i.test(f.type) || f.size < 1.2 * 1048576) return f;
+    try {
+      const bmp = await createImageBitmap(f, { imageOrientation: "from-image" });
+      const k = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+      c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+      const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.82));
+      if (!blob || blob.size >= f.size) return f;
+      return new File([blob], f.name.replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" });
+    } catch { return f; }
+  }
+  // Botón "Tomar foto": solo en pantallas táctiles; abre la cámara trasera.
+  const TOUCH = matchMedia("(pointer: coarse)").matches;
+  const camBtn = (id) => TOUCH ? `<button type="button" class="au-cam" id="${id}">${ic("camera")} Tomar foto</button><input type="file" id="${id}-in" accept="image/*" capture="environment" hidden>` : "";
+  let shot = 0;
+  function wireCam(root, id, tr) {
+    const b = $("#" + id, root); if (!b) return;
+    const inp = $("#" + id + "-in", root);
+    b.onclick = () => inp.click();
+    inp.onchange = async (e) => {
+      const d = new Date(), p2 = (n) => String(n).padStart(2, "0");
+      const stamp = `${p2(d.getDate())}-${p2(d.getMonth() + 1)} ${p2(d.getHours())}.${p2(d.getMinutes())}`;
+      const list = await Promise.all([...e.target.files].map(shrink));
+      tr.add(list.map((f) => new File([f], `Foto ${++shot} - ${stamp}.${f.type === "image/jpeg" ? "jpg" : (f.name.split(".").pop() || "jpg").toLowerCase()}`, { type: f.type })));
+      e.target.value = "";
+    };
+  }
   async function upload(files) {
     const out = [];
-    for (const f of files) {
+    for (const f0 of files) {
+      const f = await shrink(f0);
       const safe = f.name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w.\-]+/g, "_").slice(-80);
       const path = `u/${S.user.id}/${crypto.randomUUID()}-${safe}`;
       const { error } = await sb.storage.from(BUCKET).upload(path, f, { contentType: f.type || "application/octet-stream" });
@@ -235,7 +267,7 @@
       <label class="au-f">Texto <small>Para videos o archivos grandes pegá el link (YouTube, Google Drive): se puede tocar.</small>
         <textarea id="ae-body" rows="7">${esc(it?.body ?? "")}</textarea></label>
       <div class="au-f">Adjuntos <small>Hasta ${MAX_FILES} archivos de ${MAX_MB} MB.</small>
-        <div class="au-drop" id="ae-drop">Arrastrá archivos acá o <button type="button" class="link" id="ae-pick">elegilos</button><input type="file" id="ae-file" multiple hidden></div>
+        <div class="au-drop" id="ae-drop">${TOUCH ? "Adjuntá archivos:" : "Arrastrá archivos acá o"} <button type="button" class="link" id="ae-pick">elegilos</button><input type="file" id="ae-file" multiple hidden>${camBtn("ae-cam")}</div>
         <div class="au-tray" id="ae-tray"></div></div>
       <div class="au-f">Destinatarios
         <div class="au-row"><label><input type="radio" name="ae-to" value="all" ${!it?.recipients ? "checked" : ""}> Todo el curso</label>
@@ -255,6 +287,7 @@
     const tr = tray($("#ae-tray", m), it?.attachments ?? []);
     $("#ae-pick", m).onclick = () => $("#ae-file", m).click();
     $("#ae-file", m).onchange = (e) => { tr.add([...e.target.files]); e.target.value = ""; };
+    wireCam(m, "ae-cam", tr);
     const drop = $("#ae-drop", m);
     drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
     drop.ondragleave = () => drop.classList.remove("over");
@@ -337,7 +370,7 @@
       ${s === "corregida" || s === "devuelta" ? `<div class="au-grade">${b.score != null ? `<span class="au-score">${fmt(b.score)}</span>` : ""}<div>${b.feedback ? `<b>Devolución del docente</b><div>${rich(b.feedback)}</div>` : s === "corregida" ? "Corregida." : ""}</div></div>` : ""}
       ${s === "corregida" ? (b.body || b.attachments?.length ? `<details><summary>Ver lo que entregaste</summary><div class="au-text">${rich(b.body)}</div>${files(b.attachments)}</details>` : "")
         : canSend ? `<label class="au-f">Respuesta<textarea id="as-body" rows="5">${esc(b?.body ?? "")}</textarea></label>
-          <div class="au-row"><button type="button" id="as-pick">${ic("clip")} Adjuntar archivo</button><input type="file" id="as-file" multiple hidden><small class="au-muted">Hasta ${MAX_FILES} archivos de ${MAX_MB} MB.</small></div>
+          <div class="au-row"><button type="button" id="as-pick">${ic("clip")} Adjuntar archivo</button><input type="file" id="as-file" multiple hidden>${camBtn("as-cam")}<small class="au-muted">Hasta ${MAX_FILES} archivos de ${MAX_MB} MB.</small></div>
           <div class="au-tray" id="as-tray"></div>
           <div class="au-foot"><button class="primary" id="as-send">${s === "entregada" ? "Volver a entregar" : "Entregar"}</button></div>` : ""}</div>`;
   }
@@ -346,6 +379,7 @@
     const tr = tray($("#as-tray", box), i.mine?.attachments ?? []);
     $("#as-pick", box).onclick = () => $("#as-file", box).click();
     $("#as-file", box).onchange = (e) => { tr.add([...e.target.files]); e.target.value = ""; };
+    wireCam(box, "as-cam", tr);
     send.onclick = () => run(async () => {
       const body = $("#as-body", box).value;
       if (!body.trim() && !tr.count()) return toast("Escribí una respuesta o adjuntá un archivo.", true);
@@ -500,7 +534,7 @@
     .au-f input,.au-f textarea,.au-f select{font:inherit;font-weight:400}
     .au-seg{display:flex;gap:6px;margin-bottom:4px}.au-seg input{display:none}.au-seg span{display:flex;gap:6px;align-items:center;border:1px solid var(--line,#e3e6ea);border-radius:10px;padding:7px 12px;cursor:pointer}
     .au-seg input:checked+span{border-color:#5E9F5C;background:#e7f1e6;color:#2f5f2e;font-weight:600}
-    .au-drop{border:2px dashed #cfd6dc;border-radius:10px;padding:14px;text-align:center;color:#6b7280;font-weight:400}.au-drop.over{border-color:#5E9F5C;background:#f2f8f1}
+    .au-drop{border:2px dashed #cfd6dc;border-radius:10px;padding:14px;text-align:center;color:#6b7280;font-weight:400}.au-cam{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;margin-top:10px;padding:12px;border:1px solid #5E9F5C;border-radius:10px;background:#f2f8f1;color:#3f7a3d;font-weight:600;font-size:15px}.au-row .au-cam{width:auto;margin-top:0}.au-drop.over{border-color:#5E9F5C;background:#f2f8f1}
     .au-tray{display:flex;flex-wrap:wrap;gap:6px}.au-chip{display:inline-flex;align-items:center;gap:5px;background:#f3f5f4;border-radius:8px;padding:4px 6px 4px 9px;font-size:.85rem;font-weight:400}
     .au-chip button{border:0;background:none;padding:0 4px;font-size:1rem}
     .au-row{display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-weight:400}.au-row input:not([type]),.au-row input[type=text]{flex:1;min-width:200px}
