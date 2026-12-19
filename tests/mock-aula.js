@@ -95,6 +95,14 @@
         let b = A.subs.find((x) => x.item_id === a.p_item && x.student_id === a.p_student);
         if (!b) A.subs.push((b = { item_id: a.p_item, student_id: a.p_student, body: "", attachments: [] }));
         Object.assign(b, { status: a.p_status, score: a.p_status === "devuelta" ? null : a.p_score, feedback: a.p_feedback });
+        // Con nota y calificable: pasa a Evaluación y Seguimiento como evaluación marcada "aula" (091).
+        const it = A.items.find((x) => x.id === a.p_item), T = window.MOCK_T;
+        if (it?.gradable && b.score != null && T) {
+          let as = T.assessments.find((x) => x.id === it.assessment_id);
+          if (!as) T.assessments.push((as = { id: crypto.randomUUID(), course_id: it.course_id, subject_id: it.subject_id, term: it.term, name: it.title, date: (it.due_at ?? it.publish_at).slice(0, 10), source: "aula", created_at: new Date().toISOString() })), (it.assessment_id = as.id);
+          T.assessment_scores = T.assessment_scores.filter((x) => !(x.assessment_id === as.id && x.student_id === a.p_student));
+          T.assessment_scores.push({ assessment_id: as.id, student_id: a.p_student, score: b.score, recovery_score: null, observation: "Aula virtual" });
+        }
         return ok(null);
       }
       if (f === "aula_student_accounts") return ok(T.students.filter((s) => s.course_id === a.p_course).map((s) => { const p = T.profiles.find((x) => x.id === s.user_id);

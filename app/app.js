@@ -488,6 +488,8 @@ CAL.label = (es = true) => {
   return "";
 };
 
+// Etiqueta de las evaluaciones que vienen del aula virtual (091).
+const aulaTag = (a) => a?.source === "aula" ? ` <span class="aula-tag" title="Corregida en el aula virtual" style="display:inline-block;margin-left:.35rem;padding:0 .45rem;border-radius:999px;background:#E8F2E7;color:#3F7A3D;font-size:.72rem;font-weight:600;white-space:nowrap;vertical-align:middle">Aula virtual</span>` : "";
 // Departamento de la tarjeta por la que se entró: "en" (Inglés) o "es" (Castellano). Cambia nombres y textos.
 S.dept = "en";
 const deptSub = (d) => `${d === "es" ? "Castellano" : "English"} ${CAL.year}`;
@@ -1110,7 +1112,7 @@ async function renderEvaluaciones(filterSubject = S.evalSubject ?? "") {
     ${list.length ? `<div class="table-wrap"><table>
       <thead><tr><th>Fecha</th><th>Materia</th><th>Evaluación</th><th class="num">Notas cargadas</th><th class="num">Promedio</th></tr></thead>
       <tbody>${list.map((a) => `<tr class="clickable" data-id="${a.id}">
-        <td>${fmtDate(a.date)}</td><td>${esc(subjectName(a.subject_id))}</td><td>${esc(a.name)}</td>
+        <td>${fmtDate(a.date)}</td><td>${esc(subjectName(a.subject_id))}</td><td>${esc(a.name)}${aulaTag(a)}</td>
         <td class="num">${agg[a.id]?.n ?? 0}/${total}${agg[a.id]?.rec ? ` <span class="hint">· ${agg[a.id].rec} recup.</span>` : ""}</td>
         <td class="num">${agg[a.id] ? grade(agg[a.id].sum / agg[a.id].n) : ""}</td></tr>`).join("")}</tbody>
     </table></div>` : `<div class="empty">No hay evaluaciones cargadas para ${S.term}.º trimestre${filterSubject ? " en " + esc(subjectName(filterSubject)) : ""}.</div>`}`;
@@ -1469,7 +1471,7 @@ async function renderTrimestrales(subject = S.tgSubject ?? S.subjects[0]?.id) {
     <div class="banner-info">El <b>promedio</b> es la nota trimestral: se calcula solo con todas las notas de ${esc(sub?.name)} del ${S.term}.º trimestre. Si hubo recuperatorio (<span class="rec-tag">R</span>), cuenta esa nota y la original se ve tachada. Para corregir una nota, tocá el nombre de la evaluación.</div>
     ${assessments.length ? `<div class="table-wrap"><table class="grades-matrix">
       <thead><tr><th>#</th><th>Alumno</th>
-        ${assessments.map((a) => `<th class="num eval-col"><button class="link" data-eval="${a.id}" title="Abrir para corregir">${esc(a.name)}</button><div class="eval-date">${fmtDate(a.date).slice(0, 5)}</div></th>`).join("")}
+        ${assessments.map((a) => `<th class="num eval-col"><button class="link" data-eval="${a.id}" title="Abrir para corregir">${esc(a.name)}</button><div class="eval-date">${fmtDate(a.date).slice(0, 5)}${aulaTag(a)}</div></th>`).join("")}
         <th class="num official">Promedio</th></tr></thead>
       <tbody>${st.map((s, i) => `<tr>
         <td class="idx">${i + 1}</td><td class="name">${esc(s.full_name)}</td>
@@ -1812,7 +1814,7 @@ async function renderFicha(id) {
   const [grades, official, assessments, scores] = await Promise.all([
     fetchAll(() => sb.from("term_grades").select("subject_id, term, score, observation").eq("student_id", id)),
     fetchAll(() => sb.from(officialView()).select("term, official_avg, notas_cargadas").eq("student_id", id)),
-    fetchAll(() => sb.from("assessments").select("id, subject_id, term, date, name").eq("course_id", s.course_id).order("date")),
+    fetchAll(() => sb.from("assessments").select("id, subject_id, term, date, name, source").eq("course_id", s.course_id).order("date")),
     fetchAll(() => sb.from("assessment_scores").select("assessment_id, score, recovery_score, observation").eq("student_id", id)),
   ]);
   const g = {}; grades.forEach((r) => ((g[r.subject_id] ??= {})[r.term] = r));
@@ -1829,7 +1831,7 @@ async function renderFicha(id) {
       <h3>${esc(sub.name)}${sub.in_official_avg ? ` <span class="chip">${isEs() ? "promedio general" : "promedio oficial"}</span>` : ""}</h3>
       ${list.length ? `<table>
         <thead><tr><th>Fecha</th><th>Evaluación</th><th class="num">Nota</th><th>Observación</th></tr></thead>
-        <tbody>${list.map((a) => `<tr><td class="name">${fmtDate(a.date)}</td><td>${esc(a.name)}</td>
+        <tbody>${list.map((a) => `<tr><td class="name">${fmtDate(a.date)}</td><td>${esc(a.name)}${aulaTag(a)}</td>
           <td class="num">${sc[a.id]?.score != null ? scoreCell(sc[a.id]) : '<span class="hint">—</span>'}</td>
           <td>${esc(sc[a.id]?.observation)}</td></tr>`).join("")}</tbody>
         <tfoot><tr><td></td><td><b>Nota trimestral</b> <span class="hint">(promedio automático)</span></td><td class="num"><b>${grade(g[sub.id]?.[S.term]?.score)}</b></td><td>${esc(g[sub.id]?.[S.term]?.observation)}</td></tr></tfoot>
