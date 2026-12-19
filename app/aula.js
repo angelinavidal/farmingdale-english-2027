@@ -501,7 +501,7 @@
   css.textContent = `
     #aula-main{max-width:1240px;margin:0 auto;padding:16px}
     .au-tabs{display:flex;gap:6px;margin-bottom:12px}.au-tabs button,.au-kids button,.au-filters button{border:1px solid var(--line,#e3e6ea);background:#fff;border-radius:999px;padding:5px 14px;font-size:.88rem}
-    .au-tabs button.on,.au-kids button.on,.au-filters button.on{background:#5E9F5C;border-color:#5E9F5C;color:#fff}
+    .au-tabs button.on.on,.au-kids button.on.on,.au-filters button.on.on{background:#5E9F5C;border-color:#5E9F5C;color:#fff}.au-tabs button.on.on:hover,.au-kids button.on.on:hover,.au-filters button.on.on:hover{background:#4F8A4D;border-color:#4F8A4D}.au-tabs button:not(.on):hover,.au-kids button:not(.on):hover,.au-filters button:not(.on):hover{background:#f2f8f1;border-color:#5E9F5C;color:#3f7a3d}
     .au-kids{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
     .au-wrap{display:grid;grid-template-columns:250px 1fr;gap:18px;align-items:start}
     .au-side{background:#fff;border:1px solid var(--line,#e3e6ea);border-radius:12px;padding:10px;position:sticky;top:10px;max-height:calc(100vh - 110px);overflow:auto}
