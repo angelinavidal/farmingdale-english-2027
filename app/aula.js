@@ -1,9 +1,9 @@
 /* Nexo – Aula virtual (migración 089). Tarjeta propia del inicio, pestaña "Aula" del portal de familias y
- * pantalla única de los alumnos de Secundaria (rol alumno).
+ * pantalla única de los alumnos de 6.º grado y de Secundaria (rol alumno).
  * Un aula = una materia de un curso. El docente publica Material, Tarea o Evaluación (texto, links, adjuntos,
  * destinatarios, fecha de publicación y de entrega, comentarios, calificable). El alumno (o su familia) entrega;
  * el docente corrige con nota y devolución o la devuelve para rehacer. La nota de lo calificable pasa a
- * Evaluación y Seguimiento. Dirección crea los usuarios de los alumnos de Secundaria.
+ * Evaluación y Seguimiento. Dirección crea los usuarios de los alumnos de 6.º grado y de Secundaria.
  * Los permisos los controla la base (funciones aula_*). */
 "use strict";
 (function () {
@@ -139,7 +139,7 @@
     $("#aula-back").hidden = false;
     await run(async () => { await loadClasses(); render(); });
   }
-  // Alumno de Secundaria: su única pantalla.
+  // Alumno de 6.º grado o de Secundaria: su única pantalla.
   async function enterStudent() {
     A.mode = "student"; A.host = () => $("#aula-main");
     show("aula");
@@ -441,13 +441,13 @@
   const newPass = () => { const w = "abcdefghjkmnpqrstuvwxyz23456789"; let p = ""; const r = crypto.getRandomValues(new Uint32Array(10)); for (const n of r) p += w[n % w.length]; return p; };
   async function cuentas() {
     const box = $("#au-acc");
-    const courses = S.courses.filter((c) => c.stage === "secundaria");
-    if (!courses.length) return (box.innerHTML = `<p class="au-muted">No hay cursos de Secundaria a tu cargo.</p>`);
+    const courses = S.courses.filter((c) => c.stage === "secundaria" || (c.stage === "primaria" && Number(c.level) === 6));
+    if (!courses.length) return (box.innerHTML = `<p class="au-muted">No hay cursos de 6.º grado ni de Secundaria a tu cargo.</p>`);
     A.accCourse ??= courses[0].id;
     const list = check(await sb.rpc("aula_student_accounts", { p_course: A.accCourse })) ?? [];
     const without = list.filter((s) => !s.user_id);
     box.innerHTML = `<div class="au-acc">
-      <p class="au-muted">Solo los alumnos de Secundaria tienen usuario propio. En Jardín y Primaria la familia ve el aula y entrega desde el portal de padres. Cada alumno entra con su usuario y una contraseña provisoria que cambia al entrar.</p>
+      <p class="au-muted">Tienen usuario propio los alumnos de 6.º grado y de Secundaria, y ven las materias de Inglés y de Castellano. En Jardín y de 1.º a 5.º grado la familia ve el aula y entrega desde el portal de padres. Cada alumno entra con su usuario y una contraseña provisoria que cambia al entrar.</p>
       <div class="au-row"><label>Curso <select id="ac-course">${courses.map((c) => `<option value="${c.id}" ${c.id === A.accCourse ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>
         ${without.length ? `<button class="primary" id="ac-all">Crear usuarios para los ${without.length} que no tienen</button>` : ""}</div>
       <table class="au-table"><thead><tr><th>Alumno</th><th>Usuario</th><th>Estado</th><th></th></tr></thead><tbody>
