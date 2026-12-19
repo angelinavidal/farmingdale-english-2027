@@ -451,7 +451,7 @@
       </div>
       <div class="nx-sect">Todas tus secciones</div><div class="nx-areas">${areas}</div>`;
     if (isDir) paintDirHome(home);
-    if (PHONE && target("f:asis") && window.FAMX?.asisCourses) paintAttToday(home);
+    if (PHONE && !isDir && target("f:asis") && window.FAMX?.asisCourses) paintAttToday(home);   // Dirección ve lo mismo que en la computadora
     $$("[data-nav]", home).forEach((b) => (b.onclick = () => navigate(b.dataset.nav)));
     $("[data-late-go]", home)?.addEventListener("click", () => { window.MSG?.showLate(); navigate("mensajes"); });
     $("[data-flags-go]", home)?.addEventListener("click", () => { window.MSG?.showFlags(); navigate("mensajes"); });
