@@ -335,14 +335,16 @@ async function start() {
     // Alumno de Secundaria (089): solo usa el aula virtual.
     if (S.profile.role === "alumno") { history.replaceState(null, "", location.pathname); return window.AULA.enterStudent(); }
     // Todo lo demás se pide a la vez (antes iba de a uno: cada pedido esperaba al anterior).
-    const [acc, crs, subs] = await Promise.all([
+    const [acc, crs, subs, heads] = await Promise.all([
       sb.from("course_access").select("course_id, can_edit, department").eq("user_id", S.user.id),
       sb.from("courses").select("*").order("level").order("division"),
       sb.from("subjects").select("*").order("sort"),
+      sb.from("act_heads").select("level").eq("user_id", S.user.id),
       loadSections(),
       loadCalendar().catch(() => {}),
     ]);
     S.access = check(acc);
+    S.myLevels = (heads?.data ?? []).map((h) => h.level);
     S.courses = sortCourses(check(crs));
     S.allSubjects = check(subs);
     S.subjects = S.allSubjects.filter((x) => (x.department ?? "en") === "en");
@@ -396,10 +398,22 @@ function enterHub() {
 }
 // Inicio en el idioma del perfil: en castellano si el rol solo tiene tarjetas de Castellano (y las comunes).
 const EN_CARDS = ["evaluaciones", "planificacion", "familias", "admin"];
-const hubDept = () => {
+// Idioma del perfil (Inglés "en" / Castellano "es"). Manda en el Inicio, el menú y los atajos; los botones
+// Inglés / Castellano de cada sección lo cambian a mano.
+//   Directivo: los niveles que tiene a cargo (Jardín es de Castellano). Docente: los departamentos de sus cursos.
+//   Si es mixto o no hay datos: las tarjetas de su rol personalizado. Super Administrador: Inglés.
+const profileDept = () => {
+  if (S.isSuper) return "en";
+  const one = (list) => list.length && list.every((d) => d === list[0]) ? list[0] : null;
+  const byLevels = one((S.myLevels ?? []).map((l) => (l === "jardin" || l.endsWith("_es") ? "es" : "en")));
+  if (byLevels && S.profile?.role === "direccion") return byLevels;
+  const byCourses = one((S.access ?? []).map((a) => a.department ?? "en"));
+  if (byCourses && S.profile?.role !== "direccion") return byCourses;
   const secs = S.customRole?.sections ?? [];
-  return !S.isSuper && secs.some((k) => ES_SECTIONS.includes(k)) && !secs.some((k) => EN_CARDS.includes(k)) ? "es" : "en";
+  return secs.some((k) => ES_SECTIONS.includes(k)) && !secs.some((k) => EN_CARDS.includes(k)) ? "es" : "en";
 };
+const hubDept = profileDept;
+window.profileDept = profileDept;
 function paintHubText() {
   const es = hubDept() === "es";
   setDept(es ? "es" : "en");

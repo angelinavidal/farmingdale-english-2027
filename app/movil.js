@@ -322,7 +322,13 @@
         S.dirScoped = sc.data === true; S.dirLevels = lv.data ?? [];
       }
       if (!isFamily()) {
-        S.access = check(await sb.from("course_access").select("course_id, can_edit").eq("user_id", S.user.id)) ?? [];
+        S.access = check(await sb.from("course_access").select("course_id, can_edit, department").eq("user_id", S.user.id)) ?? [];
+        // Idioma del perfil (misma regla que la app completa): directivo por sus niveles, docente por sus cursos.
+        const one = (list) => list.length && list.every((d) => d === list[0]) ? list[0] : null;
+        const byLevels = one((S.dirLevels ?? []).map((l) => (l === "jardin" || l.endsWith("_es") ? "es" : "en")));
+        const byCourses = one(S.access.map((a) => a.department ?? "en"));
+        const d = S.isSuper ? "en" : role() === "direccion" ? byLevels : byCourses;
+        if (d) S.es = d === "es";
         S.courses = (check(await sb.from("courses").select("*").order("level").order("division")) ?? [])
           .sort((a, b) => ("KJS".indexOf(a.id[0]) - "KJS".indexOf(b.id[0])) || a.level - b.level || a.division.localeCompare(b.division));
         S.courses.forEach((c) => (c.name = deptNames(c.name)));

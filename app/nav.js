@@ -66,21 +66,23 @@
   const staff = () => ["direccion", "preceptoria"].includes(role());
   // Variantes (Inglés / Castellano) que el usuario puede abrir para una entrada.
   const variants = (key) => (PAIRS[key] ?? [key]).filter(can);
+  // De las dos, la del idioma del perfil (window.profileDept); la otra se elige con los botones Inglés / Castellano.
+  const mine = (v) => (window.profileDept?.() === "es" ? v.find((c) => c.endsWith("_es")) : v.find((c) => !c.endsWith("_es"))) ?? v[0];
   function target(key) {
     if (key === "hub") return { go: "hub" };
     if (key === "super") return S.isSuper ? { go: "super" } : null;
     // Alumnos y Docentes: atajos solo para directivos (Dirección).
-    if (key === "alumnos") { const v = variants("eval"); return role() === "direccion" && v.length ? { go: v[0], alumnos: true } : null; }
+    if (key === "alumnos") { const v = variants("eval"); return role() === "direccion" && v.length ? { go: mine(v), alumnos: true } : null; }
     if (key === "docentes") { const t = role() === "direccion" && window.LEGDOC ? target("f:fam") : null; return t && { ...t, docentes: true }; }
     if (key === "milegajo") return role() === "docente" && window.LEGDOC ? { go: "milegajo" } : null;
     if (key.startsWith("f:")) {
       const t = key.slice(2), v = variants("fam");
       if (!v.length || !sectionOn("fam_" + t)) return null;
       if (["app", "imp", "cfg"].includes(t) && !staff()) return null;
-      return { go: v[0], famTab: t };
+      return { go: mine(v), famTab: t };
     }
     const v = variants(key);
-    return v.length ? { go: v[0] } : null;
+    return v.length ? { go: mine(v) } : null;
   }
   const label = (key, l) => (key === "f:fam" && !staff() ? "Contactos" : l);
 
