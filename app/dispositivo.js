@@ -17,6 +17,14 @@
   }
   // Desde Mensajes en el celular se puede abrir otra sección de la app completa (?seccion=...).
   const section = new URLSearchParams(location.search).has("seccion");
-  if (phone && !inMobile && !section) location.replace("mensajes.html" + location.search + location.hash);
+  // Con la sesión ya abierta en este teléfono se queda acá y arranca en el Inicio: antes pasaba por mensajes.html,
+  // que pedía la sesión y el perfil y volvía a esta página (tres cargas seguidas). Sin sesión (entrar, invitaciones,
+  // "olvidé mi contraseña") sigue yendo a la versión para el teléfono.
+  let logged = false;
+  try { logged = Object.keys(localStorage).some((k) => /^sb-.*-auth-token$/.test(k)); } catch { /* sin almacenamiento */ }
+  if (phone && !inMobile && !section && logged && !location.hash) history.replaceState(null, "", location.pathname + "?seccion=hub");
+  else if (phone && !inMobile && !section) location.replace("mensajes.html" + location.search + location.hash);
+  // La app instalada abre mensajes.html: con la sesión abierta va directo al Inicio, sin esperar a pedir el perfil.
+  else if (phone && inMobile && logged && !location.hash && !new URLSearchParams(location.search).has("bandeja")) location.replace("./?seccion=hub");
   else if (!phone && inMobile) location.replace("./" + location.search + location.hash);
 })();
