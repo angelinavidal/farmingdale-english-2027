@@ -54,7 +54,7 @@
   // Entradas del menú. "kind" agrupa la tarjeta de Inglés y la de Castellano en una sola entrada.
   const NAV = [
     ["", [["hub", "Inicio"]]],
-    ["Académico", [["aula", "Aula virtual"], ["eval", "Evaluación y seguimiento"], ["plan", "Planificación"], ["plandia", "Planificación del día"], ["alumnos", "Alumnos"], ["docentes", "Docentes"], ["milegajo", "Mi legajo"]]],
+    ["Académico", [["eval", "Evaluación y seguimiento"], ["plan", "Planificación"], ["plandia", "Planificación del día"], ["aula", "Aula virtual"], ["alumnos", "Alumnos"], ["docentes", "Docentes"], ["milegajo", "Mi legajo"]]],
     ["Familias", [["mensajes", "Mensajes"], ["f:asis", "Asistencia"], ["f:fam", "Legajos"], ["f:inf", "Informes mensuales"], ["f:app", "App de familias"], ["f:imp", "Importar Excel"]]],
     ["Ingresos", [["admisiones", "Admisiones"], ["vacantes", "Vacantes"]]],
     ["Colegio", [["horarios", "Horarios"], ["actos", "Eventos escolares"], ["disciplina", "Disciplina"], ["reuniones", "Reuniones con familias"]]],
