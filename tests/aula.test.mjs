@@ -59,6 +59,16 @@ await as(U.dir, `select public.aula_link_student($1, $2)`, [ANA, U.alu]);
 ok((await val(U.dir, `select user_id::text from students where id=$1`, [ANA])) === U.alu, "Dirección vincula la cuenta de Ana (Secundaria)");
 ok(!!(await as(U.dir, `select public.aula_link_student($1, $2)`, [TOMAS, U.alu2])).error, "un alumno de Primaria NO puede tener usuario");
 ok(!!(await as(U.doc, `select public.aula_link_student($1, $2)`, [LUIS, U.alu2])).error, "un docente NO vincula cuentas");
+// 090: 6.º grado de Primaria también tiene usuario y ve las materias de Inglés y de Castellano; 5.º no.
+await db.exec(`insert into students (id, course_id, last_name, first_name) values
+  ('10000000-0000-0000-0000-000000000006','J6A','Sosa','Sol'), ('10000000-0000-0000-0000-000000000005','J5A','Vega','Bruno')`);
+const SOL = "10000000-0000-0000-0000-000000000006", BRUNO = "10000000-0000-0000-0000-000000000005";
+ok(!(await as(U.dir, `select public.aula_link_student($1, $2)`, [SOL, U.alu2])).error, "Dirección vincula la cuenta de un alumno de 6.º grado");
+const solCl = await val(U.alu2, `select public.aula_classes()`);
+ok(solCl?.some((c) => c.department === "en") && solCl?.some((c) => c.department === "es"), "el alumno de 6.º ve materias de Inglés y de Castellano");
+ok((await val(U.dir, `select jsonb_array_length(public.aula_student_accounts('J6A'))`)) === 1, "6.º grado aparece en Usuarios de alumnos");
+ok(!!(await as(U.dir, `select public.aula_link_student($1, $2)`, [BRUNO, U.otro])).error, "un alumno de 5.º grado NO puede tener usuario");
+await as(U.dir, `select public.aula_link_student($1, $2, false)`, [SOL, U.alu2]);
 ok((await val(U.alu, `select public.my_role()`)) === null, "para el resto de Nexo el alumno no tiene rol");
 ok((await val(U.alu, `select count(*)::int from students`)) === 0, "el alumno no ve la lista de alumnos");
 ok((await val(U.alu, `select count(*)::int from assessments`)) === 0, "el alumno no ve evaluaciones de Nexo");
