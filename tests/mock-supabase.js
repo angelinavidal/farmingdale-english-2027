@@ -70,6 +70,8 @@ const mockWait = (name = "") => { window.MOCK_REQS++; if (MOCK_LAT) window.MOCK_
   // 025: ?super=1 (con role=direccion) es el Super Administrador; ?off=familias,fam_msg arranca con secciones ocultas.
   const params = new URLSearchParams(location.search), off = (params.get("off") ?? "").split(",");
   const isSuper = params.get("super") === "1" && role === "direccion";
+  // ?depts=es: el docente de prueba tiene sus cursos en Castellano (Primaria 1A y 1B).
+  if (params.get("depts") === "es") T.course_access.filter((a) => a.user_id === "u-docente").forEach((a) => (a.department = "es"));
   // 029: algunos roles personalizados de ejemplo (todos los usuarios usan uno; 067 agrega la base Padres).
   T.custom_roles = [["cr-doc", "Docente", "docente"], ["cr-dir", "Direccion", "direccion"], ["cr-pad", "Padres", "familia"], ["cr-pre", "Preceptor", "preceptoria"]].map(([id, name, base_role]) => ({ id, name, base_role, sections: [], description: null }));
   T.app_sections = ["evaluaciones", "planificacion", "familias", "mensajes", "admin", "fam_msg", "fam_cal", "fam_asis", "fam_fam", "fam_inf", "fam_app", "fam_imp", "fam_cfg", "actos", "admisiones", "vacantes", "familias_es", "admin_es", "eval_es", "aula"].map((key) => ({ key, enabled: !off.includes(key) }));
