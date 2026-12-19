@@ -131,6 +131,7 @@
       const first = mine.find((c) => c.can_edit && Number(c.items)) ?? mine.find((c) => Number(c.pending)) ?? mine.find((c) => Number(c.items)) ?? mine.find((c) => c.can_edit) ?? mine[0];
       A.key = first ? keyOf(first) : null;
     }
+    if (staff() && role() !== "direccion") A.codeCourses ??= check(await sb.rpc("aula_code_courses")) ?? [];
     if (!staff()) A.student = cur()?.student_id ?? A.classes[0]?.student_id ?? null;
   }
   // Personal del colegio: tarjeta del inicio.
@@ -158,12 +159,13 @@
   async function renderPortal(host) {
     A.mode = "family"; A.host = () => host;
     await loadClasses(); render();
+    familyBox(host).catch(() => {});
   }
 
   function render() {
     const h = A.host();
     if (!h) return;
-    const tabs = staff() && role() === "direccion" ? `<nav class="au-tabs"><button data-atab="aula" class="${A.tab === "aula" ? "on" : ""}">Aulas</button><button data-atab="cuentas" class="${A.tab === "cuentas" ? "on" : ""}">Usuarios de alumnos</button></nav>` : "";
+    const tabs = staff() && (role() === "direccion" || A.codeCourses?.length) ? `<nav class="au-tabs"><button data-atab="aula" class="${A.tab === "aula" ? "on" : ""}">Aulas</button><button data-atab="cuentas" class="${A.tab === "cuentas" ? "on" : ""}">Usuarios de alumnos</button></nav>` : "";
     if (staff() && A.tab === "cuentas") { h.innerHTML = tabs + `<div id="au-acc"></div>`; bindTabs(h); return run(cuentas); }
     if (!A.classes.length) {
       h.innerHTML = tabs + `<div class="au-empty"><h2>Aula virtual</h2><p>${staff() ? "Todavía no tenés materias asignadas. Dirección te asigna los cursos en Usuarios y roles." : "Todavía no hay materias para mostrar."}</p></div>`;
@@ -483,62 +485,154 @@
   // ---------- usuarios de alumnos (Dirección) ----------
   const norm = (t) => String(t ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
   const newPass = () => { const w = "abcdefghjkmnpqrstuvwxyz23456789"; let p = ""; const r = crypto.getRandomValues(new Uint32Array(10)); for (const n of r) p += w[n % w.length]; return p; };
+  // ---------- usuarios de alumnos (092): sin listas de contraseñas ----------
+  const fmtCode = (c) => `${c.slice(0, 3)}-${c.slice(3)}`;
+  const VIA = { familia: "familia", clase: "en clase", codigo: "código", colegio: "colegio" };
+  const actUrl = () => location.origin + location.pathname.replace(/[^/]*$/, "");
+  async function fnCall(body) {
+    const { data, error } = await sb.functions.invoke("aula-activar", { body });
+    if (error) { const d = await error.context?.json?.().catch(() => null); throw new Error(d?.error || error.message); }
+    if (data?.error) throw new Error(data.error);
+    return data;
+  }
+  let codeTimer = null;
   async function cuentas() {
     const box = $("#au-acc");
-    const courses = S.courses.filter((c) => c.stage === "secundaria" || (c.stage === "primaria" && Number(c.level) === 6));
-    if (!courses.length) return (box.innerHTML = `<p class="au-muted">No hay cursos de 6.º grado ni de Secundaria a tu cargo.</p>`);
-    A.accCourse ??= courses[0].id;
+    clearInterval(codeTimer);
+    A.codeCourses ??= check(await sb.rpc("aula_code_courses")) ?? [];
+    const courses = A.codeCourses;
+    if (!courses.length) return (box.innerHTML = `<p class="au-muted">No tenés cursos de 6.º grado ni de Secundaria.</p>`);
+    if (!courses.some((c) => c.id === A.accCourse)) A.accCourse = courses[0].id;
     const list = check(await sb.rpc("aula_student_accounts", { p_course: A.accCourse })) ?? [];
-    const without = list.filter((s) => !s.user_id);
+    const without = list.filter((s) => !s.user_id).length;
     box.innerHTML = `<div class="au-acc">
-      <p class="au-muted">Tienen usuario propio los alumnos de 6.º grado y de Secundaria, y ven las materias de Inglés y de Castellano. En Jardín y de 1.º a 5.º grado la familia ve el aula y entrega desde el portal de padres. Cada alumno entra con su usuario y una contraseña provisoria que cambia al entrar.</p>
+      <p class="au-muted">Tienen usuario propio los alumnos de 6.º grado y de Secundaria. Nadie reparte contraseñas: <b>la familia</b> lo activa desde su portal, o el alumno lo activa <b>en clase</b> con el código del curso y su DNI. Si alguien se olvida la contraseña, dale un <b>código personal</b>.</p>
       <div class="au-row"><label>Curso <select id="ac-course">${courses.map((c) => `<option value="${c.id}" ${c.id === A.accCourse ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>
-        ${without.length ? `<button class="primary" id="ac-all">Crear usuarios para los ${without.length} que no tienen</button>` : ""}</div>
+        <span class="au-muted">${list.length - without} de ${list.length} activados</span>
+        ${without ? `<button class="primary" id="ac-class">Activar en clase</button>` : ""}</div>
       <table class="au-table"><thead><tr><th>Alumno</th><th>Usuario</th><th>Estado</th><th></th></tr></thead><tbody>
       ${list.map((s) => `<tr><td>${esc(s.student_name)}</td><td>${s.user_id ? esc(shownUser(s.email)) : "—"}</td>
-        <td>${!s.user_id ? '<span class="au-tag gray">Sin usuario</span>' : !s.active ? '<span class="au-tag bad">Desactivado</span>' : s.must_change_password ? '<span class="au-tag warn">Nunca entró</span>' : '<span class="au-tag ok">Activo</span>'}</td>
-        <td>${s.user_id ? `<button class="link" data-pw="${s.user_id}" data-n="${esc(s.student_name)}" data-u="${esc(shownUser(s.email))}">Nueva contraseña</button>` : `<button class="link" data-mk="${s.student_id}">Crear usuario</button>`}</td></tr>`).join("")}
+        <td>${!s.user_id ? '<span class="au-tag warn">Pendiente</span>' : !s.active ? '<span class="au-tag bad">Desactivado</span>' : `<span class="au-tag ok">Activo${s.via ? " · " + VIA[s.via] : ""}</span>`}</td>
+        <td><button class="link" data-code="${s.student_id}">${s.user_id ? "Nueva contraseña" : "Código personal"}</button></td></tr>`).join("")}
       </tbody></table></div>`;
     $("#ac-course").onchange = (e) => { A.accCourse = e.target.value; run(cuentas); };
-    const mk = async (s) => {
-      const [last, first] = s.student_name.split(", ");
-      let base = `${norm(first).slice(0, 20)}.${norm(last).slice(0, 20)}`, user = base, n = 1, r;
-      const pass = newPass();
-      for (;;) {
-        r = await adminCall({ action: "create", email: toLogin(user), password: pass, full_name: `${first} ${last}`, role: "alumno", student_id: s.student_id });
-        if (r?.error && /Ya existe/.test(r.error) && n < 9) { user = base + ++n; continue; }
-        break;
-      }
-      if (r?.error || !r?.ok) throw new Error(`${s.student_name}: ${r?.error ?? "no se pudo crear"}`);
-      return { name: s.student_name, user, pass };
-    };
-    const showCreds = (rows) => {
-      const course = courses.find((c) => c.id === A.accCourse)?.name ?? "";
-      const w = modal(`<h3>Usuarios de ${esc(course)}</h3><p class="au-muted">Anotalos o imprimilos ahora: las contraseñas no se vuelven a mostrar. Al entrar, cada alumno elige la suya.</p>
-        <table class="au-table" id="ac-print"><thead><tr><th>Alumno</th><th>Usuario</th><th>Contraseña provisoria</th></tr></thead><tbody>
-        ${rows.map((x) => `<tr><td>${esc(x.name)}</td><td><b>${esc(x.user)}</b></td><td><code>${esc(x.pass)}</code></td></tr>`).join("")}</tbody></table>
-        <p class="au-muted">Entran en ${esc(location.origin + location.pathname.replace(/[^/]*$/, ""))}</p>
-        <div class="au-foot"><button id="ac-pr">Imprimir</button><button class="primary" data-close>Listo</button></div>`, true);
-      $("#ac-pr", w).onclick = () => { const p = window.open("", "_blank"); p.document.write(`<title>Usuarios ${esc(course)}</title><style>body{font-family:system-ui;padding:20px}td,th{border:1px solid #ccc;padding:6px 10px;text-align:left}table{border-collapse:collapse}</style><h2>Aula virtual · ${esc(course)}</h2>${$("#ac-print", w).outerHTML}<p>Entrar en ${esc(location.origin + location.pathname.replace(/[^/]*$/, ""))} con el usuario y la contraseña. La primera vez se elige una contraseña nueva.</p>`); p.document.close(); p.print(); };
-    };
-    $$("[data-mk]", box).forEach((b) => (b.onclick = () => run(async () => { b.disabled = true; const s = list.find((x) => x.student_id === b.dataset.mk); showCreds([await mk(s)]); await cuentas(); })));
-    const all = $("#ac-all");
-    if (all) all.onclick = () => run(async () => {
-      if (!confirm(`¿Crear ${without.length} usuarios?`)) return;
-      all.disabled = true; const done = [], errs = [];
-      for (const [k, s] of without.entries()) { all.textContent = `Creando ${k + 1} de ${without.length}…`; try { done.push(await mk(s)); } catch (e) { errs.push(e.message); } }
-      if (done.length) showCreds(done);
-      if (errs.length) toast(errs.join(" · "), true);
-      await cuentas();
-    });
-    $$("[data-pw]", box).forEach((b) => (b.onclick = () => run(async () => {
-      if (!confirm(`¿Poner una contraseña provisoria nueva a ${b.dataset.n}?`)) return;
-      const pass = newPass();
-      const r = await adminCall({ action: "set_password", user_id: b.dataset.pw, password: pass });
-      if (r?.error) throw new Error(r.error);
-      showCreds([{ name: b.dataset.n, user: b.dataset.u, pass }]); await cuentas();
+    $$("[data-code]", box).forEach((b) => (b.onclick = () => run(async () => {
+      const r = check(await sb.rpc("aula_student_code", { p_student: b.dataset.code }));
+      personalCode(r);
     })));
+    const cl = $("#ac-class");
+    if (cl) cl.onclick = () => run(() => classCode());
   }
+  function personalCode(r) {
+    modal(`<h3>Código para ${esc(r.student_name)}</h3>
+      <p class="au-muted">Decíselo en persona (no lo publiques ni lo mandes al grupo). Sirve una sola vez y vence en 7 días.</p>
+      <div class="au-bigcode">${fmtCode(r.code)}</div>
+      <p>Entra en <b>${esc(actUrl())}</b>, toca <b>“Soy alumno: activar mi usuario”</b>, pone el código y ${r.has_user ? "elige una contraseña nueva" : "elige su contraseña"}.</p>
+      <div class="au-foot"><button class="primary" data-close>Listo</button></div>`);
+  }
+  async function classCode(fresh = false) {
+    const r = check(await sb.rpc("aula_course_code", { p_course: A.accCourse, p_new: fresh }));
+    const course = A.codeCourses.find((c) => c.id === A.accCourse)?.name ?? "";
+    const m = modal(`<div class="au-classcode">
+      <div class="au-muted">Activar alumnos · ${esc(course)}</div>
+      <p>Entrá a <b>${esc(actUrl())}</b> → <b>“Soy alumno: activar mi usuario”</b></p>
+      <div class="au-bigcode xl">${fmtCode(r.code)}</div>
+      <div class="au-muted" id="cc-left"></div>
+      <div class="au-cc-list" id="cc-list"></div>
+      <p class="au-muted">Cada alumno elige su nombre, confirma con su DNI y elige su contraseña. Cuando alguien se activa, su nombre se pone verde.</p>
+      <div class="au-foot"><button id="cc-new">Código nuevo</button><button class="primary" data-close>Terminar</button></div></div>`, true);
+    const end = new Date(r.expires_at);
+    const tick = async (load) => {
+      if (!document.body.contains(m)) { clearInterval(codeTimer); run(cuentas); return; }
+      const s = Math.max(0, Math.round((end - new Date()) / 1000));
+      $("#cc-left", m).textContent = s ? `Vence en ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : "Venció. Tocá “Código nuevo”.";
+      if (load) {
+        const list = check(await sb.rpc("aula_student_accounts", { p_course: A.accCourse })) ?? [];
+        $("#cc-list", m).innerHTML = `<div class="au-muted">${list.filter((x) => x.user_id).length} de ${list.length} activados</div>` +
+          list.map((x) => `<span class="${x.user_id ? "ok" : ""}">${esc(x.student_name)}</span>`).join("");
+      }
+    };
+    let k = 0; tick(true);
+    clearInterval(codeTimer); codeTimer = setInterval(() => tick(++k % 5 === 0), 1000);
+    $("#cc-new", m).onclick = () => { m.remove(); run(() => classCode(true)); };
+  }
+
+  // ---------- familia: activar el aula del hijo desde el portal ----------
+  async function familyBox(host) {
+    const kids = check(await sb.rpc("aula_family_children")) ?? [];
+    if (!kids.length) return;
+    const el = document.createElement("div");
+    el.className = "au-fam";
+    el.innerHTML = kids.map((k) => k.has_user
+      ? `<div class="au-famrow"><span>${ic("curso")} <b>${esc(k.first_name)}</b> entra al aula con el usuario <b>${esc(shownUser(k.email))}</b></span>
+          <button class="link" data-fpw="${k.student_id}">Ponerle una contraseña nueva</button></div>`
+      : `<div class="au-famrow todo"><span>${ic("curso")} <b>Activá el aula virtual de ${esc(k.first_name)}</b> · ${esc(k.course_name)}: todavía no tiene usuario.</span>
+          <span><button class="primary" data-fact="${k.student_id}">Activar</button> <button data-fcode="${k.student_id}">Que la elija ${esc(k.first_name)}</button></span></div>`).join("");
+    host.prepend(el);
+    const name = (id) => kids.find((k) => k.student_id === id)?.first_name ?? "";
+    const pw = (id, reset) => {
+      const m = modal(`<h3>${reset ? "Contraseña nueva para" : "Activar el aula de"} ${esc(name(id))}</h3>
+        <p class="au-muted">${reset ? "Elegí la contraseña nueva." : "El usuario se arma solo con su nombre y apellido. Elegí la contraseña con la que va a entrar."}</p>
+        <label class="au-f">Contraseña <input type="password" id="fp1" autocomplete="new-password" minlength="8"></label>
+        <label class="au-f">Repetila <input type="password" id="fp2" autocomplete="new-password"></label>
+        <small class="au-muted">Al menos 8 caracteres.</small><p class="msg" id="fp-msg"></p>
+        <div class="au-foot"><button data-close>Cancelar</button><button class="primary" id="fp-ok">${reset ? "Guardar" : "Activar"}</button></div>`);
+      $("#fp-ok", m).onclick = () => run(async () => {
+        const a = $("#fp1", m).value, b = $("#fp2", m).value;
+        if (a.length < 8) return ($("#fp-msg", m).textContent = "Tiene que tener al menos 8 caracteres.");
+        if (a !== b) return ($("#fp-msg", m).textContent = "Las dos contraseñas no coinciden.");
+        const r = await fnCall({ action: "family", student_id: id, password: a });
+        m.remove();
+        modal(`<h3>¡Listo!</h3><p>${esc(name(id))} entra a <b>${esc(actUrl())}</b> con:</p>
+          <div class="au-bigcode">${esc(r.user)}</div><p class="au-muted">y la contraseña que elegiste. Al entrar ve directamente su aula.</p>
+          <div class="au-foot"><button class="primary" data-close>Listo</button></div>`);
+        el.remove(); familyBox(host);
+      });
+    };
+    $$("[data-fact]", el).forEach((b) => (b.onclick = () => pw(b.dataset.fact, false)));
+    $$("[data-fpw]", el).forEach((b) => (b.onclick = () => pw(b.dataset.fpw, true)));
+    $$("[data-fcode]", el).forEach((b) => (b.onclick = () => run(async () => personalCode(check(await sb.rpc("aula_student_code", { p_student: b.dataset.fcode })))))); 
+  }
+
+  // ---------- alumno: activar con código (pantalla de ingreso) ----------
+  function activar(pre = "") {
+    const m = modal(`<h3>Activar mi usuario del aula</h3>
+      <div id="ac-step1"><label class="au-f">Código que te dio el docente o tu familia <input id="ac-code" value="${esc(pre)}" placeholder="K7P-42X" autocapitalize="characters" autocomplete="off" maxlength="8"></label>
+        <p class="msg" id="ac-msg1"></p><div class="au-foot"><button data-close>Cancelar</button><button class="primary" id="ac-go">Seguir</button></div></div>
+      <div id="ac-step2" hidden></div>`);
+    const code = () => $("#ac-code", m).value;
+    $("#ac-go", m).onclick = async () => {
+      const msg = $("#ac-msg1", m); msg.textContent = "";
+      try {
+        const r = await fnCall({ action: "check", code: code() });
+        $("#ac-step1", m).hidden = true;
+        const s2 = $("#ac-step2", m); s2.hidden = false;
+        s2.innerHTML = `<p class="au-muted">${esc(r.course ?? "")}</p>
+          ${r.kind === "curso" ? `<label class="au-f">¿Quién sos? <select id="ac-st"><option value="">Elegí tu nombre</option>${r.students.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("")}</select></label>
+            <label class="au-f">Tu DNI <input id="ac-dni" inputmode="numeric" autocomplete="off"></label>` : `<p>Hola, <b>${esc(r.student.name)}</b>. ${r.has_user ? "Elegí tu contraseña nueva." : "Elegí tu contraseña."}</p>`}
+          <label class="au-f">Contraseña <input type="password" id="ac-p1" autocomplete="new-password"></label>
+          <label class="au-f">Repetila <input type="password" id="ac-p2" autocomplete="new-password"></label>
+          <small class="au-muted">Al menos 8 caracteres. No se la digas a nadie.</small><p class="msg" id="ac-msg2"></p>
+          <div class="au-foot"><button data-close>Cancelar</button><button class="primary" id="ac-ok">Activar</button></div>`;
+        $("#ac-ok", m).onclick = async () => {
+          const msg2 = $("#ac-msg2", m); msg2.textContent = "";
+          const p1 = $("#ac-p1", m).value, p2 = $("#ac-p2", m).value;
+          if (r.kind === "curso" && !$("#ac-st", m).value) return (msg2.textContent = "Elegí tu nombre.");
+          if (p1.length < 8) return (msg2.textContent = "La contraseña tiene que tener al menos 8 caracteres.");
+          if (p1 !== p2) return (msg2.textContent = "Las dos contraseñas no coinciden.");
+          try {
+            const d = await fnCall({ action: "activate", code: code(), student_id: $("#ac-st", m)?.value, dni: $("#ac-dni", m)?.value, password: p1 });
+            m.querySelector(".au-modal").innerHTML = `<h3>¡Listo!</h3><p>Tu usuario es</p><div class="au-bigcode">${esc(d.user)}</div>
+              <p class="au-muted">Anotalo. Entrás con ese usuario y la contraseña que elegiste.</p>
+              <div class="au-foot"><button class="primary" id="ac-in">Entrar</button></div>`;
+            $("#ac-in", m).onclick = () => { m.remove(); const f = $("#login-form"); if (f) { f.email.value = d.user; f.password.value = p1; f.requestSubmit(); } };
+          } catch (e) { msg2.textContent = e.message; }
+        };
+      } catch (e) { msg.textContent = e.message; }
+    };
+  }
+  document.addEventListener("click", (e) => { if (e.target.closest("#aula-activar")) activar(); });
+  { const q = new URLSearchParams(location.search).get("activar"); if (q !== null) setTimeout(() => activar(q), 600); }
 
   // ---------- estilos ----------
   const css = document.createElement("style");
@@ -551,6 +645,13 @@
     .au-side{background:#fff;border:1px solid var(--line,#e3e6ea);border-radius:12px;padding:10px;position:sticky;top:10px;max-height:calc(100vh - 110px);overflow:auto}
     .au-group+.au-group{margin-top:8px}.au-gname{font-size:.78rem;font-weight:700;color:#6b7280;text-transform:uppercase;letter-spacing:.03em;padding:6px 8px}.au-gname small{font-weight:400;text-transform:none}
     .au-cls{display:flex;justify-content:space-between;align-items:center;width:100%;border:0;background:none;text-align:left;padding:7px 10px;border-radius:8px;font-size:.92rem}
+    .au-bigcode{font-size:2rem;font-weight:700;letter-spacing:.12em;text-align:center;color:#2f5f2e;background:#eef6ed;border-radius:12px;padding:14px;margin:12px 0}
+    .au-bigcode.xl{font-size:4.5rem;padding:18px}
+    .au-classcode{text-align:center}.au-cc-list{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:12px 0}
+    .au-cc-list span{background:#f1f3f2;border-radius:999px;padding:3px 10px;font-size:.85rem}.au-cc-list span.ok{background:#dcefd9;color:#27500A}.au-cc-list div{width:100%}
+    .au-fam{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+    .au-famrow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;border:1px solid #e3e6ea;border-radius:12px;padding:10px 14px;background:#fff}
+    .au-famrow.todo{border-color:#5E9F5C;background:#eef6ed}.au-famrow .au-ic{width:18px;height:18px;vertical-align:-3px;color:#3F7A3D}
     .au-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;margin:4px 0 10px}
     .au-csel{position:relative}
     .au-cbtn{display:flex;align-items:center;gap:10px;min-width:230px;border:1.5px solid #5E9F5C;background:#fff;border-radius:12px;padding:7px 12px;text-align:left}
@@ -636,5 +737,5 @@
   `;
   document.head.appendChild(css);
 
-  window.AULA = { enter, enterStudent, renderPortal };
+  window.AULA = { enter, enterStudent, renderPortal, activar };
 })();
