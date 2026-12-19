@@ -56,6 +56,9 @@
 
   window.MOCK_AULA = {
     rpc(f, a, ctx) {
+      const on = T.app_sections.find((x) => x.key === "aula")?.enabled !== false;
+      if (!on && f === "aula_me") return ok({ on: false, students: [] });
+      if (!on && f === "aula_classes") return ok([]);
       if (f === "aula_me") return ok({ on: true, students: myKids(ctx).map((s) => ({ id: s.id, name: `${s.first_name} ${s.last_name}`, course_id: s.course_id, course_name: C(s.course_id).name })) });
       if (f === "aula_classes") return ok(classes(ctx));
       if (f === "aula_term_of") { const m = Number(a.d.slice(5, 7)); return ok(m >= 3 && m <= 5 ? 1 : m >= 6 && m <= 8 ? 2 : 3); }

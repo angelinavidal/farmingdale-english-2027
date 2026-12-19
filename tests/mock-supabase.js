@@ -72,7 +72,7 @@ const mockWait = (name = "") => { window.MOCK_REQS++; if (MOCK_LAT) window.MOCK_
   const isSuper = params.get("super") === "1" && role === "direccion";
   // 029: algunos roles personalizados de ejemplo (todos los usuarios usan uno; 067 agrega la base Padres).
   T.custom_roles = [["cr-doc", "Docente", "docente"], ["cr-dir", "Direccion", "direccion"], ["cr-pad", "Padres", "familia"], ["cr-pre", "Preceptor", "preceptoria"]].map(([id, name, base_role]) => ({ id, name, base_role, sections: [], description: null }));
-  T.app_sections = ["evaluaciones", "planificacion", "familias", "mensajes", "admin", "fam_msg", "fam_cal", "fam_asis", "fam_fam", "fam_inf", "fam_app", "fam_imp", "fam_cfg", "actos", "admisiones", "vacantes", "familias_es", "admin_es", "eval_es"].map((key) => ({ key, enabled: !off.includes(key) }));
+  T.app_sections = ["evaluaciones", "planificacion", "familias", "mensajes", "admin", "fam_msg", "fam_cal", "fam_asis", "fam_fam", "fam_inf", "fam_app", "fam_imp", "fam_cfg", "actos", "admisiones", "vacantes", "familias_es", "admin_es", "eval_es", "aula"].map((key) => ({ key, enabled: !off.includes(key) }));
   // Notas de prueba (igual que supabase/demo/cargar_notas_demo.sql). Desactivar con ?demo=0
   if (new URLSearchParams(location.search).get("demo") !== "0") {
     const names = ["Prueba escrita", "Dictado", "Lección oral", "Trabajo de cierre de unidad"];

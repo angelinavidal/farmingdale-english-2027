@@ -551,6 +551,8 @@ async function enterSuper() {
   run(renderRoles);
 }
 
+// El Aula virtual se prende y apaga solo desde Super Administrador (para todos los roles): no va en los roles personalizados.
+const ROLE_SECTIONS = SECTION_LIST.filter(([k]) => k !== "aula");
 // ---------- Roles personalizados (029) ----------
 // El Super Administrador los crea; Dirección los asigna en Administrator.
 // Rol base = qué datos ve y cambia (las reglas de la base); secciones = qué pantallas ve (nunca más que su base).
@@ -574,7 +576,7 @@ async function renderRoles() {
   const [roles, users] = await Promise.all([loadCustomRoles(), fetchAll(() => sb.from("profiles").select("id, custom_role_id"))]);
   const count = {}; users.forEach((u) => u.custom_role_id && (count[u.custom_role_id] = (count[u.custom_role_id] ?? 0) + 1));
   // "Families & Attendance (Asistencia, Ajustes)": cada sección con las partes que incluye.
-  const secText = (keys) => SECTION_LIST.filter(([k]) => keys.includes(k)).map(([k, l, , subs]) => {
+  const secText = (keys) => ROLE_SECTIONS.filter(([k]) => keys.includes(k)).map(([k, l, , subs]) => {
     const in_ = (subs ?? []).filter(([sk]) => keys.includes(sk)).map(([, sl]) => sl);
     return esc(l) + (subs ? ` (${in_.length === subs.length ? "completa" : in_.length ? esc(in_.join(", ")) : "sin partes"})` : "");
   }).join(" · ");
@@ -597,7 +599,7 @@ async function renderRoles() {
 }
 function editRole(r) {
   const box = $("#role-editor");
-  const has = new Set(r?.sections ?? SECTION_LIST.flatMap(([k, , , subs]) => [k, ...(subs ?? []).map(([sk]) => sk)]));
+  const has = new Set(r?.sections ?? ROLE_SECTIONS.flatMap(([k, , , subs]) => [k, ...(subs ?? []).map(([sk]) => sk)]));
   const box1 = (k, label, hint) => `<label class="sec-row"><input type="checkbox" data-rsec="${k}" ${has.has(k) ? "checked" : ""}><span><b>${esc(label)}</b>${hint ? `<small>${esc(hint)}</small>` : ""}</span></label>`;
   box.innerHTML = `<div class="panel" style="margin-top:1rem">
     <h2>${r ? "Editar rol" : "Nuevo rol"}</h2>
@@ -609,14 +611,14 @@ function editRole(r) {
     <label>Descripción (opcional) <input id="r-desc" maxlength="200" value="${esc(r?.description ?? "")}"></label>
     <h3 style="margin:1rem 0 .2rem">Secciones que ve</h3>
     <p class="hint">Las que su rol base no permite aparecen grisadas: tildarlas no le daría acceso.</p>
-    <div id="r-secs">${SECTION_LIST.map(([k, label, hint, subs]) => box1(k, label, hint) + (subs ? `<div class="sec-subs">${subs.map(([sk, l]) => box1(sk, l)).join("")}</div>` : "")).join("")}</div>
+    <div id="r-secs">${ROLE_SECTIONS.map(([k, label, hint, subs]) => box1(k, label, hint) + (subs ? `<div class="sec-subs">${subs.map(([sk, l]) => box1(sk, l)).join("")}</div>` : "")).join("")}</div>
     <div class="toolbar"><button class="primary" id="r-save">${r ? "Guardar cambios" : "Crear rol"}</button><span class="spacer"></span><button id="r-close">Cerrar</button></div>
   </div>`;
   box.scrollIntoView({ behavior: "smooth" });
   const sync = () => {
     const base = $("#r-base").value, ok = roleSections(base);
     $("#r-base-hint").textContent = BASE_ROLE_HINT[base];
-    SECTION_LIST.forEach(([k, , , subs]) => {
+    ROLE_SECTIONS.forEach(([k, , , subs]) => {
       const parent = $(`[data-rsec="${k}"]`, box);
       [k, ...(subs ?? []).map(([sk]) => sk)].forEach((key) => {
         // Las pestañas de Families & Attendance también son las de Familias y Asistencia (Castellano).
