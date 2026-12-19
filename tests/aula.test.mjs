@@ -149,8 +149,9 @@ ok(!!(await as(U.doc, `select public.aula_grade($1,$2,8,'', 'corregida')`, [mid,
 ok(!(await as(U.doc, `select public.aula_grade($1,$2,8.5,'Muy bien','corregida')`, [tid, ANA])).error, "el docente corrige con 8,5");
 const aid = (await db.query(`select assessment_id::text a from aula_items where id=$1`, [tid])).rows[0]?.a;
 ok(!!aid, "se creó la evaluación en Nexo");
-const ass = (await as(U.dir, `select a.name, a.term, a.subject_id, a.course_id, s.score::float sc from assessments a join assessment_scores s on s.assessment_id=a.id where a.id=$1 and s.student_id=$2`, [aid, ANA])).rows?.[0];
+const ass = (await as(U.dir, `select a.name, a.term, a.subject_id, a.course_id, a.source, s.score::float sc from assessments a join assessment_scores s on s.assessment_id=a.id where a.id=$1 and s.student_id=$2`, [aid, ANA])).rows?.[0];
 ok(ass?.name === "TP Roma" && ass.term === 2 && ass.subject_id === SUBJ_EN && ass.sc === 8.5, "la nota 8,5 está en Evaluación y Seguimiento (TP Roma, 2.º trimestre)");
+ok(ass?.source === "aula", "la evaluación queda marcada como del aula virtual (091)");
 ok(Number(await val(U.dir, `select score from term_grades where student_id=$1 and subject_id=$2 and term=2`, [ANA, SUBJ_EN])) === 8.5, "y cuenta para la nota trimestral");
 ok(!!(await as(U.alu, `select public.aula_submit($1,$2,'cambio',null)`, [tid, ANA])).error, "corregida: Ana ya no puede cambiar la entrega");
 const mine = (await val(U.alu, `select public.aula_items_of('S1A',$1,$2)`, [SUBJ_EN, ANA])).find((i) => i.id === tid).mine;
