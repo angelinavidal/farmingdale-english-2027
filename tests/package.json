@@ -2,6 +2,6 @@
   "name": "farmingdale-tests",
   "private": true,
   "type": "module",
-  "scripts": { "test": "node permisos.test.mjs .. && node horarios.test.mjs .." },
+  "scripts": { "test": "node permisos.test.mjs .. && node horarios.test.mjs .. && node aula.test.mjs .." },
   "devDependencies": { "@electric-sql/pglite": "0.2.17" }
 }

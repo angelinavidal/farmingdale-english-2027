@@ -33,6 +33,7 @@ const mockWait = (name = "") => { window.MOCK_REQS++; if (MOCK_LAT) window.MOCK_
       { id: "u-impresion", email: "impresion@farmingdale.test", full_name: "Impresión Prueba", role: "impresion", active: true },
       { id: "u-preceptoria", email: "preceptoria@farmingdale.test", full_name: "Preceptoría Prueba", role: "preceptoria", active: true },
       { id: "u-familia", email: "familia@farmingdale.test", full_name: "Familia Prueba", role: "familia", active: true },
+      { id: "u-alumno", email: "ana.perez@usuarios.farmingdale.invalid", full_name: "Ana Pérez", role: "alumno", active: true },
     ],
     staff_records: [],
     staff_documents: [],
@@ -71,7 +72,7 @@ const mockWait = (name = "") => { window.MOCK_REQS++; if (MOCK_LAT) window.MOCK_
   const isSuper = params.get("super") === "1" && role === "direccion";
   // 029: algunos roles personalizados de ejemplo (todos los usuarios usan uno; 067 agrega la base Padres).
   T.custom_roles = [["cr-doc", "Docente", "docente"], ["cr-dir", "Direccion", "direccion"], ["cr-pad", "Padres", "familia"], ["cr-pre", "Preceptor", "preceptoria"]].map(([id, name, base_role]) => ({ id, name, base_role, sections: [], description: null }));
-  T.app_sections = ["evaluaciones", "planificacion", "familias", "mensajes", "admin", "fam_msg", "fam_cal", "fam_asis", "fam_fam", "fam_inf", "fam_app", "fam_imp", "fam_cfg", "actos", "admisiones", "vacantes", "familias_es", "admin_es", "eval_es"].map((key) => ({ key, enabled: !off.includes(key) }));
+  T.app_sections = ["evaluaciones", "planificacion", "familias", "mensajes", "admin", "fam_msg", "fam_cal", "fam_asis", "fam_fam", "fam_inf", "fam_app", "fam_imp", "fam_cfg", "actos", "admisiones", "vacantes", "familias_es", "admin_es", "eval_es", "aula"].map((key) => ({ key, enabled: !off.includes(key) }));
   // Notas de prueba (igual que supabase/demo/cargar_notas_demo.sql). Desactivar con ?demo=0
   if (new URLSearchParams(location.search).get("demo") !== "0") {
     const names = ["Prueba escrita", "Dictado", "Lección oral", "Trabajo de cierre de unidad"];
@@ -414,7 +415,7 @@ const mockWait = (name = "") => { window.MOCK_REQS++; if (MOCK_LAT) window.MOCK_
         resetPasswordForEmail: async () => ({}), updateUser: async () => ({}),
         verifyOtp: async () => ({ data: { session: fullSession }, error: null }),
       },
-      rpc: async (f, args = {}) => (await mockWait(f + "()"), 0) || f.startsWith("act_") && window.MOCK_ACTOS ? window.MOCK_ACTOS.rpc(f, args, CTX) : f.startsWith("hor_") && window.MOCK_HOR ? window.MOCK_HOR.rpc(f, args, CTX) : f === "is_super" ? { data: isSuper, error: null } : f === "hidden_users" ? { data: isSuper ? [] : (window.MOCK_HIDDEN ?? []), error: null } : f === "audit_feed" ? { data: auditFeed(args), error: null }
+      rpc: async (f, args = {}) => (await mockWait(f + "()"), 0) || f.startsWith("act_") && window.MOCK_ACTOS ? window.MOCK_ACTOS.rpc(f, args, CTX) : f.startsWith("hor_") && window.MOCK_HOR ? window.MOCK_HOR.rpc(f, args, CTX) : f.startsWith("aula_") && window.MOCK_AULA ? window.MOCK_AULA.rpc(f, args, CTX) : f === "is_super" ? { data: isSuper, error: null } : f === "hidden_users" ? { data: isSuper ? [] : (window.MOCK_HIDDEN ?? []), error: null } : f === "audit_feed" ? { data: auditFeed(args), error: null }
         : f === "course_teachers" ? { data: T.course_access.filter((a) => a.course_id === args.p_course).map((a) => { const p = T.profiles.find((x) => x.id === a.user_id) ?? {}; return { user_id: a.user_id, full_name: p.full_name, email: p.email, department: a.department ?? "en", can_edit: a.can_edit }; }), error: null }
         : f === "staff_legajo" ? { data: {
             courses: T.course_access.filter((a) => a.user_id === args.p_user).map((a) => ({ course_id: a.course_id, name: (T.courses ?? []).find((c) => c.id === a.course_id)?.name, department: a.department ?? "en", can_edit: a.can_edit, since: "2026-03-01T12:00:00Z" })),
@@ -429,6 +430,7 @@ const mockWait = (name = "") => { window.MOCK_REQS++; if (MOCK_LAT) window.MOCK_
           if (T.profiles.some((p) => p.email === body.email)) return { data: { error: "Ya existe un usuario con ese email" }, error: null };
           const id = uuid(); T.profiles.push({ id, email: body.email, full_name: body.full_name || null, role: body.role, active: true, must_change_password: true });
           let linked = 0;
+          if (body.role === "alumno" && window.MOCK_AULA) { window.MOCK_AULA.link(body.student_id, id); linked = 1; }
           if (body.role === "familia" && body.guardian_id) (T["familias.guardians"] ?? []).filter((g) => g.id === body.guardian_id && !g.user_id).forEach((g) => { g.user_id = id; linked++; });
           else if (body.role === "familia") (T["familias.guardians"] ?? []).filter((g) => (g.email ?? "").toLowerCase() === body.email).forEach((g) => { g.user_id ??= id; linked++; });
           return { data: { ok: true, user_id: id, linked }, error: null };

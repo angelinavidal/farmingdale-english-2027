@@ -128,6 +128,13 @@
           <span class="hub-tags"><span>Eventos</span><span>Mantenimiento</span><span>Familias</span></span>
           <span class="hub-card-go">Entrar <span class="hub-arrow">→</span></span>
         </button>
+        <button class="hub-card" data-enter="aula" hidden style="--c:#5E9F5C;--c-soft:#e7f1e6">
+          <span class="hub-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c3 2 9 2 12 0v-5"/><path d="M22 9v6"/></svg></span>
+          <span class="hub-card-title">Aula virtual</span>
+          <span class="hub-card-text">Materiales, tareas y evaluaciones por materia; entregas, corrección y notas.</span>
+          <span class="hub-tags"><span>Materiales</span><span>Tareas</span><span>Entregas</span></span>
+          <span class="hub-card-go">Entrar <span class="hub-arrow">→</span></span>
+        </button>
         <button class="hub-card" data-enter="horarios" hidden style="--c:#2a7a8c;--c-soft:#e3f2f5">
           <span class="hub-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9h18M9 9v11M15 9v11" /></svg></span>
           <span class="hub-card-title">Horarios</span>
@@ -308,6 +315,18 @@
     <main id="disc-main"></main>
   </div>
 
+  <!-- Aula virtual (089): personal del colegio y alumnos de Secundaria -->
+  <div id="view-aula" hidden>
+    <header class="topbar">
+      <button class="ghost" data-go="hub" id="aula-back">← Inicio</button>
+      <div class="brand-sm"><span class="crest-badge"><img src="img/escudo.png" alt=""></span><span class="brand-sep" aria-hidden="true"></span><span class="nexo-brand"><img src="img/nexo-isotipo-blanco.svg" alt=""><span>nexo</span></span><span class="brand-name">Aula virtual</span></div>
+      <div class="spacer"></div>
+      <div class="who"><span id="aula-who-name"></span> <span id="aula-who-role" class="pill"></span></div>
+      <button class="logout ghost">Salir</button>
+    </header>
+    <main id="aula-main"></main>
+  </div>
+
   <!-- Horarios (074) -->
   <div id="view-hor" hidden>
     <header class="topbar">
@@ -347,6 +366,7 @@
       <button data-ptab="inicio" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v9H5v-9" /></svg>Inicio</button>
       <button data-ptab="mensajes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z" /></svg>Mensajes<span class="pt-badge" id="pt-unread" hidden></span></button>
       <button data-ptab="publicaciones"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M7 8h10M7 12h10M7 16h6" /></svg>Noticias</button>
+      <button data-ptab="aula"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9l10-5 10 5-10 5z" /><path d="M6 11v5c3 2 9 2 12 0v-5" /><path d="M22 9v6" /></svg>Aula</button>
       <button data-ptab="calendario"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4M8 14h2M14 14h2" /></svg>Calendario</button>
       <button data-ptab="informes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM14 3v5h5" /></svg>Informes</button>
       <button data-ptab="notas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3" /></svg>Notas</button>
@@ -398,6 +418,7 @@
   <script src="ficha-persona.js"></script>
   <script src="actos.js"></script>
   <script src="horarios.js"></script>
+  <script src="aula.js"></script>
   <script src="disciplina.js"></script>
   <script src="reuniones.js"></script>
   <script src="plandia.js"></script>
