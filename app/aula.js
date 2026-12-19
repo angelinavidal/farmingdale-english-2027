@@ -165,7 +165,9 @@
   function render() {
     const h = A.host();
     if (!h) return;
-    const tabs = staff() && (role() === "direccion" || A.codeCourses?.length) ? `<nav class="au-tabs"><button data-atab="aula" class="${A.tab === "aula" ? "on" : ""}">Aulas</button><button data-atab="cuentas" class="${A.tab === "cuentas" ? "on" : ""}">Usuarios de alumnos</button></nav>` : "";
+    const accTab = role() === "direccion" || A.codeCourses?.length;
+    const tabs = staff() ? `<nav class="au-tabs"><button data-atab="aula" class="${A.tab === "aula" ? "on" : ""}">Aulas</button>${accTab ? `<button data-atab="cuentas" class="${A.tab === "cuentas" ? "on" : ""}">Usuarios de alumnos</button>` : ""}<button data-atab="ayuda" class="${A.tab === "ayuda" ? "on" : ""}">Ayuda</button></nav>` : "";
+    if (staff() && A.tab === "ayuda") { h.innerHTML = tabs + ayuda(); bindTabs(h); return; }
     if (staff() && A.tab === "cuentas") { h.innerHTML = tabs + `<div id="au-acc"></div>`; bindTabs(h); return run(cuentas); }
     if (!A.classes.length) {
       h.innerHTML = tabs + `<div class="au-empty"><h2>Aula virtual</h2><p>${staff() ? "Todavía no tenés materias asignadas. Dirección te asigna los cursos en Usuarios y roles." : "Todavía no hay materias para mostrar."}</p></div>`;
@@ -238,6 +240,14 @@
   function recents() { try { return JSON.parse(localStorage.getItem(RK())) ?? []; } catch { return []; } }
   function remember(k) { try { localStorage.setItem(RK(), JSON.stringify([k, ...recents().filter((x) => x !== k)].slice(0, 5))); } catch {} }
   document.addEventListener("click", () => { const p = $("#au-cpop"); if (p) p.hidden = true; });
+  // ---------- ayuda: el manual de uso ilustrado ----------
+  function ayuda() {
+    return `<div class="toolbar" style="margin:.8rem 0"><div><h2 style="margin:0">Manual de uso del Aula virtual</h2>
+        <span class="hint">Paso a paso, con pantallas de ejemplo.</span></div><div class="spacer"></div>
+        <a href="manual_aula.pdf" download="Manual Aula virtual.pdf"><button>Descargar PDF</button></a>
+        <a href="manual_aula.html" target="_blank" rel="noopener"><button>Abrir en otra pestaña</button></a></div>
+      <iframe src="manual_aula.html" title="Manual del Aula virtual" style="width:100%;height:calc(100vh - 260px);min-height:560px;border:1px solid var(--line);border-radius:12px;background:#e9ecef"></iframe>`;
+  }
   function bindTabs(h) { $$("[data-atab]", h).forEach((b) => (b.onclick = () => { A.tab = b.dataset.atab; render(); })); }
 
   // ---------- contenidos de un aula ----------

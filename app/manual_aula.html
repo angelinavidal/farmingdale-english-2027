@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Aula virtual · Manual de uso · Nexo</title>
+<style>
+  @page { size: A4; margin: 0; }
+  * { box-sizing: border-box; }
+  :root { --t: #5E9F5C; --t2: #3F7A3D; --tl: #eef6ed; --gold: #F59E0B; --red: #c8102e; --ink: #1b2a3a; --mut: #667385; --line: #dfe5ea; }
+  body { margin: 0; font-family: Inter, -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif; color: var(--ink); font-size: 10.5pt; line-height: 1.42; -webkit-print-color-adjust: exact; print-color-adjust: exact; background: #e9ecef; }
+  .page { width: 210mm; height: 297mm; padding: 13mm 14mm 16mm; position: relative; overflow: hidden; background: #fff; margin: 0 auto 6mm; page-break-after: always; break-after: page; }
+  @media print { body { background: #fff; } .page { margin: 0; } }
+  .page:last-child { page-break-after: auto; break-after: auto; }
+  h1, h2, h3 { margin: 0; letter-spacing: -.2pt; }
+  p { margin: 0 0 2.5mm; }
+  .ph { display: flex; align-items: center; gap: 4mm; margin-bottom: 5mm; }
+  .ph .n { width: 13mm; height: 13mm; border-radius: 3.5mm; background: var(--t); color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 17pt; flex: none; }
+  .ph h2 { font-size: 20pt; color: var(--t2); }
+  .ph p { margin: .6mm 0 0; color: var(--mut); font-size: 10.5pt; }
+  .who { display: inline-block; font-size: 8.5pt; font-weight: 700; padding: .6mm 2.5mm; border-radius: 99px; background: var(--tl); color: var(--t2); margin-left: 2mm; vertical-align: middle; }
+  .foot { position: absolute; left: 14mm; right: 14mm; bottom: 8mm; display: flex; justify-content: space-between; color: var(--mut); font-size: 8.5pt; border-top: 1px solid var(--line); padding-top: 2.5mm; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; }
+  .cols3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4mm; }
+  .cols.r { grid-template-columns: 1.3fr 1fr; }
+  .box { border: 1px solid var(--line); border-radius: 4mm; padding: 4mm 4.5mm; background: #fff; }
+  .box h3 { font-size: 12pt; color: var(--t2); margin-bottom: 2mm; }
+  .tip { background: #fff8e8; border: 1px solid #f6dfa5; border-radius: 3.5mm; padding: 3mm 4mm; font-size: 9.8pt; margin-top: 4mm; }
+  .tip b:first-child { color: #9a6a00; }
+  .note { background: var(--tl); border-radius: 3.5mm; padding: 3mm 4mm; font-size: 9.8pt; color: var(--t2); margin-top: 4mm; }
+  ol.st { margin: 0; padding: 0; list-style: none; counter-reset: s; }
+  ol.st li { counter-increment: s; position: relative; padding: 0 0 2.6mm 9mm; }
+  ol.st li::before { content: counter(s); position: absolute; left: 0; top: -.3mm; width: 6mm; height: 6mm; border-radius: 50%; background: var(--t); color: #fff; font-weight: 700; font-size: 9pt; display: grid; place-items: center; }
+  ul.dots { margin: 0; padding-left: 4.5mm; } ul.dots li { margin-bottom: 1.6mm; }
+  .k { display: inline-block; border: 1px solid #c9d2da; border-radius: 1.6mm; padding: 0 1.8mm; font-size: 9pt; background: #f7f9fb; white-space: nowrap; }
+  .k.p { background: var(--t); color: #fff; border-color: var(--t); }
+  .shot { position: relative; border: 1.5px solid #c9d2da; border-radius: 3mm; overflow: hidden; box-shadow: 0 1.5mm 4mm rgba(15,40,60,.08); background: #fff; }
+  .shot img { display: block; width: 100%; }
+  .shot .cap { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(27,42,58,.78); color: #fff; font-size: 8.2pt; padding: 1.2mm 3mm; }
+  .phone { border: 2.5mm solid #1b2a3a; border-radius: 7mm; overflow: hidden; box-shadow: 0 1.5mm 4mm rgba(15,40,60,.15); }
+  .phone img { display: block; width: 100%; }
+  .pin { position: absolute; width: 7mm; height: 7mm; border-radius: 50%; background: var(--gold); color: #fff; font-weight: 800; font-size: 10pt; display: grid; place-items: center; border: .6mm solid #fff; box-shadow: 0 .5mm 1.5mm rgba(0,0,0,.3); transform: translate(-50%, -50%); }
+  .legend { display: grid; grid-template-columns: 1fr 1fr; gap: 2mm 6mm; margin-top: 4mm; }
+  .legend div { display: flex; gap: 2.5mm; align-items: flex-start; font-size: 9.8pt; }
+  .legend b.p { flex: none; width: 6mm; height: 6mm; border-radius: 50%; background: var(--gold); color: #fff; display: grid; place-items: center; font-size: 9pt; }
+  table.t { border-collapse: collapse; width: 100%; font-size: 9.8pt; }
+  table.t th, table.t td { border: 1px solid var(--line); padding: 2mm 2.5mm; text-align: left; vertical-align: top; }
+  table.t th { background: #f4f7f4; color: var(--t2); }
+  .tag { display: inline-block; border-radius: 99px; padding: 0 2.2mm; font-size: 8.6pt; font-weight: 600; }
+  .tag.g { background: #e5e9ed; color: #4b5563; } .tag.w { background: #fdf0d2; color: #8a5a00; } .tag.o { background: #dcefd9; color: #27500A; } .tag.b { background: #fde2e2; color: #a32d2d; }
+  .kind { border-radius: 4mm; padding: 4mm; border: 1px solid var(--line); }
+  .kind .ic { font-size: 16pt; } .kind h3 { font-size: 12pt; margin: 1.5mm 0; color: var(--t2); }
+  .flow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4mm; }
+  .flow .f { border: 1.5px solid var(--t); border-radius: 4mm; padding: 4mm; background: var(--tl); }
+  .flow .f h3 { font-size: 11.5pt; color: var(--t2); margin-bottom: 1.5mm; }
+  .flow .f .big { font-size: 20pt; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; }
+  .cover { padding: 0; background: linear-gradient(165deg, #2f5f2e 0%, #5E9F5C 46%, #ffffff 46.2%); }
+  .cover .top { color: #fff; padding: 20mm 18mm 0; }
+  .cover .brand { display: flex; align-items: center; gap: 3mm; font-weight: 700; font-size: 13pt; opacity: .95; }
+  .cover .brand .lg { width: 9mm; height: 9mm; border-radius: 2.5mm; background: #fff; color: var(--t2); display: grid; place-items: center; font-weight: 900; }
+  .cover h1 { font-size: 40pt; margin: 12mm 0 3mm; letter-spacing: -.8pt; }
+  .cover .lead { font-size: 14pt; max-width: 160mm; opacity: .95; }
+  .cover .hero { margin: 10mm 18mm 0; }
+  .roles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4mm; margin: 8mm 18mm 0; }
+  .role { border: 1.5px solid var(--line); border-radius: 4mm; padding: 4mm; }
+  .role h3 { font-size: 11.5pt; color: var(--t2); margin-bottom: 1.5mm; }
+  .role p { color: var(--mut); margin: 0 0 1.5mm; font-size: 9.4pt; }
+  .toc { margin: 6mm 18mm 0; display: grid; grid-template-columns: 1fr 1fr; gap: 1mm 8mm; font-size: 9.6pt; color: var(--mut); }
+  .toc span b { color: var(--t2); display: inline-block; width: 7mm; }
+  .faq h3 { font-size: 11pt; color: var(--t2); margin: 0 0 1mm; }
+  .faq > div { border-bottom: 1px solid var(--line); padding: 2.6mm 0; }
+  .faq p { margin: 0; }
+  .cover .hero .shot { height: 92mm; } .cover .hero img { height: 100%; object-fit: cover; object-position: top left; }
+  .narrow { max-width: 140mm; margin: 0 auto; }
+</style>
+</head>
+<body>
+
+<!-- 1. PORTADA -->
+<section class="page cover">
+  <div class="top">
+    <div class="brand"><img src="manual_aula/nexo-isotipo-blanco.svg" style="height:11mm"><span style="font-size:24pt;font-weight:800;letter-spacing:-.5pt">nexo</span><span style="opacity:.85;font-weight:500;margin-left:2mm">Gestión escolar</span><span style="margin-left:auto;display:flex;align-items:center;gap:2mm"><img src="manual_aula/escudo.png" style="height:9mm">Farmingdale College</span></div>
+    <h1>Aula virtual</h1>
+    <p class="lead">Manual de uso completo: publicar materiales, tareas y evaluaciones, corregir, activar a los alumnos y seguir todo desde la computadora o el celular.</p>
+  </div>
+  <div class="hero"><div class="shot"><img src="manual_aula/d-main.jpg"></div></div>
+  <div class="roles">
+    <div class="role"><h3>Docentes</h3><p>Publican, reciben entregas y corrigen. Dan códigos a sus alumnos.</p><p><b>Págs. 3 a 10</b></p></div>
+    <div class="role"><h3>Dirección</h3><p>Ve todas las aulas de su nivel y gestiona los usuarios.</p><p><b>Págs. 2, 9 y 10</b></p></div>
+    <div class="role"><h3>Alumnos</h3><p>6.º grado y Secundaria: activan su usuario y entregan.</p><p><b>Págs. 10 y 12</b></p></div>
+    <div class="role"><h3>Familias</h3><p>Ven el aula desde el portal y activan el usuario de sus hijos.</p><p><b>Pág. 11</b></p></div>
+  </div>
+  <div class="toc">
+    <span><b>2</b>Qué es y quién lo usa</span><span><b>8</b>Las notas en Evaluación y Seguimiento</span>
+    <span><b>3</b>Elegir curso y materia</span><span><b>9</b>Usuarios de alumnos: los 3 caminos</span>
+    <span><b>4</b>Publicar contenido</span><span><b>10</b>Activar en clase y códigos personales</span>
+    <span><b>5</b>Opciones al publicar</span><span><b>11</b>La familia</span>
+    <span><b>6</b>Desde el celular, con la cámara</span><span><b>12</b>El alumno</span>
+    <span><b>7</b>Entregas y corrección</span><span><b>13</b>Preguntas frecuentes</span>
+  </div>
+  <div class="foot" style="left:18mm;right:18mm"><span>Nexo · Aula virtual</span><span>Diciembre 2026</span></div>
+</section>
+
+<!-- 2. QUÉ ES -->
+<section class="page">
+  <div class="ph"><div class="n">2</div><div><h2>Qué es y quién lo usa</h2><p>Un aula por cada materia de cada curso, en Inglés y en Castellano.</p></div></div>
+  <div class="cols3">
+    <div class="kind" style="background:#f2f6fb"><div class="ic">📄</div><h3>Material</h3><p>Textos, links, videos, fotos del pizarrón, archivos. Solo para leer: no se entrega.</p></div>
+    <div class="kind" style="background:#eef6ed"><div class="ic">✅</div><h3>Tarea</h3><p>El alumno entrega texto o archivos. Puede tener fecha de entrega y, si querés, nota.</p></div>
+    <div class="kind" style="background:#fdf3ea"><div class="ic">📊</div><h3>Evaluación</h3><p>Igual que una tarea, pensada para calificar. La nota pasa sola a Evaluación y Seguimiento.</p></div>
+  </div>
+  <h3 style="margin:7mm 0 3mm;color:var(--t2);font-size:13pt">¿Quién entra y cómo?</h3>
+  <table class="t">
+    <tr><th style="width:32%">Nivel</th><th>Quién usa el aula</th><th style="width:30%">Cómo entra</th></tr>
+    <tr><td>Jardín y 1.º a 5.º grado</td><td>La <b>familia</b>: ve los contenidos y entrega por su hijo.</td><td>Portal de padres → pestaña <span class="k">Aula</span></td></tr>
+    <tr><td><b>6.º grado y toda la Secundaria</b></td><td>El <b>alumno</b>, con usuario propio. La familia también lo ve desde el portal.</td><td>Su usuario (ver pág. 9) → entra directo al aula</td></tr>
+    <tr><td>Docentes</td><td>Las materias de los cursos que tienen asignados.</td><td>Menú → <span class="k">Aula virtual</span></td></tr>
+    <tr><td>Dirección</td><td>Todas las aulas de su nivel (puede leer y gestionar usuarios).</td><td>Menú → <span class="k">Aula virtual</span></td></tr>
+  </table>
+  <div class="cols" style="margin-top:6mm">
+    <div class="box"><h3>Inglés y Castellano</h3><p>Nexo sabe que <b>Senior 1A</b> (Inglés) es el mismo curso que <b>Secundaria 1A</b> (Castellano), y <b>Junior 1A</b> el mismo que <b>Primaria 1A</b>. Cada aula muestra las materias del idioma elegido. Cada usuario arranca en el idioma de su perfil; para cambiar se usa el botón <span class="k">Inglés</span> <span class="k">Castellano</span>.</p></div>
+    <div class="box"><h3>Encender y apagar</h3><p>El aula virtual se enciende o se apaga desde <b>Super Administrador → Secciones</b>. Apagada, desaparece del menú, del inicio y del portal sin dejar espacios vacíos; los alumnos ven "no disponible por el momento". Nada se borra.</p></div>
+  </div>
+  <div class="note"><b>Todo queda guardado:</b> contenidos, entregas, devoluciones y notas. Las notas de tareas y evaluaciones calificables pasan a Evaluación y Seguimiento con la etiqueta <span class="tag o">Aula virtual</span>.</div>
+  <div class="foot"><span>Nexo · Aula virtual</span><span>2</span></div>
+</section>
+
+<!-- 3. ELEGIR CURSO Y MATERIA -->
+<section class="page">
+  <div class="ph"><div class="n">3</div><div><h2>Elegir curso y materia <span class="who">Docentes y Dirección</span></h2><p>Arriba elegís el curso; las materias aparecen como pestañas.</p></div></div>
+  <div class="shot" style="position:relative">
+    <img src="manual_aula/d-main.jpg">
+    <span class="pin" style="left:5.5%;top:19%">1</span>
+    <span class="pin" style="left:25%;top:16%">2</span>
+    <span class="pin" style="left:33%;top:21%">3</span>
+    <span class="pin" style="left:99%;top:30%">4</span>
+    <span class="pin" style="left:46%;top:37%">5</span>
+    <span class="pin" style="left:48%;top:45%">6</span>
+    <span class="pin" style="left:83%;top:46%">7</span>
+  </div>
+  <div class="legend">
+    <div><b class="p">1</b><span><b>Curso.</b> Tocalo para cambiar de curso (ver abajo).</span></div>
+    <div><b class="p">2</b><span><b>Número rojo:</b> entregas por corregir en ese curso o materia.</span></div>
+    <div><b class="p">3</b><span><b>Pestañas de materias</b> del curso. En el celular se deslizan con el dedo.</span></div>
+    <div><b class="p">4</b><span><b>+ Contenido nuevo:</b> material, tarea o evaluación (pág. 4).</span></div>
+    <div><b class="p">5</b><span><b>Filtros:</b> Todo, Materiales, Tareas, Evaluaciones y Favoritos.</span></div>
+    <div><b class="p">6</b><span><b>Cada publicación</b> con su estado: entregaron, por corregir, programada, con nota.</span></div>
+    <div><b class="p">7</b><span><b>☆ favorito · ✎ editar · 🗑 borrar.</b> Tocá la tarjeta para abrirla.</span></div>
+  </div>
+  <div class="cols r" style="margin-top:5mm;align-items:start">
+    <div class="shot"><img src="manual_aula/d-selector.jpg"></div>
+    <div>
+      <h3 style="color:var(--t2);font-size:12pt;margin-bottom:2mm">El selector de curso</h3>
+      <ul class="dots">
+        <li><b>Buscar curso:</b> escribí "2A" o "Senior" y se filtra.</li>
+        <li><b>Mis cursos</b> aparecen primero; Dirección ve después el resto, agrupado por nivel.</li>
+        <li>Al cambiar de curso se abre la materia con más pendientes.</li>
+        <li><b>Recientes:</b> al lado, atajos a los últimos cursos y materias que abriste.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><span>Nexo · Aula virtual</span><span>3</span></div>
+</section>
+
+<!-- 4. PUBLICAR -->
+<section class="page">
+  <div class="ph"><div class="n">4</div><div><h2>Publicar contenido <span class="who">Docentes</span></h2><p>Tres pasos: elegir el tipo, escribir y publicar.</p></div></div>
+  <div class="cols" style="align-items:start">
+    <div class="shot"><img src="manual_aula/d-nuevo.jpg"></div>
+    <ol class="st">
+      <li>En la materia, tocá <span class="k p">+ Contenido nuevo</span>.</li>
+      <li>Elegí <b>Material</b>, <b>Tarea</b> o <b>Evaluación</b>.</li>
+      <li>Escribí el <b>título</b> y el <b>texto</b>. Los links (YouTube, Google Drive) se pueden tocar.</li>
+      <li>Agregá <b>adjuntos</b>: arrastralos o tocá "elegilos". Hasta 10 archivos de 20 MB.</li>
+      <li>Tocá <span class="k p">Publicar</span>, o <span class="k">Guardar borrador</span> para terminarlo después.</li>
+    </ol>
+  </div>
+  <div class="shot narrow" style="margin-top:5mm"><img src="manual_aula/d-editor.jpg"></div>
+  <div class="tip"><b>Tip:</b> para videos o archivos muy pesados, subilos a Google Drive y pegá el link en el texto. Los botones <b>Cancelar</b> y <b>Publicar</b> quedan siempre visibles abajo, aunque bajes en la ventana.</div>
+  <div class="foot"><span>Nexo · Aula virtual</span><span>4</span></div>
+</section>
+
+<!-- 5. OPCIONES -->
+<section class="page">
+  <div class="ph"><div class="n">5</div><div><h2>Opciones al publicar <span class="who">Docentes</span></h2><p>Para quién, cuándo, hasta cuándo y si lleva nota.</p></div></div>
+  <div class="shot narrow"><img src="manual_aula/d-editor2.jpg"></div>
+  <div class="grid2" style="margin-top:5mm">
+    <div class="box"><h3>👥 Destinatarios</h3><p><b>Todo el curso</b> o <b>Algunos alumnos</b>: marcás a quiénes. Sirve para trabajos diferenciados o recuperatorios. Solo ellos lo ven.</p></div>
+    <div class="box"><h3>🕒 Publicación programada</h3><p>Vacío = se publica ahora. Con fecha y hora, queda <span class="tag g">Se publica el…</span> y aparece sola en ese momento.</p></div>
+    <div class="box"><h3>📅 Fecha de entrega</h3><p>Opcional. Pasada la fecha, lo no entregado se marca en rojo. El alumno igual puede entregar tarde.</p></div>
+    <div class="box"><h3>🔢 Calificable</h3><p>Nota de 1 a 10 y <b>trimestre</b>. Al corregir, la nota pasa sola a Evaluación y Seguimiento (pág. 8).</p></div>
+    <div class="box"><h3>💬 Permitir comentarios</h3><p>Abre un espacio de preguntas debajo de la publicación, para alumnos y familias.</p></div>
+    <div class="box"><h3>✎ Editar después</h3><p>Con el lápiz cambiás texto, adjuntos y fechas. El <b>tipo</b> (Material, Tarea, Evaluación) queda fijo para no perder entregas ni notas.</p></div>
+  </div>
+  <div class="foot"><span>Nexo · Aula virtual</span><span>5</span></div>
+</section>
+
+<!-- 6. CELULAR -->
+<section class="page">
+  <div class="ph"><div class="n">6</div><div><h2>Desde el celular, con la cámara <span class="who">Docentes y alumnos</span></h2><p>Todo funciona igual en el teléfono; además, se pueden sacar fotos y subirlas en el momento.</p></div></div>
+  <div class="cols" style="grid-template-columns:62mm 62mm 1fr;gap:7mm;align-items:start">
+    <div class="phone"><img src="manual_aula/m-main.jpg"></div>
+    <div class="phone"><img src="manual_aula/m-cam.jpg"></div>
+    <div>
+      <h3 style="color:var(--t2);font-size:12pt;margin-bottom:2mm">📷 Tomar foto</h3>
+      <ol class="st">
+        <li>Abrí Nexo en el celular y entrá al aula.</li>
+        <li>Creá un contenido (o abrí la tarea, si sos alumno).</li>
+        <li>En adjuntos tocá <span class="k">📷 Tomar foto</span>: se abre la cámara.</li>
+        <li>Sacá la foto; se agrega sola como "Foto 1 - fecha hora".</li>
+        <li>Podés sacar varias. Después, <span class="k p">Publicar</span> o <span class="k p">Entregar</span>.</li>
+      </ol>
+      <div class="note">Nexo achica las fotos antes de subirlas (de 4 MB a menos de 1 MB) sin que se pierda la lectura: suben rápido aunque la señal sea mala.</div>
+      <div class="tip"><b>Ideal para:</b> la foto del pizarrón al final de la clase, o el alumno que entrega la hoja del cuaderno.</div>
+      <p style="margin-top:4mm;color:var(--mut);font-size:9.4pt">En la computadora no aparece el botón de cámara: se adjuntan archivos.</p>
+    </div>
+  </div>
+  <div class="foot"><span>Nexo · Aula virtual</span><span>6</span></div>
+</section>
+
+<!-- 7. ENTREGAS -->
+<section class="page">
+  <div class="ph"><div class="n">7</div><div><h2>Entregas y corrección <span class="who">Docentes</span></h2><p>Tocá la tarea: ves quién entregó, quién no y quién está corregido.</p></div></div>
+  <div class="shot narrow"><img src="manual_aula/d-entregas.jpg"></div>
+  <p style="margin-top:4mm"><b>Estados:</b> <span class="tag g">Sin entregar</span> <span class="tag w">Entregada</span> <span class="tag o">Corregida</span> <span class="tag b">Devuelta</span> (para rehacer). Las tardías se marcan.</p>
+  <div class="cols" style="grid-template-columns:1.55fr 1fr;align-items:start;margin-top:3mm">
+    <div class="shot"><img src="manual_aula/d-corregir.jpg"></div>
+    <ol class="st">
+      <li>Tocá <b>Corregir</b> en la fila del alumno.</li>
+      <li>Leé su respuesta y abrí sus archivos.</li>
+      <li>Si es calificable, poné la <b>nota</b> (1 a 10).</li>
+      <li>Escribí la <b>devolución</b>: el alumno y la familia la leen.</li>
+      <li><span class="k p">Guardar nota</span> o <span class="k">Devolver para rehacer</span>: vuelve como pendiente y el alumno entrega otra vez.</li>
+    </ol>
+  </div>
+  <div class="foot"><span>Nexo · Aula virtual</span><span>7</span></div>
+</section>
+
+<!-- 8. NOTAS -->
+<section class="page">
+  <div class="ph"><div class="n">8</div><div><h2>Las notas en Evaluación y Seguimiento <span class="who">Docentes y Dirección</span></h2><p>No hay que cargar nada dos veces.</p></div></div>
+  <div class="shot"><img src="manual_aula/d-eval.jpg"></div>
+  <div class="cols" style="margin-top:6mm">
+    <div class="box"><h3>Cómo pasa la nota</h3>
+      <ol class="st">
+        <li>Publicás una tarea o evaluación <b>calificable</b>, con trimestre.</li>
+        <li>Corregís en el aula y guardás la nota.</li>
+        <li>Nexo crea (o completa) esa evaluación en <b>Evaluación y Seguimiento</b>, en la misma materia y trimestre.</li>
+        <li>Aparece con la etiqueta <span class="tag o">Aula virtual</span>: en la lista, en la planilla de notas y en la ficha del alumno.</li>
+      </ol></div>
+    <div class="box"><h3>Qué tener en cuenta</h3>
+      <ul class="dots">
+        <li>Cuenta para el promedio del trimestre como cualquier otra nota.</li>
+        <li>Si corregís otra vez, la nota se actualiza.</li>
+        <li>Si borrás la tarea del aula, <b>las notas quedan</b> en Evaluación y Seguimiento.</li>
+        <li>Las tareas sin nota no aparecen ahí: quedan solo con la devolución.</li>
+      </ul></div>
+  </div>
+  <div class="foot"><span>Nexo · Aula virtual</span><span>8</span></div>
+</section>
+
+<!-- 9. USUARIOS -->
+<section class="page">
+  <div class="ph"><div class="n">9</div><div><h2>Usuarios de alumnos: los 3 caminos <span class="who">6.º grado y Secundaria</span></h2><p>Nadie reparte contraseñas: cada alumno elige la suya.</p></div></div>
+  <div class="flow">
+    <div class="f"><div class="big">🏠</div><h3>1. La familia lo activa</h3><p>Desde el portal de padres: "Activá el aula virtual de…". Elige la contraseña o pide un código para que la elija el chico. <b>Pág. 11.</b></p></div>
+    <div class="f"><div class="big">🏫</div><h3>2. En clase, con el código</h3><p>El docente muestra el código del curso; cada alumno elige su nombre, pone su DNI y su contraseña. <b>Pág. 10.</b></p></div>
+    <div class="f"><div class="big">🔑</div><h3>3. Código personal</h3><p>Para el que faltó o se olvidó la contraseña: un código solo para él, de un solo uso. <b>Pág. 10.</b></p></div>
+  </div>
+  <h3 style="margin:6mm 0 2mm;color:var(--t2);font-size:12pt">Aula virtual → <span class="k">Usuarios de alumnos</span></h3>
+  <div class="shot"><img src="manual_aula/u-lista.jpg"></div>
+  <div class="cols" style="margin-top:5mm">
+    <ul class="dots">
+      <li><span class="tag w">Pendiente</span> todavía no activó su usuario.</li>
+      <li><span class="tag o">Activo · familia / en clase / código / colegio</span> cómo se activó.</li>
+      <li><span class="tag b">Desactivado</span> Dirección le bloqueó el acceso.</li>
+    </ul>
+    <ul class="dots">
+      <li>La ven <b>Dirección</b> y los <b>docentes</b> de cada curso.</li>
+      <li>El usuario se arma solo: <b>nombre.apellido</b> (ej.: <i>tomas.godoy</i>).</li>
+      <li>La contraseña la elige el alumno o su familia: el colegio nunca la ve.</li>
+    </ul>
+  </div>
+  <div class="foot"><span>Nexo · Aula virtual</span><span>9</span></div>
+</section>
+
+<!-- 10. EN CLASE -->
+<section class="page">
+  <div class="ph"><div class="n">10</div><div><h2>Activar en clase y códigos personales <span class="who">Docentes y alumnos</span></h2><p>10 minutos de clase y todo el curso queda activado.</p></div></div>
+  <div class="cols r" style="align-items:start">
+    <div class="shot"><img src="manual_aula/u-codigo.jpg"></div>
+    <div><h3 style="color:var(--t2);font-size:12pt;margin-bottom:2mm">El docente</h3>
+      <ol class="st"><li>Usuarios de alumnos → elegí el curso → <span class="k p">Activar en clase</span>.</li><li>Proyectá o mostrá el código. Vale <b>20 minutos</b>.</li><li>Los nombres se ponen <span class="tag o">verdes</span> a medida que se activan.</li><li>Si vence, <span class="k">Código nuevo</span>.</li></ol></div>
+  </div>
+  <h3 style="color:var(--t2);font-size:12pt;margin:4mm 0 2mm">El alumno, en su celular o computadora</h3>
+  <div class="grid2" style="grid-template-columns:repeat(4,1fr);gap:3mm">
+    <div class="shot"><img src="manual_aula/a-ingreso.jpg"><div class="cap">1 · "Soy alumno: activar…"</div></div>
+    <div class="shot"><img src="manual_aula/a-codigo.jpg"><div class="cap">2 · Pone el código</div></div>
+    <div class="shot"><img src="manual_aula/a-dni.jpg"><div class="cap">3 · Nombre, DNI y contraseña</div></div>
+    <div class="shot"><img src="manual_aula/a-listo.jpg"><div class="cap">4 · ¡Listo! Su usuario</div></div>
+  </div>
+  <div class="cols" style="margin-top:5mm;align-items:start">
+    <div class="shot"><img src="manual_aula/u-personal.jpg"></div>
+    <div><h3 style="color:var(--t2);font-size:12pt;margin-bottom:2mm">🔑 Código personal</h3>
+      <ul class="dots"><li>En la fila del alumno: <b>Código personal</b> (si no tiene usuario) o <b>Nueva contraseña</b> (si se olvidó).</li><li>Decíselo en persona. Sirve <b>una sola vez</b> y vence en 7 días.</li><li>El alumno lo pone en el mismo lugar y elige su contraseña: no necesita DNI.</li></ul></div>
+  </div>
+  <div class="tip"><b>Seguridad:</b> con el código del curso, cada nombre tiene <b>3 intentos</b> de DNI. Si alguien activa un nombre que no es el suyo, el dueño lo nota enseguida (ya no aparece) y el docente le da un código personal.</div>
+  <div class="foot"><span>Nexo · Aula virtual</span><span>10</span></div>
+</section>
+
+<!-- 11. FAMILIA -->
+<section class="page">
+  <div class="ph"><div class="n">11</div><div><h2>La familia <span class="who">Portal de padres</span></h2><p>Pestaña <b>Aula</b> del portal: ve todo lo que ve su hijo.</p></div></div>
+  <div class="shot"><img src="manual_aula/f-aviso.jpg"></div>
+  <div class="cols" style="margin-top:5mm;align-items:start">
+    <div class="shot"><img src="manual_aula/f-activar.jpg"></div>
+    <div>
+      <h3 style="color:var(--t2);font-size:12pt;margin-bottom:2mm">Activar el usuario del hijo (6.º y Secundaria)</h3>
+      <ol class="st"><li>Arriba aparece <b>"Activá el aula virtual de…"</b>.</li><li><span class="k p">Activar</span>: la familia elige la contraseña y Nexo le muestra el usuario.</li><li>O <span class="k">Que la elija él</span>: aparece un código personal para que el chico la elija.</li><li>Si se olvida: <b>"Ponerle una contraseña nueva"</b>, sin llamar al colegio.</li></ol>
+    </div>
+  </div>
+  <div class="grid2" style="margin-top:5mm">
+    <div class="box"><h3>Jardín a 5.º grado</h3><p>La familia es quien usa el aula: lee los materiales, <b>entrega las tareas</b> por su hijo (texto, archivos o fotos) y ve devoluciones y notas.</p></div>
+    <div class="box"><h3>Varios hijos</h3><p>Arriba elige el hijo con los botones de nombre. <b>Pendientes de entrega</b> junta todo lo que falta entregar.</p></div>
+  </div>
+  <div class="foot"><span>Nexo · Aula virtual</span><span>11</span></div>
+</section>
+
+<!-- 12. ALUMNO -->
+<section class="page">
+  <div class="ph"><div class="n">12</div><div><h2>El alumno <span class="who">6.º grado y Secundaria</span></h2><p>Entra con su usuario y ve solo su aula: nada más de Nexo.</p></div></div>
+  <div class="shot"><img src="manual_aula/a-main.jpg"></div>
+  <div class="cols" style="margin-top:5mm;align-items:start">
+    <div class="shot"><img src="manual_aula/a-entregar.jpg"></div>
+    <div>
+      <h3 style="color:var(--t2);font-size:12pt;margin-bottom:2mm">Entregar una tarea</h3>
+      <ol class="st"><li>Tocá la tarea.</li><li>Escribí la respuesta y/o <span class="k">Adjuntar archivo</span> (en el celular, también <span class="k">📷 Tomar foto</span>).</li><li><span class="k p">Entregar</span>. Queda <span class="tag w">Entregada</span>.</li><li>Cuando el docente corrige, ves la <b>nota</b> y la <b>devolución</b>. Si la devuelve, la rehacés y entregás otra vez.</li></ol>
+    </div>
+  </div>
+  <div class="cols" style="margin-top:4mm">
+    <div class="box"><h3>Pendientes de entrega</h3><p>Junta las tareas y evaluaciones de todas las materias que faltan entregar. El número rojo de cada materia avisa lo mismo.</p></div>
+    <div class="box"><h3>Inglés / Castellano</h3><p>Con el botón de arriba el alumno pasa de sus materias de Inglés (Senior 1A) a las de Castellano (Secundaria 1A).</p></div>
+  </div>
+  <div class="foot"><span>Nexo · Aula virtual</span><span>12</span></div>
+</section>
+
+<!-- 13. FAQ -->
+<section class="page">
+  <div class="ph"><div class="n">13</div><div><h2>Preguntas frecuentes</h2><p>Lo que más se consulta.</p></div></div>
+  <div class="faq">
+    <div><h3>Un alumno no aparece en la lista para activar en clase.</h3><p>Ya tiene usuario (lo activó él, la familia o alguien más). Mirá su estado en Usuarios de alumnos. Si no fue él, dale <b>Nueva contraseña</b>: el código personal le cambia la contraseña y el otro pierde el acceso.</p></div>
+    <div><h3>"El DNI no coincide".</h3><p>El alumno puso mal el DNI o eligió otro nombre. Tiene 3 intentos por nombre. Si se traba o el DNI no está cargado en el colegio, dale un <b>código personal</b>.</p></div>
+    <div><h3>El código del curso venció.</h3><p>Duran 20 minutos. Tocá <b>Activar en clase</b> otra vez o <b>Código nuevo</b>.</p></div>
+    <div><h3>Un alumno se olvidó la contraseña.</h3><p>Su familia le pone una nueva desde el portal, o el docente le da un código con <b>Nueva contraseña</b>.</p></div>
+    <div><h3>¿Puedo publicar algo solo para algunos alumnos?</h3><p>Sí: en Destinatarios elegí <b>Algunos alumnos</b> y marcalos.</p></div>
+    <div><h3>¿Puedo dejar algo listo para que se publique más adelante?</h3><p>Sí: completá <b>Publicación</b> con fecha y hora. Hasta entonces solo lo ven los docentes.</p></div>
+    <div><h3>Cambié de idea: la tarea no debía llevar nota.</h3><p>Si todavía no corregiste a nadie, editala y destildá <b>Calificable</b>. Si ya hay notas pasadas a Evaluación y Seguimiento, Nexo no deja quitarla, para no perder esas notas.</p></div>
+    <div><h3>¿Por qué no puedo pasar un Material a Tarea?</h3><p>Una vez publicado, el tipo queda fijo para no perder entregas ni notas. Creá uno nuevo y borrá el anterior.</p></div>
+    <div><h3>¿Qué tamaño pueden tener los archivos?</h3><p>Hasta 10 archivos de 20 MB por publicación o entrega. Para videos, usá un link de YouTube o Google Drive.</p></div>
+    <div><h3>No veo la pestaña Usuarios de alumnos.</h3><p>Aparece para Dirección y para docentes con cursos de 6.º grado o Secundaria.</p></div>
+    <div><h3>¿Las familias ven las notas y devoluciones?</h3><p>Sí, en la pestaña Aula del portal, igual que el alumno.</p></div>
+  </div>
+  <div class="foot"><span>Nexo · Aula virtual</span><span>13</span></div>
+</section>
+
+</body>
+</html>
