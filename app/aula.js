@@ -31,6 +31,7 @@
     clip: '<path d="M20 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/>',
     camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
     chat: '<path d="M4 5h16v11H8l-4 4z"/>',
+    curso: '<path d="M3 9l9-5 9 5-9 5z"/><path d="M7 11v5c3 2 7 2 10 0v-5"/>',
   };
   const ic = (k, cls = "") => `<svg viewBox="0 0 24 24" class="au-ic ${cls}" aria-hidden="true">${ICO[k]}</svg>`;
   // Texto con links que se pueden tocar (YouTube, Drive…).
@@ -171,28 +172,70 @@
     const c = cur();
     const kids = [...new Map(A.classes.filter((x) => x.student_id).map((x) => [x.student_id, x])).values()];
     const list = staff() ? A.classes : A.classes.filter((x) => x.student_id === A.student);
-    const groups = {};
-    list.forEach((x) => (groups[x.course_id] ??= { name: courseName(x), stage: x.stage, items: [] }).items.push(x));
+    // Idioma: Inglés o Castellano. Arranca en el del perfil; se cambia a mano.
+    const langs = [...new Set(list.map((x) => (x.department === "es" ? "es" : "en")))];
+    if (c) A.lang = c.department === "es" ? "es" : "en";
+    if (!A.lang || !langs.includes(A.lang)) { const p = window.profileDept?.() === "es" ? "es" : "en"; A.lang = langs.includes(p) ? p : langs[0]; }
+    const inLang = list.filter((x) => (x.department === "es" ? "es" : "en") === A.lang);
+    const nm = (x) => courseName({ ...x, department: A.lang });
+    const courses = [...new Map(inLang.map((x) => [x.course_id, x])).values()];
+    const cid = c && inLang.some((x) => x.course_id === c.course_id) ? c.course_id : courses[0]?.course_id;
+    const subj = inLang.filter((x) => x.course_id === cid);
+    const n = (x) => Number(staff() ? x.to_grade : x.pending) || 0;
+    const nCourse = (id) => inLang.filter((x) => x.course_id === id).reduce((a, x) => a + n(x), 0);
+    const badge = (v, t) => v ? `<em class="au-badge" title="${t}">${v}</em>` : "";
+    const bt = staff() ? "Entregas por corregir" : "Para entregar";
+    const rec = staff() ? recents().map((k) => list.find((x) => keyOf(x) === k)).filter((x) => x && keyOf(x) !== A.key).slice(0, 3) : [];
+    const mineC = courses.filter((x) => inLang.some((y) => y.course_id === x.course_id && y.can_edit));
+    const others = courses.filter((x) => !mineC.includes(x));
+    const byStage = {}; others.forEach((x) => (byStage[x.stage] ??= []).push(x));
+    const opt = (x, short) => `<button class="au-copt ${x.course_id === cid ? "on" : ""} ${short ? "sh" : ""}" data-course="${esc(x.course_id)}" data-q="${esc(nm(x).toLowerCase())}">${esc(short ? nm(x).replace(/^\S+\s/, "") : nm(x))}${badge(nCourse(x.course_id), bt)}</button>`;
+    const curC = courses.find((x) => x.course_id === cid);
     h.innerHTML = `${tabs}
       ${kids.length > 1 ? `<div class="au-kids">${kids.map((k) => `<button data-kid="${k.student_id}" class="${k.student_id === A.student ? "on" : ""}">${esc(k.student_name)}</button>`).join("")}</div>` : ""}
-      <div class="au-wrap">
-        <aside class="au-side">
-          ${!staff() ? `<button class="au-pend-btn" id="au-pend">${ic("tarea")} Pendientes de entrega <em id="au-pend-n"></em></button>` : ""}
-          ${Object.entries(groups).map(([cid, g]) => `<div class="au-group"><div class="au-gname">${esc(g.name)}${staff() ? ` <small>${esc(STAGE[g.stage] ?? "")}</small>` : ""}</div>
-            ${g.items.map((x) => `<button class="au-cls ${keyOf(x) === A.key ? "on" : ""}" data-cls="${esc(keyOf(x))}"><span>${esc(x.subject_name)}</span>
-              ${staff() ? (x.to_grade ? `<em class="au-badge" title="Entregas por corregir">${x.to_grade}</em>` : "") : (x.pending ? `<em class="au-badge" title="Para entregar">${x.pending}</em>` : "")}</button>`).join("")}</div>`).join("")}
-        </aside>
-        <section class="au-main" id="au-list"></section>
-      </div>`;
+      <div class="au-bar">
+        ${staff() && courses.length > 1 ? `<div class="au-csel"><button class="au-cbtn" id="au-cbtn" aria-haspopup="true">${ic("curso")}<span><small>Curso</small><b>${esc(curC ? nm(curC) : "")}</b></span>${badge(nCourse(cid), bt)}<i class="au-chev">▾</i></button>
+          <div class="au-cpop" id="au-cpop" hidden><input type="search" id="au-cq" placeholder="Buscar curso" autocomplete="off">
+            ${mineC.length ? `<div class="au-cgl">Mis cursos</div><div class="au-clist">${mineC.map((x) => opt(x)).join("")}</div>` : ""}
+            ${Object.entries(byStage).map(([st, xs]) => `<div class="au-cgl">${esc(STAGE[st] ?? st)}</div><div class="au-cgrid">${xs.map((x) => opt(x, true)).join("")}</div>`).join("")}
+          </div></div>` : curC ? `<div class="au-cname">${esc(nm(curC))}</div>` : ""}
+        ${langs.length > 1 ? `<div class="au-lang">${["en", "es"].map((l) => `<button data-lang="${l}" class="${A.lang === l ? "on" : ""}">${l === "en" ? "Inglés" : "Castellano"}</button>`).join("")}</div>` : ""}
+        ${rec.length ? `<div class="au-rec"><span>Recientes:</span>${rec.map((x) => `<button data-cls="${esc(keyOf(x))}">${esc(courseName(x))} · ${esc(x.subject_name)}</button>`).join("")}</div>` : ""}
+        ${!staff() ? `<button class="au-pend-btn" id="au-pend">${ic("tarea")} Pendientes de entrega <em id="au-pend-n"></em></button>` : ""}
+      </div>
+      <nav class="au-subj">${subj.map((x) => `<button class="au-cls ${keyOf(x) === A.key ? "on" : ""}" data-cls="${esc(keyOf(x))}">${esc(x.subject_name)}${badge(n(x), bt)}</button>`).join("")}</nav>
+      <section class="au-main" id="au-list"></section>`;
     bindTabs(h);
-    $$("[data-kid]", h).forEach((b) => (b.onclick = () => { A.student = b.dataset.kid; const f = A.classes.find((x) => x.student_id === A.student); A.key = f ? keyOf(f) : null; render(); }));
-    $$("[data-cls]", h).forEach((b) => (b.onclick = () => { A.key = b.dataset.cls; A.filter = "todo"; render(); }));
-    if (!staff()) {
-      const n = list.reduce((s, x) => s + Number(x.pending || 0), 0);
-      $("#au-pend-n").textContent = n || ""; $("#au-pend").onclick = () => run(pendientes);
+    const go = (k) => { A.key = k; A.filter = "todo"; if (staff()) remember(k); render(); };
+    const pick = (x) => go(keyOf(x));
+    $$("[data-kid]", h).forEach((b) => (b.onclick = () => { A.student = b.dataset.kid; const f = A.classes.find((x) => x.student_id === A.student); A.key = f ? keyOf(f) : null; A.lang = null; render(); }));
+    $$("[data-cls]", h).forEach((b) => (b.onclick = () => go(b.dataset.cls)));
+    $$("[data-lang]", h).forEach((b) => (b.onclick = () => {
+      if (b.dataset.lang === A.lang) return;
+      const same = list.filter((x) => (x.department === "es" ? "es" : "en") === b.dataset.lang);
+      const t = same.find((x) => x.course_id === cid && x.can_edit) ?? same.find((x) => x.course_id === cid) ?? same.find((x) => x.can_edit) ?? same[0];
+      if (t) pick(t);
+    }));
+    $$("[data-course]", h).forEach((b) => (b.onclick = () => { const xs = inLang.filter((x) => x.course_id === b.dataset.course); pick(xs.find((x) => x.can_edit && n(x)) ?? xs.find((x) => x.can_edit) ?? xs.find((x) => n(x)) ?? xs[0]); }));
+    const cb = $("#au-cbtn", h);
+    if (cb) {
+      const pop = $("#au-cpop", h), q = $("#au-cq", h);
+      cb.onclick = (e) => { e.stopPropagation(); pop.hidden = !pop.hidden; if (!pop.hidden) { q.value = ""; q.oninput(); q.focus(); } };
+      pop.onclick = (e) => e.stopPropagation();
+      q.oninput = () => { const t = q.value.trim().toLowerCase(); $$("[data-course]", pop).forEach((b) => (b.hidden = t && !b.dataset.q.includes(t))); };
+      q.onkeydown = (e) => { if (e.key === "Escape") pop.hidden = true; if (e.key === "Enter") $$("[data-course]", pop).find((b) => !b.hidden)?.click(); };
     }
+    if (!staff()) {
+      const t = list.reduce((s, x) => s + Number(x.pending || 0), 0);
+      $("#au-pend-n").textContent = t || ""; $("#au-pend").onclick = () => run(pendientes);
+    }
+    if (c && !subj.includes(c) && subj[0]) { A.key = keyOf(subj[0]); return render(); }
     if (c) run(items);
   }
+  const RK = () => "au-recent-" + (S.profile?.id ?? "");
+  function recents() { try { return JSON.parse(localStorage.getItem(RK())) ?? []; } catch { return []; } }
+  function remember(k) { try { localStorage.setItem(RK(), JSON.stringify([k, ...recents().filter((x) => x !== k)].slice(0, 5))); } catch {} }
+  document.addEventListener("click", () => { const p = $("#au-cpop"); if (p) p.hidden = true; });
   function bindTabs(h) { $$("[data-atab]", h).forEach((b) => (b.onclick = () => { A.tab = b.dataset.atab; render(); })); }
 
   // ---------- contenidos de un aula ----------
@@ -508,7 +551,30 @@
     .au-side{background:#fff;border:1px solid var(--line,#e3e6ea);border-radius:12px;padding:10px;position:sticky;top:10px;max-height:calc(100vh - 110px);overflow:auto}
     .au-group+.au-group{margin-top:8px}.au-gname{font-size:.78rem;font-weight:700;color:#6b7280;text-transform:uppercase;letter-spacing:.03em;padding:6px 8px}.au-gname small{font-weight:400;text-transform:none}
     .au-cls{display:flex;justify-content:space-between;align-items:center;width:100%;border:0;background:none;text-align:left;padding:7px 10px;border-radius:8px;font-size:.92rem}
-    .au-cls:hover{background:#f3f5f4}.au-cls.on{background:#e7f1e6;color:#2f5f2e;font-weight:600}
+    .au-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;margin:4px 0 10px}
+    .au-csel{position:relative}
+    .au-cbtn{display:flex;align-items:center;gap:10px;min-width:230px;border:1.5px solid #5E9F5C;background:#fff;border-radius:12px;padding:7px 12px;text-align:left}
+    .au-cbtn .au-ic{width:20px;height:20px;color:#3F7A3D}.au-cbtn span{display:flex;flex-direction:column;line-height:1.2;flex:1}
+    .au-cbtn small{font-size:.72rem;color:#6b7280}.au-cbtn b{font-size:1rem}.au-chev{font-style:normal;color:#6b7280}
+    .au-cpop{position:absolute;z-index:30;top:calc(100% + 6px);left:0;width:340px;max-width:90vw;max-height:70vh;overflow:auto;background:#fff;border:1px solid #e3e6ea;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.12);padding:10px}
+    .au-cpop input{width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #d6dbe0;border-radius:8px;margin-bottom:6px}
+    .au-cgl{font-size:.72rem;font-weight:700;color:#6b7280;text-transform:uppercase;letter-spacing:.03em;margin:10px 4px 4px}
+    .au-copt{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;border:0;background:none;text-align:left;padding:6px 8px;border-radius:8px}
+    .au-copt:hover{background:#f2f8f1}.au-copt.on{background:#e7f1e6;color:#2f5f2e;font-weight:600}
+    .au-cgrid{display:flex;flex-wrap:wrap;gap:6px}.au-cgrid .au-copt{width:auto;background:#f3f5f4;padding:4px 10px}
+    .au-cgrid .au-copt.on{background:#5E9F5C;color:#fff}
+    .au-cname{font-weight:700;font-size:1.05rem}
+    .au-lang{display:flex;border:1px solid #d6dbe0;border-radius:999px;overflow:hidden}
+    .au-lang button{border:0;background:#fff;padding:6px 14px;font-size:.88rem}.au-lang button.on.on{background:#5E9F5C;color:#fff}
+    .au-lang button:not(.on):hover{background:#f2f8f1}
+    .au-rec{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:.8rem;color:#6b7280}
+    .au-rec button{border:0;background:#f1f3f2;border-radius:999px;padding:4px 10px;font-size:.8rem}.au-rec button:hover{background:#e7f1e6}
+    .au-bar .au-pend-btn{width:auto;margin:0}
+    .au-subj{display:flex;gap:2px;border-bottom:1px solid #e3e6ea;margin-bottom:14px;overflow-x:auto;scrollbar-width:thin}
+    .au-subj .au-cls{width:auto;flex:none;white-space:nowrap;border-radius:0;padding:10px 12px;border-bottom:2.5px solid transparent;color:#4b5563;gap:6px}
+    .au-subj .au-cls:hover{background:#f6f8f7}
+    .au-subj .au-cls.on.on{background:none;color:#2f5f2e;font-weight:600;border-bottom-color:#5E9F5C}
+    .au-copt .au-badge,.au-cbtn .au-badge,.au-cls .au-badge{flex:none}
     .au-badge{font-style:normal;background:#d9534f;color:#fff;border-radius:999px;font-size:.72rem;padding:1px 7px}
     .au-pend-btn{display:flex;align-items:center;gap:8px;width:100%;border:1px solid #f0c36d;background:#fff8e6;border-radius:10px;padding:9px 10px;margin-bottom:8px;font-weight:600}
     .au-pend-btn em{margin-left:auto;font-style:normal;background:#d9534f;color:#fff;border-radius:999px;font-size:.75rem;padding:0 7px}.au-pend-btn em:empty{display:none}
@@ -565,7 +631,7 @@
     .au-subrow td{background:#fafbfa}.au-gradebox{border-top:1px dashed #dde2e6;margin-top:8px;padding-top:8px}.au-gradebox input[type=number]{width:90px !important;display:block}
     .au-comments{margin-top:16px}.au-com{border-left:3px solid #e3e6ea;padding:4px 10px;margin:6px 0}.au-com.staff{border-color:#5E9F5C}.au-com small{color:#6b7280}
     .au-acc{background:#fff;border:1px solid var(--line,#e3e6ea);border-radius:12px;padding:14px}
-    @media (max-width:760px){#aula-main{padding:10px}.au-wrap{grid-template-columns:1fr}.au-side{position:static;max-height:none}.au-grid2{grid-template-columns:1fr}
+    @media (max-width:760px){#aula-main{padding:10px}.au-cbtn{min-width:0;width:100%}.au-csel{flex:1 1 100%}.au-cpop{width:100%}.au-rec{display:none}.au-grid2{grid-template-columns:1fr}
       #view-portal .au-wrap{gap:10px}.au-card{padding:10px}.au-acts button[data-act=edit],.au-acts button[data-act=del]{padding:4px}}
   `;
   document.head.appendChild(css);
