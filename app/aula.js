@@ -262,7 +262,7 @@
     const live = it && it.status === "publicado" && !it.scheduled;
     const m = modal(`
       <h3>${it ? "Editar" : "Nuevo"} contenido · ${esc(c.subject_name)} ${esc(courseName(c))}</h3>
-      <div class="au-seg">${Object.entries(KIND).map(([k, l]) => `<label><input type="radio" name="au-kind" value="${k}" ${k === k0 ? "checked" : ""}><span>${ic(k)} ${l}</span></label>`).join("")}</div>
+      <div class="au-seg">${Object.entries(KIND).map(([k, l]) => `<label ${it && k !== k0 ? 'class="au-off" title="El tipo no se cambia después de publicar"' : ""}><input type="radio" name="au-kind" value="${k}" ${k === k0 ? "checked" : ""} ${it && k !== k0 ? "disabled" : ""}><span>${ic(k)} ${l}</span></label>`).join("")}</div>
       <label class="au-f">Título<input id="ae-title" maxlength="200" value="${esc(it?.title ?? "")}"></label>
       <label class="au-f">Texto <small>Para videos o archivos grandes pegá el link (YouTube, Google Drive): se puede tocar.</small>
         <textarea id="ae-body" rows="7">${esc(it?.body ?? "")}</textarea></label>
@@ -284,6 +284,7 @@
         <label><input type="checkbox" id="ae-com" ${it?.allow_comments ? "checked" : ""}> Permitir comentarios</label>
       </div>
       <div class="au-foot"><button data-close>Cancelar</button>${!live ? `<button id="ae-draft">Guardar borrador</button>` : ""}<button class="primary" id="ae-save">${live ? "Guardar cambios" : "Publicar"}</button></div>`, true);
+    $(".au-modal", m).classList.add("au-editor");
     const tr = tray($("#ae-tray", m), it?.attachments ?? []);
     $("#ae-pick", m).onclick = () => $("#ae-file", m).click();
     $("#ae-file", m).onchange = (e) => { tr.add([...e.target.files]); e.target.value = ""; };
@@ -541,6 +542,20 @@
     .au-pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:2px 10px;max-height:180px;overflow:auto;border:1px solid var(--line,#e3e6ea);border-radius:8px;padding:8px;font-weight:400}
     .au-grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}.au-opts{margin:8px 0}
     .au-foot{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+    /* Ventanas del aula: letra de 12 pt, interlineado 1,5 y botones siempre a la vista (abajo, fijos al desplazar). */
+    .au-modal{font-size:12pt;line-height:1.5;padding-bottom:0}
+    .au-modal h3{font-size:1.25em;line-height:1.3}
+    .au-modal .au-f{font-size:1em;margin:14px 0;gap:6px}.au-modal .au-f small{font-size:.85em;line-height:1.4}
+    .au-modal input:not([type=radio]):not([type=checkbox]),.au-modal textarea,.au-modal select{font-size:12pt !important;line-height:1.5 !important;padding:8px 10px;border:1px solid #d6dbe0;border-radius:8px;width:100%;box-sizing:border-box}
+    .au-modal textarea{min-height:9em;resize:vertical}
+    .au-modal input[type=radio],.au-modal input[type=checkbox]{width:auto;height:auto;margin:0;flex:none;accent-color:#5E9F5C}
+    .au-modal .au-row label,.au-modal .au-opts label,.au-modal .au-pick label{display:inline-flex;align-items:center;gap:8px;font-weight:400;cursor:pointer}
+    .au-modal .au-row{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center}
+    .au-modal .au-opts{margin:14px 0}
+    .au-seg label.au-off{opacity:.45;cursor:not-allowed}
+    .au-modal .au-row label,.au-modal .au-opts label,.au-modal .au-pick label,.au-modal .au-drop,.au-modal .au-drop .link,.au-modal .au-seg span{font-size:12pt !important;line-height:1.5 !important}
+    .au-modal .au-foot{position:sticky;bottom:0;margin:16px -1.2rem 0;padding:12px 1.2rem;background:#fff;border-top:1px solid #eceff2;z-index:2}
+    .au-modal .au-foot button{font-size:12pt;padding:8px 16px}
     .au-dhead{display:flex;gap:12px;align-items:flex-start}.au-dhead>div{flex:1}.au-dhead h3{margin:0}.au-x{border:0;background:none;font-size:1.5rem;line-height:1;padding:0 6px}
     .au-text{margin:12px 0;line-height:1.5;overflow-wrap:anywhere}
     .au-files{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.au-file{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line,#e3e6ea);background:#fff;border-radius:8px;padding:6px 10px}.au-file small{color:#6b7280}
