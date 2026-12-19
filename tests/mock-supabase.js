@@ -33,6 +33,7 @@ const mockWait = (name = "") => { window.MOCK_REQS++; if (MOCK_LAT) window.MOCK_
       { id: "u-impresion", email: "impresion@farmingdale.test", full_name: "Impresión Prueba", role: "impresion", active: true },
       { id: "u-preceptoria", email: "preceptoria@farmingdale.test", full_name: "Preceptoría Prueba", role: "preceptoria", active: true },
       { id: "u-familia", email: "familia@farmingdale.test", full_name: "Familia Prueba", role: "familia", active: true },
+      { id: "u-alumno", email: "ana.perez@usuarios.farmingdale.invalid", full_name: "Ana Pérez", role: "alumno", active: true },
     ],
     staff_records: [],
     staff_documents: [],
@@ -414,7 +415,7 @@ const mockWait = (name = "") => { window.MOCK_REQS++; if (MOCK_LAT) window.MOCK_
         resetPasswordForEmail: async () => ({}), updateUser: async () => ({}),
         verifyOtp: async () => ({ data: { session: fullSession }, error: null }),
       },
-      rpc: async (f, args = {}) => (await mockWait(f + "()"), 0) || f.startsWith("act_") && window.MOCK_ACTOS ? window.MOCK_ACTOS.rpc(f, args, CTX) : f.startsWith("hor_") && window.MOCK_HOR ? window.MOCK_HOR.rpc(f, args, CTX) : f === "is_super" ? { data: isSuper, error: null } : f === "hidden_users" ? { data: isSuper ? [] : (window.MOCK_HIDDEN ?? []), error: null } : f === "audit_feed" ? { data: auditFeed(args), error: null }
+      rpc: async (f, args = {}) => (await mockWait(f + "()"), 0) || f.startsWith("act_") && window.MOCK_ACTOS ? window.MOCK_ACTOS.rpc(f, args, CTX) : f.startsWith("hor_") && window.MOCK_HOR ? window.MOCK_HOR.rpc(f, args, CTX) : f.startsWith("aula_") && window.MOCK_AULA ? window.MOCK_AULA.rpc(f, args, CTX) : f === "is_super" ? { data: isSuper, error: null } : f === "hidden_users" ? { data: isSuper ? [] : (window.MOCK_HIDDEN ?? []), error: null } : f === "audit_feed" ? { data: auditFeed(args), error: null }
         : f === "course_teachers" ? { data: T.course_access.filter((a) => a.course_id === args.p_course).map((a) => { const p = T.profiles.find((x) => x.id === a.user_id) ?? {}; return { user_id: a.user_id, full_name: p.full_name, email: p.email, department: a.department ?? "en", can_edit: a.can_edit }; }), error: null }
         : f === "staff_legajo" ? { data: {
             courses: T.course_access.filter((a) => a.user_id === args.p_user).map((a) => ({ course_id: a.course_id, name: (T.courses ?? []).find((c) => c.id === a.course_id)?.name, department: a.department ?? "en", can_edit: a.can_edit, since: "2026-03-01T12:00:00Z" })),
@@ -429,6 +430,7 @@ const mockWait = (name = "") => { window.MOCK_REQS++; if (MOCK_LAT) window.MOCK_
           if (T.profiles.some((p) => p.email === body.email)) return { data: { error: "Ya existe un usuario con ese email" }, error: null };
           const id = uuid(); T.profiles.push({ id, email: body.email, full_name: body.full_name || null, role: body.role, active: true, must_change_password: true });
           let linked = 0;
+          if (body.role === "alumno" && window.MOCK_AULA) { window.MOCK_AULA.link(body.student_id, id); linked = 1; }
           if (body.role === "familia" && body.guardian_id) (T["familias.guardians"] ?? []).filter((g) => g.id === body.guardian_id && !g.user_id).forEach((g) => { g.user_id = id; linked++; });
           else if (body.role === "familia") (T["familias.guardians"] ?? []).filter((g) => (g.email ?? "").toLowerCase() === body.email).forEach((g) => { g.user_id ??= id; linked++; });
           return { data: { ok: true, user_id: id, linked }, error: null };

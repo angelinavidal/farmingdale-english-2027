@@ -40,7 +40,7 @@
     P.tab = b.dataset.ptab; P.report = null; renderPortal(); window.scrollTo(0, 0);
   });
   // Secciones habilitadas (025).
-  const KEY = { mensajes: "fam_msg", publicaciones: "fam_msg", calendario: "fam_cal", informes: "fam_inf", asistencia: "fam_asis", notas: "fam_notas" };
+  const KEY = { aula: "aula", mensajes: "fam_msg", publicaciones: "fam_msg", calendario: "fam_cal", informes: "fam_inf", asistencia: "fam_asis", notas: "fam_notas" };
   const tabOn = (t) => sectionOn("familias") && (!KEY[t] || sectionOn(KEY[t]));
   function renderPortal() {
     $$(".pt-nav [data-ptab]").forEach((b) => (b.hidden = !tabOn(b.dataset.ptab)));
@@ -48,7 +48,7 @@
     if (!tabOn(P.tab)) P.tab = "inicio";
     $$("[data-ptab]").forEach((b) => b.classList.toggle("on", b.dataset.ptab === P.tab));
     if (!P.home.children.length) return (main().innerHTML = `<div class="pt-card"><h2>Bienvenido/a</h2><p>Todavía no hay alumnos vinculados a tu cuenta. Avisale al colegio para que lo revisen.</p></div>`);
-    run({ inicio: inicio, mensajes: () => window.MSG.inbox(main()), publicaciones: () => window.PUB.render(main()), calendario: () => window.MSG.calendar(main()), informes: informes, notas: notas, asistencia: asistencia }[P.tab]);
+    run({ inicio: inicio, aula: () => window.AULA.renderPortal(main()), mensajes: () => window.MSG.inbox(main()), publicaciones: () => window.PUB.render(main()), calendario: () => window.MSG.calendar(main()), informes: informes, notas: notas, asistencia: asistencia }[P.tab]);
     if (tabOn("mensajes")) refreshUnread();
   }
   const kidChips = () => P.home.children.length < 2 ? "" : `<div class="pt-chips">${P.home.children.map((c) =>

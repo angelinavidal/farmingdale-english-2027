@@ -3,6 +3,7 @@
 //   { action: "create", email, password, full_name, role }     → crea el usuario con contraseña provisoria, SIN mail
 //                                                                 (al entrar la tiene que cambiar). Familia: se vincula a sus tutores.
 //                                                                 Padres sin email: guardian_id = el responsable del legajo que es (068).
+//                                                                 Alumno de Secundaria (089): role "alumno" + student_id (se vincula al alumno).
 //   { action: "invite", email, full_name, role, redirect_to }  → envía invitación por mail
 //   { action: "set_active", user_id, active }                  → habilita / desactiva (y bloquea el login)
 //   { action: "reset_password", email, redirect_to }           → manda mail para nueva contraseña
@@ -43,9 +44,11 @@ Deno.serve(async (req) => {
   const { data: callerSuper } = await admin.rpc("is_super_user", { p_user: who.user.id });
   const levels = new Set((heads ?? []).map((h: { level: string }) => h.level));
   const scoped = !callerSuper && levels.size > 0 && levels.size < 5;   // los 5 niveles = dirección general
+  const secLevel = levels.has("secundaria_en") || levels.has("secundaria_es");
   const canManage = async (targetId: string | undefined) => {
     if (!scoped || !targetId || targetId === who.user.id) return true;
     const { data: t } = await admin.from("profiles").select("role").eq("id", targetId).maybeSingle();
+    if (t?.role === "alumno") return secLevel;
     if (!t || (t.role && !["docente", "consulta"].includes(t.role))) return false;
     const { data: acc } = await admin.from("course_access").select("department, courses(stage)").eq("user_id", targetId);
     if (!acc?.length) return true;
@@ -53,7 +56,8 @@ Deno.serve(async (req) => {
       levels.has(x.courses?.stage === "jardin" ? "jardin" : `${x.courses?.stage}_${x.department}`));
   };
   if (scoped) {
-    if (["create", "invite"].includes(body.action) && !["docente", "consulta"].includes(String(body.role ?? "")))
+    if (["create", "invite"].includes(body.action) && !["docente", "consulta"].includes(String(body.role ?? ""))
+        && !(body.action === "create" && body.role === "alumno" && secLevel))
       return json({ error: "Un directivo de nivel solo crea usuarios Docente o Consulta" }, 403);
     if (["set_active", "set_password", "view_as"].includes(body.action) && !(await canManage(body.user_id)))
       return json({ error: "Ese usuario no es de tu nivel" }, 403);
@@ -116,7 +120,14 @@ Deno.serve(async (req) => {
       const password = String(body.password ?? "");
       if (!email.includes("@")) return json({ error: "Email inválido" }, 400);
       if (password.length < 8) return json({ error: "La contraseña provisoria tiene que tener al menos 8 caracteres" }, 400);
-      if (!["direccion", "docente", "consulta", "impresion", "preceptoria", "familia"].includes(role)) return json({ error: "Rol inválido" }, 400);
+      if (!["direccion", "docente", "consulta", "impresion", "preceptoria", "familia", "alumno"].includes(role)) return json({ error: "Rol inválido" }, 400);
+      const studentId = role === "alumno" ? String(body.student_id ?? "") : null;
+      if (role === "alumno") {
+        const { data: st } = await admin.from("students").select("id, user_id, courses(stage)").eq("id", studentId).maybeSingle();
+        if (!st) return json({ error: "No se encontró ese alumno" }, 400);
+        if ((st.courses as { stage: string } | null)?.stage !== "secundaria") return json({ error: "Solo los alumnos de Secundaria tienen usuario" }, 400);
+        if (st.user_id) return json({ error: "Ese alumno ya tiene una cuenta" }, 400);
+      }
       const guardianId = body.guardian_id ? String(body.guardian_id) : null;
       if (role === "familia" && guardianId) {
         const { data: g } = await admin.schema("familias").from("guardians").select("id, user_id").eq("id", guardianId).maybeSingle();
@@ -134,7 +145,10 @@ Deno.serve(async (req) => {
       });
       if (pErr) return json({ error: pErr.message }, 400);
       let linked = 0;
-      if (role === "familia" && guardianId) {
+      if (role === "alumno") {
+        const { data: up } = await admin.from("students").update({ user_id: userId }).eq("id", studentId).is("user_id", null).select("id");
+        linked = up?.length ?? 0;
+      } else if (role === "familia" && guardianId) {
         const { data: up } = await admin.schema("familias").from("guardians").update({ user_id: userId }).eq("id", guardianId).is("user_id", null).select("id");
         linked = up?.length ?? 0;
       } else if (role === "familia") {

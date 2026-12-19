@@ -202,7 +202,7 @@ const subjectName = (id) => (S.allSubjects ?? S.subjects).find((s) => s.id === i
 const avgSubjects = () => S.subjects.filter((s) => s.in_official_avg);
 
 function show(view) {
-  for (const v of ["login", "password", "pending", "hub", "super", "plan", "admin", "app", "fam", "portal", "actos", "adm", "leg", "hor", "disc", "pday", "reu"]) $("#view-" + v).hidden = v !== view;
+  for (const v of ["login", "password", "pending", "hub", "super", "plan", "admin", "app", "fam", "portal", "actos", "adm", "leg", "hor", "disc", "pday", "reu", "aula"]) $("#view-" + v).hidden = v !== view;
 }
 
 // ---------- usuarios sin email ----------
@@ -332,6 +332,8 @@ async function start() {
       $("#password-msg").className = "msg"; $("#password-msg").textContent = "Tu contraseña es provisoria: elegí una nueva para seguir.";
       return;
     }
+    // Alumno de Secundaria (089): solo usa el aula virtual.
+    if (S.profile.role === "alumno") { history.replaceState(null, "", location.pathname); return window.AULA.enterStudent(); }
     // Todo lo demás se pide a la vez (antes iba de a uno: cada pedido esperaba al anterior).
     const [acc, crs, subs] = await Promise.all([
       sb.from("course_access").select("course_id, can_edit, department").eq("user_id", S.user.id),
@@ -379,7 +381,7 @@ function showViewAsBar() {
 function paintWho() {
   const name = S.profile?.full_name || S.profile?.email || "";
   const role = S.isSuper ? "Super Administrador" : S.customRole?.name ?? ROLE_LABEL[S.profile?.role] ?? "";
-  for (const p of ["", "super-", "hub-", "plan-", "admin-", "fam-", "actos-", "adm-", "leg-", "hor-", "disc-", "pday-", "reu-"]) {
+  for (const p of ["", "super-", "hub-", "plan-", "admin-", "fam-", "actos-", "adm-", "leg-", "hor-", "disc-", "pday-", "reu-", "aula-"]) {
     $("#" + p + "who-name").textContent = name;
     $("#" + p + "who-role").textContent = role;
   }
@@ -432,7 +434,7 @@ async function loadSections() {
 // Una sección se ve si el Super Administrador la dejó habilitada y, con rol personalizado, si el rol la incluye.
 // Las tarjetas de Castellano (036) se ven solo si el rol personalizado las incluye (las elige el Super Administrador).
 const ES_SECTIONS = ["familias_es", "admin_es", "eval_es", "plan_es"];
-window.sectionOn = (key) => !!S.isSuper || (["disciplina", "plandia", "reuniones"].includes(key) ? S.sections?.[key] !== false : S.sections?.[key] !== false && (ES_SECTIONS.includes(key)
+window.sectionOn = (key) => !!S.isSuper || (["disciplina", "plandia", "reuniones", "aula"].includes(key) ? S.sections?.[key] !== false : S.sections?.[key] !== false && (ES_SECTIONS.includes(key)
   ? (S.customRole?.sections ?? []).includes(key)
   : (!S.customRole || (S.customRole.sections ?? []).includes(key))));
 // ---------- Ciclo lectivo y trimestres (Ajustes · migración 057) ----------
@@ -494,6 +496,7 @@ const roleSections = (role) => ({
   actos: !!S.actAccess && !["impresion", "familia"].includes(role),
   admisiones: ["direccion", "preceptoria"].includes(role), vacantes: ["direccion", "preceptoria"].includes(role),
   horarios: ["direccion", "docente", "consulta", "preceptoria"].includes(role),
+  aula: ["direccion", "docente", "consulta", "preceptoria"].includes(role),
   disciplina: ["direccion", "preceptoria"].includes(role),
   plandia: role === "direccion",
   reuniones: role === "direccion",
@@ -516,6 +519,7 @@ const SECTION_LIST = [
     ["fam_asis", "Asistencia"], ["fam_fam", "Legajos / Contactos"],
     ["fam_inf", "Informes mensuales"], ["fam_notas", "Notas en el portal de padres"], ["fam_app", "App familias"], ["fam_imp", "Importar Excel"], ["fam_cfg", "Ajustes"]]],
   ["actos", "Eventos Escolares", "Directivos y responsables de cada evento"],
+  ["aula", "Aula virtual", "Materiales, tareas y entregas por materia. La ven docentes, Dirección, Preceptoría, las familias (pestaña Aula del portal) y los alumnos de Secundaria"],
   ["horarios", "Horarios", "Dirección arma y publica; el personal ve el horario publicado y cada docente carga su disponibilidad"],
   ["admisiones", "Admisiones", "Postulantes y matriculación (Dirección y Preceptoría)"],
   ["vacantes", "Vacantes", "Cupos y lista de espera (Dirección y Preceptoría)"],
@@ -756,7 +760,7 @@ function goSection(target) {
   const role = S.profile?.role;
   if (role === "familia") return;   // las familias solo usan su portal
   if (target === "super") return enterSuper();
-  if (["evaluaciones", "planificacion", "familias", "mensajes", "actos", "admisiones", "vacantes", "horarios", "familias_es", "eval_es", "plan_es"].includes(target) && !sectionOn(target)) return enterHub();
+  if (["evaluaciones", "planificacion", "familias", "mensajes", "actos", "admisiones", "vacantes", "horarios", "aula", "familias_es", "eval_es", "plan_es"].includes(target) && !sectionOn(target)) return enterHub();
   // Admisiones y Vacantes son de todo el colegio y van siempre en castellano.
   setDept(target.endsWith("_es") || ["admisiones", "vacantes", "horarios"].includes(target) ? "es" : EN_CARDS.includes(target) ? "en" : hubDept());
   if (target === "evaluaciones" && !["impresion", "preceptoria"].includes(role)) enterEvaluaciones("en");
@@ -770,6 +774,7 @@ function goSection(target) {
   else if (target === "mensajes" && role !== "impresion") enterFam("msg", hubDept());
   else if (target === "actos" && S.actAccess && role !== "impresion") window.ACTOS.enter();
   else if (target === "horarios" && roleSections(role).horarios) window.HOR.enter();
+  else if (target === "aula" && roleSections(role).aula && window.AULA) window.AULA.enter();
   else if (target === "disciplina" && roleSections(role).disciplina && window.DISC) window.DISC.enter();
   else if (target === "plandia" && roleSections(role).plandia && window.PLANDIA) window.PLANDIA.enter();
   else if (target === "reuniones" && roleSections(role).reuniones && window.REU) window.REU.enter();
