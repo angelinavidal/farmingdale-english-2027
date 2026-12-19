@@ -428,6 +428,7 @@ const mockWait = (name = "") => { window.MOCK_REQS++; if (MOCK_LAT) window.MOCK_
           }, error: null }
         : { data: null, error: null },   // password_changed
       functions: { invoke: async (n, { body }) => {
+        if (n === "aula-activar" && window.MOCK_AULA) return { data: window.MOCK_AULA.activar(body), error: null };
         if (n === "admin-users" && body.action === "create") {
           if (T.profiles.some((p) => p.email === body.email)) return { data: { error: "Ya existe un usuario con ese email" }, error: null };
           const id = uuid(); T.profiles.push({ id, email: body.email, full_name: body.full_name || null, role: body.role, active: true, must_change_password: true });

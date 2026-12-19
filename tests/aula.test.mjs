@@ -174,6 +174,22 @@ ok(!!(await as(U.otro, `select public.aula_delete_item($1)`, [tid])).error, "un 
 ok(!(await as(U.doc, `select public.aula_delete_item($1)`, [tid])).error, "el docente borra la tarea");
 ok((await val(U.dir, `select count(*)::int from assessment_scores where assessment_id=$1`, [aid])) === 2, "las notas quedan en Nexo aunque se borre la tarea");
 
+// ---------- 092: códigos de activación ----------
+const cc = await val(U.doc, `select public.aula_course_code('S1A')`);
+ok(cc?.code?.length === 6, "el docente de S1A muestra el código del curso");
+ok((await val(U.doc, `select public.aula_course_code('S1A')`))?.code === cc.code, "mientras está vigente, es el mismo código");
+ok(!!(await as(U.otro, `select public.aula_course_code('S1A')`)).error, "un docente de otro curso NO da el código de S1A");
+ok(!!(await as(U.docEs, `select public.aula_course_code('J1A')`)).error, "Jardín no tiene códigos (no tiene usuarios)");
+ok(!!(await as(U.fam, `select public.aula_course_code('S1A')`)).error, "la familia NO da códigos de curso");
+ok(!!(await as(null, `select code from public.aula_codes`)).error, "nadie lee la tabla de códigos sin pasar por la función");
+ok(!!(await as(U.doc, `select code from public.aula_codes`)).error, "ni siquiera el docente lee la tabla de códigos");
+ok((await val(U.doc, `select public.aula_student_code($1)`, [LUIS]))?.code?.length === 6, "el docente da un código personal a Luis");
+ok(!!(await as(U.otro, `select public.aula_student_code($1)`, [LUIS])).error, "un docente ajeno NO da códigos personales");
+ok(!!(await as(U.fam, `select public.aula_student_code($1)`, [LUIS])).error, "una familia NO da códigos para un alumno que no es suyo");
+ok((await val(U.doc, `select jsonb_array_length(public.aula_student_accounts('S1A'))`)) >= 2, "el docente ve la lista de usuarios de su curso");
+ok(!!(await as(U.otro, `select public.aula_student_accounts('S1A')`)).error, "un docente ajeno NO ve la lista de S1A");
+ok((await val(U.fam, `select jsonb_array_length(public.aula_family_children())`)) === 0, "la familia de un alumno de Jardín no ve activaciones");
+
 // ---------- sección apagada ----------
 await db.exec(`update app_sections set enabled=false where key='aula'`);
 ok((await val(U.alu, `select jsonb_array_length(public.aula_classes())`)) === 0, "con el aula apagada no se ve nada");

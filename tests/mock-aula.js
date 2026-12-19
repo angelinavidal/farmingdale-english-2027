@@ -7,7 +7,7 @@
     .map(([ln, fn, user_id]) => ({ id: crypto.randomUUID(), course_id: "S1A", last_name: ln, first_name: fn, full_name: `${ln}, ${fn}`, active: true, user_id: user_id ?? null }));
   T.students.push(...sec);
   T.course_access.push({ user_id: "u-docente", course_id: "S1A", can_edit: true, department: "en" });
-  const A = { items: [], subs: [], comments: [], favs: new Set() };
+  const A = { items: [], subs: [], comments: [], favs: new Set(), codes: [] };
   const C = (id) => T.courses.find((c) => c.id === id), Sj = (id) => T.subjects.find((s) => s.id === id);
   const role = (ctx) => ctx.me().role;
   const staffCan = (ctx, c, s) => role(ctx) === "direccion" || (role(ctx) === "docente" && T.course_access.some((a) => a.user_id === ctx.uid && a.course_id === c && (a.department ?? "en") === Sj(s).department && a.can_edit));
@@ -106,8 +106,53 @@
         return ok(null);
       }
       if (f === "aula_student_accounts") return ok(T.students.filter((s) => s.course_id === a.p_course).map((s) => { const p = T.profiles.find((x) => x.id === s.user_id);
-        return { student_id: s.id, student_name: s.full_name, user_id: s.user_id ?? null, email: p?.email, active: p?.active, must_change_password: p?.must_change_password }; }));
+        return { student_id: s.id, student_name: s.full_name, user_id: s.user_id ?? null, email: p?.email, active: p?.active, must_change_password: p?.must_change_password, via: s.aula_via ?? (s.user_id ? "colegio" : null) }; }));
+      const accC = (c) => C(c)?.stage === "secundaria" || (C(c)?.stage === "primaria" && Number(C(c)?.level) === 6);
+      const codeOk = (c) => accC(c) && (role(ctx) === "direccion" || (role(ctx) === "docente" && T.course_access.some((x) => x.user_id === ctx.uid && x.course_id === c)));
+      const mkCode = () => Array.from({ length: 6 }, () => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[Math.floor(Math.random() * 32)]).join("");
+      if (f === "aula_code_courses") return ok(T.courses.filter((c) => codeOk(c.id) && (role(ctx) !== "direccion" || ["S1A", "S1B", "P6A"].includes(c.id))).map((c) => ({ id: c.id, name: c.name })));
+      if (f === "aula_course_code") {
+        if (!codeOk(a.p_course)) return err("No tenés ese curso.");
+        let c = A.codes.find((x) => x.kind === "curso" && x.course_id === a.p_course && new Date(x.expires_at) > new Date(Date.now() + 180000));
+        if (!c || a.p_new) { c = { code: mkCode(), kind: "curso", course_id: a.p_course, expires_at: new Date(Date.now() + 1200000).toISOString(), fails: {} }; A.codes.push(c); }
+        return ok({ code: c.code, expires_at: c.expires_at });
+      }
+      if (f === "aula_student_code") {
+        const st = T.students.find((x) => x.id === a.p_student);
+        if (!st || !(codeOk(st.course_id) || myKids(ctx).includes(st))) return err("No podés dar un código para ese alumno.");
+        const c = { code: mkCode(), kind: "alumno", course_id: st.course_id, student_id: st.id, expires_at: new Date(Date.now() + 7 * 864e5).toISOString() }; A.codes.push(c);
+        return ok({ code: c.code, expires_at: c.expires_at, student_name: `${st.first_name} ${st.last_name}`, has_user: !!st.user_id });
+      }
+      if (f === "aula_family_children") return ok(myKids(ctx).filter((s) => accC(s.course_id)).map((s) => ({ student_id: s.id, student_name: `${s.first_name} ${s.last_name}`, first_name: s.first_name, course_name: C(s.course_id).name, has_user: !!s.user_id, email: T.profiles.find((p) => p.id === s.user_id)?.email })));
       return err("no rpc " + f);
+    },
+    // Simulador de la función aula-activar (092).
+    activar(body, ctx) {
+      const norm = (x) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z]/g, "");
+      const finish = (st, pass, via) => {
+        if (String(pass ?? "").length < 8) return { error: "La contraseña tiene que tener al menos 8 caracteres." };
+        if (st.user_id) return { ok: true, reset: true, user: (T.profiles.find((p) => p.id === st.user_id)?.email ?? "").split("@")[0] };
+        let user = `${norm(st.first_name.split(" ")[0])}.${norm(st.last_name.split(" ")[0])}`, n = 1;
+        while (T.profiles.some((p) => p.email.startsWith(user + "@"))) user = user.replace(/\d+$/, "") + ++n;
+        const id = "u-" + Math.random().toString(36).slice(2);
+        T.profiles.push({ id, email: user + "@usuarios.farmingdale.invalid", full_name: `${st.first_name} ${st.last_name}`, role: "alumno", active: true });
+        st.user_id = id; st.aula_via = via; return { ok: true, user };
+      };
+      if (body.action === "family") { const st = T.students.find((x) => x.id === body.student_id); return st ? finish(st, body.password, "familia") : { error: "Ese alumno no es de tu familia" }; }
+      const code = String(body.code ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+      const c = A.codes.find((x) => x.code === code && !x.used && new Date(x.expires_at) > new Date());
+      if (!c) return { error: "Ese código no existe o ya venció. Pedile uno nuevo al docente." };
+      if (body.action === "check") {
+        if (c.kind === "alumno") { const st = T.students.find((x) => x.id === c.student_id); return { ok: true, kind: "alumno", course: C(c.course_id).name, student: { id: st.id, name: `${st.first_name} ${st.last_name}` }, has_user: !!st.user_id }; }
+        return { ok: true, kind: "curso", course: C(c.course_id).name, students: T.students.filter((s) => s.course_id === c.course_id && !s.user_id).map((s) => ({ id: s.id, name: `${s.last_name}, ${s.first_name}` })) };
+      }
+      if (c.kind === "alumno") { const r = finish(T.students.find((x) => x.id === c.student_id), body.password, "codigo"); if (r.ok) c.used = true; return r; }
+      const st = T.students.find((x) => x.id === body.student_id && x.course_id === c.course_id);
+      if (!st) return { error: "Elegí tu nombre de la lista." };
+      if (st.user_id) return { error: "Ese alumno ya activó su usuario. Si no fuiste vos, avisale al docente." };
+      if ((c.fails[st.id] ?? 0) >= 3) return { error: "Demasiados intentos con este nombre. Pedile al docente un código personal." };
+      if (String(body.dni ?? "").replace(/\D/g, "") !== "40" + String(st.id).replace(/\D/g, "").padStart(6, "0").slice(-6)) { c.fails[st.id] = (c.fails[st.id] ?? 0) + 1; return { error: `El DNI no coincide (te quedan ${3 - c.fails[st.id]} intentos).` }; }
+      return finish(st, body.password, "clase");
     },
     link(studentId, userId) { const s = T.students.find((x) => x.id === studentId); if (s) s.user_id = userId; },
   };
